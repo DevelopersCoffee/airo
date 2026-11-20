@@ -61,4 +61,23 @@ void main() {
     );
     expect(fakeClient.tokenUsedForGetChannels, 'tok-fake');
   });
+
+  test('extractDirectStreamUrl parses direct and prefixed URLs', () {
+    expect(
+      StalkerContentSourceAdapter.extractDirectStreamUrl('http://example.com/live/ch1.m3u8'),
+      'http://example.com/live/ch1.m3u8',
+    );
+    expect(
+      StalkerContentSourceAdapter.extractDirectStreamUrl('ffmpeg http://example.com/live/ch2.m3u8 extra_args'),
+      'http://example.com/live/ch2.m3u8',
+    );
+    expect(
+      StalkerContentSourceAdapter.extractDirectStreamUrl('ffrt https://example.com/live/ch3.m3u8'),
+      'https://example.com/live/ch3.m3u8',
+    );
+    expect(
+      StalkerContentSourceAdapter.extractDirectStreamUrl('auto /media/local/cmd'),
+      isNull,
+    );
+  });
 }

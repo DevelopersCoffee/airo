@@ -183,18 +183,11 @@ class XtreamClient {
       queryParameters: _baseParams({'action': 'get_live_categories'}),
       options: Options(responseType: ResponseType.plain),
     );
-    final payload = await _decodeListPayload(response.data);
-    return payload
-        .cast<Map<String, dynamic>>()
-        .map(
-          (json) => XtreamCategory(
-            id: json['category_id'].toString(),
-            name: json['category_name']?.toString().trim().isNotEmpty == true
-                ? json['category_name'].toString().trim()
-                : 'Uncategorized',
-          ),
-        )
-        .toList(growable: false);
+    return const AiroWorkerExecutor().run(
+      debugName: 'xtream_parse_categories',
+      kind: AiroWorkerJobKind.playlistImport,
+      computation: () => _parseCategoriesSync(response.data),
+    );
   });
 
   Future<List<XtreamLiveStream>> getLiveStreams() => _recorded(() async {
@@ -203,38 +196,24 @@ class XtreamClient {
       queryParameters: _baseParams({'action': 'get_live_streams'}),
       options: Options(responseType: ResponseType.plain),
     );
-    final payload = await _decodeListPayload(response.data);
-    return payload
-        .cast<Map<String, dynamic>>()
-        .map(
-          (json) => XtreamLiveStream(
-            streamId: json['stream_id'] as int,
-            name: json['name'] as String,
-            streamIcon: json['stream_icon'] as String?,
-            categoryId: json['category_id'] as String?,
-            epgChannelId: json['epg_channel_id'] as String?,
-          ),
-        )
-        .toList();
+    return const AiroWorkerExecutor().run(
+      debugName: 'xtream_parse_live_streams',
+      kind: AiroWorkerJobKind.playlistImport,
+      computation: () => _parseLiveStreamsSync(response.data),
+    );
   });
 
   Future<List<XtreamVodStream>> getVodStreams() => _recorded(() async {
-    final response = await _dio.get<List<dynamic>>(
+    final response = await _dio.get<Object>(
       '$_serverUrl/player_api.php',
       queryParameters: _baseParams({'action': 'get_vod_streams'}),
+      options: Options(responseType: ResponseType.plain),
     );
-    return (response.data ?? const [])
-        .cast<Map<String, dynamic>>()
-        .map(
-          (json) => XtreamVodStream(
-            streamId: json['stream_id'] as int,
-            name: json['name'] as String,
-            streamIcon: json['stream_icon'] as String?,
-            categoryId: json['category_id'] as String?,
-            containerExtension: json['container_extension'] as String?,
-          ),
-        )
-        .toList();
+    return const AiroWorkerExecutor().run(
+      debugName: 'xtream_parse_vod_streams',
+      kind: AiroWorkerJobKind.playlistImport,
+      computation: () => _parseVodStreamsSync(response.data),
+    );
   });
 
   Future<List<XtreamEpgListing>> getShortEpg({
@@ -249,29 +228,24 @@ class XtreamClient {
         'limit': limit,
       }),
     );
-    final listings =
-        response.data?['epg_listings'] as List<dynamic>? ?? const [];
-    return listings.cast<Map<String, dynamic>>().map((json) {
-      return XtreamEpgListing(
-        id: json['id'] as String,
-        title: utf8.decode(base64.decode(json['title'] as String)),
-        description: utf8.decode(base64.decode(json['description'] as String)),
-        start: DateTime.parse(
-          '${(json['start'] as String).replaceFirst(' ', 'T')}Z',
-        ),
-        end: DateTime.parse(
-          '${(json['end'] as String).replaceFirst(' ', 'T')}Z',
-        ),
-        streamId: int.parse(json['stream_id'] as String),
-      );
-    }).toList();
+    return const AiroWorkerExecutor().run(
+      debugName: 'xtream_parse_short_epg',
+      kind: AiroWorkerJobKind.playlistImport,
+      computation: () => _parseShortEpgSync(response.data?['epg_listings']),
+    );
   });
 
-  String liveStreamUrl(int streamId, {String extension = 'm3u8'}) =>
-      '$_serverUrl/live/$_username/$_password/$streamId.$extension';
+  String liveStreamUrl(int streamId, {String extension = 'm3u8'}) {
+    final user = Uri.encodeComponent(_username);
+    final pass = Uri.encodeComponent(_password);
+    return '$_serverUrl/live/$user/$pass/$streamId.$extension';
+  }
 
-  String vodStreamUrl(int streamId, String containerExtension) =>
-      '$_serverUrl/movie/$_username/$_password/$streamId.$containerExtension';
+  String vodStreamUrl(int streamId, String containerExtension) {
+    final user = Uri.encodeComponent(_username);
+    final pass = Uri.encodeComponent(_password);
+    return '$_serverUrl/movie/$user/$pass/$streamId.$containerExtension';
+  }
 
   static int? _integer(Object? value) =>
       value is int ? value : int.tryParse(value?.toString() ?? '');
@@ -285,13 +259,77 @@ class XtreamClient {
     );
   }
 
-  static Future<List<dynamic>> _decodeListPayload(Object? payload) {
-    if (payload is List<dynamic>) return Future.value(payload);
-    final text = payload?.toString() ?? '[]';
-    return const AiroWorkerExecutor().run(
-      debugName: 'xtream_decode_list_payload',
-      kind: AiroWorkerJobKind.playlistImport,
-      computation: () => jsonDecode(text) as List<dynamic>,
-    );
+  static List<XtreamCategory> _parseCategoriesSync(Object? payload) {
+    final list = _toList(payload);
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(
+          (json) => XtreamCategory(
+            id: json['category_id'].toString(),
+            name: json['category_name']?.toString().trim().isNotEmpty == true
+                ? json['category_name'].toString().trim()
+                : 'Uncategorized',
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  static List<XtreamLiveStream> _parseLiveStreamsSync(Object? payload) {
+    final list = _toList(payload);
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(
+          (json) => XtreamLiveStream(
+            streamId: _integer(json['stream_id']) ?? 0,
+            name: json['name']?.toString() ?? '',
+            streamIcon: json['stream_icon'] as String?,
+            categoryId: json['category_id']?.toString(),
+            epgChannelId: json['epg_channel_id']?.toString(),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  static List<XtreamVodStream> _parseVodStreamsSync(Object? payload) {
+    final list = _toList(payload);
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(
+          (json) => XtreamVodStream(
+            streamId: _integer(json['stream_id']) ?? 0,
+            name: json['name']?.toString() ?? '',
+            streamIcon: json['stream_icon'] as String?,
+            categoryId: json['category_id']?.toString(),
+            containerExtension: json['container_extension'] as String?,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  static List<XtreamEpgListing> _parseShortEpgSync(Object? listingsPayload) {
+    final listings = listingsPayload as List<dynamic>? ?? const [];
+    return listings.cast<Map<String, dynamic>>().map((json) {
+      return XtreamEpgListing(
+        id: json['id'] as String,
+        title: utf8.decode(base64.decode(json['title'] as String)),
+        description: utf8.decode(base64.decode(json['description'] as String)),
+        start: DateTime.parse(
+          '${(json['start'] as String).replaceFirst(' ', 'T')}Z',
+        ),
+        end: DateTime.parse(
+          '${(json['end'] as String).replaceFirst(' ', 'T')}Z',
+        ),
+        streamId: int.parse(json['stream_id'] as String),
+      );
+    }).toList(growable: false);
+  }
+
+  static List<dynamic> _toList(Object? payload) {
+    if (payload is List<dynamic>) return payload;
+    if (payload == null) return const [];
+    final text = payload.toString().trim();
+    if (text.isEmpty || text == '[]') return const [];
+    final decoded = jsonDecode(text);
+    return decoded is List<dynamic> ? decoded : const [];
   }
 }

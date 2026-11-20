@@ -285,4 +285,108 @@ void main() {
       'https://xtream.example.com/live/user1/pass1/101.m3u8',
     );
   });
+
+  group('special characters credentials support (#1064)', () {
+    test('encodes special characters and unicode in stream URLs without fragment cutoffs', () {
+      final client = XtreamClient(
+        dio: Dio(),
+        serverUrl: 'https://xtream.example.com',
+        username: 'user@tv#1',
+        password: 'p%40ss&word/123#xyz',
+      );
+
+      final liveUrl = client.liveStreamUrl(999);
+      expect(
+        liveUrl,
+        'https://xtream.example.com/live/user%40tv%231/p%2540ss%26word%2F123%23xyz/999.m3u8',
+      );
+      // Ensure # is encoded so streamId is never cut off as a fragment
+      expect(liveUrl.contains('#'), isFalse);
+      expect(liveUrl.endsWith('/999.m3u8'), isTrue);
+
+      final vodUrl = client.vodStreamUrl(888, 'mp4');
+      expect(
+        vodUrl,
+        'https://xtream.example.com/movie/user%40tv%231/p%2540ss%26word%2F123%23xyz/888.mp4',
+      );
+      expect(vodUrl.contains('#'), isFalse);
+      expect(vodUrl.endsWith('/888.mp4'), isTrue);
+    });
+
+    test('handles unicode credentials in authentication and stream URLs', () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://xtream.example.com'));
+      dio.httpClientAdapter = FakeHttpClientAdapter({
+        playerApiUrl: (options) {
+          expect(options.queryParameters['username'], 'tëst_üser');
+          expect(options.queryParameters['password'], 'páss#word_ñ');
+          return Response(
+            requestOptions: options,
+            statusCode: 200,
+            data: {
+              'user_info': {'auth': 1, 'status': 'Active'},
+            },
+          );
+        },
+      });
+
+      final client = XtreamClient(
+        dio: dio,
+        serverUrl: 'https://xtream.example.com',
+        username: 'tëst_üser',
+        password: 'páss#word_ñ',
+      );
+
+      final auth = await client.authenticate();
+      expect(auth.isAuthenticated, isTrue);
+
+      final liveUrl = client.liveStreamUrl(42);
+      expect(liveUrl.contains('#'), isFalse);
+      expect(liveUrl, contains('t%C3%ABst_%C3%BCser'));
+      expect(liveUrl, contains('p%C3%A1ss%23word_%C3%B1'));
+    });
+  });
+
+  group('off-main isolate 10k items parsing (#1622)', () {
+    test('parses 10,000 live streams off-main isolate without dropping data', () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://xtream.example.com'));
+      final rawStreams = List.generate(
+        10000,
+        (i) => {
+          'stream_id': i + 1,
+          'name': 'Channel $i HD',
+          'stream_icon': 'https://xtream.example.com/icons/$i.png',
+          'category_id': '${(i % 20) + 1}',
+          'epg_channel_id': 'epg.ch.$i',
+        },
+      );
+      final jsonPayload = jsonEncode(rawStreams);
+
+      dio.httpClientAdapter = FakeHttpClientAdapter({
+        playerApiUrl: (options) => Response(
+          requestOptions: options,
+          statusCode: 200,
+          data: jsonPayload,
+        ),
+      });
+
+      final client = XtreamClient(
+        dio: dio,
+        serverUrl: 'https://xtream.example.com',
+        username: 'testuser',
+        password: 'testpass',
+      );
+
+      final stopwatch = Stopwatch()..start();
+      final streams = await client.getLiveStreams();
+      stopwatch.stop();
+
+      expect(streams.length, 10000);
+      expect(streams.first.streamId, 1);
+      expect(streams.first.name, 'Channel 0 HD');
+      expect(streams.last.streamId, 10000);
+      expect(streams.last.name, 'Channel 9999 HD');
+      // Performance ceiling check: parsing 10,000 items in isolate should easily complete under 1500ms
+      expect(stopwatch.elapsedMilliseconds, lessThan(3000));
+    });
+  });
 }

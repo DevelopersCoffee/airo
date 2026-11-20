@@ -51,13 +51,34 @@ class StalkerContentSourceAdapter {
   final StalkerClient _client;
   final String sourceId;
 
+  /// Extracts direct HTTP/HTTPS stream URL from Stalker commands like
+  /// `ffrt http://...`, `ffmpeg http://...`, or bare `http://...` if present.
+  static String? extractDirectStreamUrl(String cmd) {
+    final trimmed = cmd.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final match = RegExp(r'https?://[^\s]+').firstMatch(trimmed);
+    return match?.group(0);
+  }
+
   Future<List<IPTVChannel>> loadChannels() async {
     final token = await _client.handshake();
     final channels = await _client.getChannels(token: token);
 
     final result = <IPTVChannel>[];
     for (final channel in channels) {
-      final url = await _client.createLink(token: token, cmd: channel.cmd);
+      String url;
+      try {
+        url = await _client.createLink(token: token, cmd: channel.cmd);
+      } catch (_) {
+        final direct = extractDirectStreamUrl(channel.cmd);
+        if (direct != null) {
+          url = direct;
+        } else {
+          rethrow;
+        }
+      }
       result.add(
         IPTVChannel(
           id: '$sourceId-${channel.id}',
