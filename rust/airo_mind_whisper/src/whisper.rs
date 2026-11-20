@@ -150,6 +150,12 @@ impl WhisperSpeechEngine {
         options: &TranscriptionOptions,
         cancel: &CancelToken,
     ) -> Result<Vec<TranscriptSegment>, EngineError> {
+        let Some((start_sample, end_sample)) = detect_speech_boundaries(pcm, SAMPLE_RATE_HZ) else {
+            return Ok(Vec::new());
+        };
+        let pcm = &pcm[start_sample..end_sample];
+        let base_offset_ms = (start_sample as u64 * 1000) / SAMPLE_RATE_HZ as u64;
+
         let duration_ms = pcm.len() as u64 * 1000 / SAMPLE_RATE_HZ as u64;
         let mut state = self
             .context
@@ -157,13 +163,13 @@ impl WhisperSpeechEngine {
             .map_err(|e| EngineError::Backend(format!("whisper state: {e}")))?;
 
         if duration_ms <= LONG_AUDIO_MS {
-            return self.transcribe_pcm_chunk(&mut state, pcm, 0, options, false, cancel);
+            return self.transcribe_pcm_chunk(&mut state, pcm, base_offset_ms, options, false, cancel);
         }
 
         let chunk_samples = (CHUNK_MS as usize) * SAMPLE_RATE_HZ as usize / 1000;
         let mut all = Vec::new();
         let mut offset_sample = 0usize;
-        let mut offset_ms = 0u64;
+        let mut offset_ms = base_offset_ms;
         while offset_sample < pcm.len() {
             if cancel.is_cancelled() {
                 return Err(EngineError::Cancelled);
@@ -178,6 +184,41 @@ impl WhisperSpeechEngine {
         }
         Ok(all)
     }
+}
+
+/// Energy-based Voice Activity Detection (VAD) for offline PCM audio (#1726).
+/// Detects active speech bounds `(start_sample, end_sample)` with a 200 ms margin.
+/// Returns `None` if the entire buffer is below the speech threshold (pure silence/noise).
+fn detect_speech_boundaries(pcm: &[f32], sample_rate_hz: u32) -> Option<(usize, usize)> {
+    if pcm.is_empty() {
+        return None;
+    }
+    const THRESHOLD: f32 = 0.002;
+    let frame_size = (sample_rate_hz as usize / 10).max(1); // 100 ms frames
+    let margin = (sample_rate_hz as usize / 5).max(1); // 200 ms margin
+
+    let mut first_speech_frame: Option<usize> = None;
+    let mut last_speech_frame: Option<usize> = None;
+
+    for (idx, chunk) in pcm.chunks(frame_size).enumerate() {
+        let sum_sq: f32 = chunk.iter().map(|s| s * s).sum();
+        let rms = (sum_sq / chunk.len() as f32).sqrt();
+        if rms >= THRESHOLD {
+            if first_speech_frame.is_none() {
+                first_speech_frame = Some(idx);
+            }
+            last_speech_frame = Some(idx);
+        }
+    }
+
+    let (first, last) = match (first_speech_frame, last_speech_frame) {
+        (Some(f), Some(l)) => (f, l),
+        _ => return None,
+    };
+
+    let start_sample = (first * frame_size).saturating_sub(margin);
+    let end_sample = ((last + 1) * frame_size + margin).min(pcm.len());
+    Some((start_sample, end_sample))
 }
 
 /// Whisper wants 16 kHz mono `f32` in `[-1.0, 1.0]`.
@@ -415,5 +456,25 @@ mod tests {
             auto.language, None,
             "no hint pinned is auto-detect, not a hidden default language"
         );
+    }
+
+    #[test]
+    fn pure_silence_detects_no_speech_boundaries() {
+        let pcm = vec![0.0f32; 16_000];
+        assert_eq!(detect_speech_boundaries(&pcm, 16_000), None);
+    }
+
+    #[test]
+    fn speech_boundaries_trim_silence_with_margin() {
+        let mut pcm = vec![0.0f32; 16_000]; // 1s silence
+        pcm.extend(vec![0.05f32; 16_000]); // 1s speech
+        pcm.extend(vec![0.0f32; 16_000]); // 1s silence
+        let (start, end) = detect_speech_boundaries(&pcm, 16_000).expect("speech detected");
+        // 100ms frames = 1600 samples, 200ms margin = 3200 samples.
+        // Speech is frame 10..20 (samples 16000..32000).
+        // Margin shifts start left by 3200 -> 12800.
+        // Margin shifts end right to (20 * 1600 + 3200) = 35200.
+        assert_eq!(start, 12_800);
+        assert_eq!(end, 35_200);
     }
 }
