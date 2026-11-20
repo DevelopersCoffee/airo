@@ -33,6 +33,7 @@ class XmltvSourceRefreshService {
   /// failure after recording it — the caller decides how to surface it.
   Future<void> refresh(
     String url, {
+    String? id,
     XmltvSourceKind kind = XmltvSourceKind.user,
     String? expectedSha256,
   }) async {
@@ -45,6 +46,7 @@ class XmltvSourceRefreshService {
       await _recordFailureKeepingExistingUrl(
         trimmedUrl,
         message,
+        id: id,
         kind: kind,
         expectedSha256: expectedSha256,
       );
@@ -110,24 +112,32 @@ class XmltvSourceRefreshService {
       );
 
       repository.updateNamedSource(
-        sourceId: 'xmltv-${kind.name}',
+        sourceId: id != null ? 'xmltv-$id' : 'xmltv-${kind.name}',
         priority: kind == XmltvSourceKind.user ? 0 : 1,
         repository: parsed,
       );
       // Only now, after a successful download and parse, does the new URL
       // become the saved source.
+      final sources = await sourceStore.loadAll();
+      final existingSource = sources
+          .where((s) => s.effectiveId == (id ?? trimmedUrl))
+          .firstOrNull;
+
       await sourceStore.save(
-        XmltvSourceConfig(
+        (existingSource ?? XmltvSourceConfig(url: trimmedUrl, id: id, kind: kind)).copyWith(
           url: trimmedUrl,
+          id: id,
           kind: kind,
-          expectedSha256: expectedSha256,
-          lastRefreshedAt: DateTime.now().toUtc(),
+          expectedSha256: () => expectedSha256,
+          lastRefreshedAt: () => DateTime.now().toUtc(),
+          lastError: () => null,
         ),
       );
     } catch (e) {
       await _recordFailureKeepingExistingUrl(
         trimmedUrl,
         e.toString(),
+        id: id,
         kind: kind,
         expectedSha256: expectedSha256,
       );
@@ -161,18 +171,22 @@ class XmltvSourceRefreshService {
   Future<void> _recordFailureKeepingExistingUrl(
     String attemptedUrl,
     String error, {
+    String? id,
     required XmltvSourceKind kind,
     String? expectedSha256,
   }) async {
-    final existing = (await sourceStore.loadAll())
-        .where((source) => source.kind == kind)
+    final sources = await sourceStore.loadAll();
+    final targetId = id ?? attemptedUrl;
+    final existing = sources
+        .where((source) => source.effectiveId == targetId || (id == null && source.kind == kind))
         .firstOrNull;
     if (existing != null) {
-      await sourceStore.recordRefreshError(error, kind: kind);
+      await sourceStore.recordRefreshError(error, idOrUrl: existing.effectiveId, kind: kind);
     } else {
       await sourceStore.save(
         XmltvSourceConfig(
           url: attemptedUrl,
+          id: id,
           kind: kind,
           expectedSha256: expectedSha256,
           lastError: error,
@@ -188,24 +202,54 @@ class XmltvSourceRefreshService {
     if (config == null) return;
     await refresh(
       config.url,
+      id: config.id,
       kind: config.kind,
       expectedSha256: config.expectedSha256,
     );
   }
 
   Future<void> refreshConfiguredSources() async {
-    for (final config in await sourceStore.loadAll()) {
+    await refreshAllConfiguredSources();
+  }
+
+  /// Background refresh schedule: refreshes all configured XMLTV sources (#1618).
+  /// If [onlyIfStale] is true, checks each source's lastRefreshedAt vs [defaultMaxAge]
+  /// or the source's autoRefreshHours.
+  /// Continues running for all sources even if an individual source 404s/fails,
+  /// ensuring graceful fallback without blanking the guide grid.
+  Future<Map<String, bool>> refreshAllConfiguredSources({
+    bool onlyIfStale = false,
+    Duration? defaultMaxAge,
+  }) async {
+    final sources = await sourceStore.loadAll();
+    final results = <String, bool>{};
+    final now = DateTime.now();
+
+    for (final config in sources) {
+      final maxAge = defaultMaxAge ?? Duration(hours: config.autoRefreshHours);
+      if (onlyIfStale && config.lastRefreshedAt != null) {
+        if (now.difference(config.lastRefreshedAt!) < maxAge) {
+          results[config.effectiveId] = true;
+          continue;
+        }
+      }
+
       try {
         await refresh(
           config.url,
+          id: config.id,
           kind: config.kind,
           expectedSha256: config.expectedSha256,
         );
+        results[config.effectiveId] = true;
       } on Object {
-        // Per-source state already records the error. A failed system guide
-        // must not prevent a working user guide from refreshing.
+        // Per-source state already records the error. A failed source
+        // must not prevent other sources from refreshing or blank the repository.
+        results[config.effectiveId] = false;
       }
     }
+
+    return results;
   }
 
   Future<void> refreshSystemSourceFromManifest({

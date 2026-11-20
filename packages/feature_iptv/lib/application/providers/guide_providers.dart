@@ -53,6 +53,12 @@ final xmltvSourceConfigProvider = FutureProvider<XmltvSourceConfig?>((
   return ref.watch(xmltvSourceStoreProvider).load();
 });
 
+final xmltvSourceConfigsProvider = FutureProvider<List<XmltvSourceConfig>>((
+  ref,
+) async {
+  return ref.watch(xmltvSourceStoreProvider).loadAll();
+});
+
 final guideWindowDurationProvider = StateProvider<Duration>(
   (ref) => const Duration(hours: 3),
 );

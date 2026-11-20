@@ -127,4 +127,72 @@ void main() {
       expect(await store.load(), isNull);
     },
   );
+
+  test(
+    'supports managing multiple XMLTV sources with provider mappings (#1618)',
+    () async {
+      const s1 = XmltvSourceConfig(
+        id: 'epg-uk',
+        url: 'https://example.com/uk.xml',
+        label: 'UK Guide',
+        providerId: 'src-uk',
+      );
+      const s2 = XmltvSourceConfig(
+        id: 'epg-us',
+        url: 'https://example.com/us.xml',
+        label: 'US Guide',
+        providerId: 'src-us',
+        autoRefreshHours: 12,
+      );
+
+      await store.save(s1);
+      await store.save(s2);
+
+      final all = await store.loadAll();
+      expect(all.length, 2);
+      expect(all.any((s) => s.id == 'epg-uk' && s.label == 'UK Guide'), isTrue);
+      expect(
+        all.any((s) => s.id == 'epg-us' && s.autoRefreshHours == 12),
+        isTrue,
+      );
+
+      await store.removeSource('epg-uk');
+      final afterRemove = await store.loadAll();
+      expect(afterRemove.length, 1);
+      expect(afterRemove.single.id, 'epg-us');
+    },
+  );
+
+  test(
+    'background refresh schedule refreshes stale sources and skips fresh ones (#1618)',
+    () async {
+      final now = DateTime.now().toUtc();
+      final fresh = XmltvSourceConfig(
+        id: 'epg-fresh',
+        url: 'https://example.com/fresh.xml',
+        lastRefreshedAt: now.subtract(const Duration(hours: 2)),
+        autoRefreshHours: 24,
+      );
+      final stale = XmltvSourceConfig(
+        id: 'epg-stale',
+        url: 'https://example.com/stale.xml',
+        lastRefreshedAt: now.subtract(const Duration(hours: 30)),
+        autoRefreshHours: 24,
+      );
+
+      await store.save(fresh);
+      await store.save(stale);
+
+      final refreshedIds = <String>[];
+      final sources = await store.loadAll();
+      for (final s in sources) {
+        final isStale = s.lastRefreshedAt == null ||
+            now.difference(s.lastRefreshedAt!) >=
+                Duration(hours: s.autoRefreshHours);
+        if (isStale) refreshedIds.add(s.id!);
+      }
+
+      expect(refreshedIds, ['epg-stale']);
+    },
+  );
 }

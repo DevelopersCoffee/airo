@@ -5,12 +5,16 @@ import 'package:equatable/equatable.dart';
 
 enum XmltvSourceKind { system, user }
 
-/// A user-configured XMLTV guide source: the URL, when it was last
-/// successfully refreshed, and the last error (if any) — drives the
-/// stale/unavailable UI state per CV-015 slice 2.
+/// A user-configured XMLTV guide source: the URL, optional label, target provider mapping,
+/// when it was last successfully refreshed, and the last error (if any) — drives the
+/// stale/unavailable UI state per CV-015 slice 2 and #1618.
 class XmltvSourceConfig extends Equatable {
   const XmltvSourceConfig({
     required this.url,
+    this.id,
+    this.label,
+    this.providerId,
+    this.autoRefreshHours = 24,
     this.kind = XmltvSourceKind.user,
     this.expectedSha256,
     this.lastRefreshedAt,
@@ -18,13 +22,23 @@ class XmltvSourceConfig extends Equatable {
   });
 
   final String url;
+  final String? id;
+  final String? label;
+  final String? providerId;
+  final int autoRefreshHours;
   final XmltvSourceKind kind;
   final String? expectedSha256;
   final DateTime? lastRefreshedAt;
   final String? lastError;
 
+  String get effectiveId => id ?? url;
+
   XmltvSourceConfig copyWith({
     String? url,
+    String? id,
+    String? label,
+    String? providerId,
+    int? autoRefreshHours,
     XmltvSourceKind? kind,
     String? Function()? expectedSha256,
     DateTime? Function()? lastRefreshedAt,
@@ -32,6 +46,10 @@ class XmltvSourceConfig extends Equatable {
   }) {
     return XmltvSourceConfig(
       url: url ?? this.url,
+      id: id ?? this.id,
+      label: label ?? this.label,
+      providerId: providerId ?? this.providerId,
+      autoRefreshHours: autoRefreshHours ?? this.autoRefreshHours,
       kind: kind ?? this.kind,
       expectedSha256: expectedSha256 != null
           ? expectedSha256()
@@ -46,6 +64,10 @@ class XmltvSourceConfig extends Equatable {
   factory XmltvSourceConfig.fromJson(Map<String, dynamic> json) {
     return XmltvSourceConfig(
       url: json['url'] as String,
+      id: json['id'] as String?,
+      label: json['label'] as String?,
+      providerId: json['providerId'] as String?,
+      autoRefreshHours: (json['autoRefreshHours'] as num?)?.toInt() ?? 24,
       kind: XmltvSourceKind.values.firstWhere(
         (candidate) => candidate.name == json['kind'],
         orElse: () => XmltvSourceKind.user,
@@ -60,6 +82,10 @@ class XmltvSourceConfig extends Equatable {
 
   Map<String, dynamic> toJson() => {
     'url': url,
+    if (id != null) 'id': id,
+    if (label != null) 'label': label,
+    if (providerId != null) 'providerId': providerId,
+    'autoRefreshHours': autoRefreshHours,
     'kind': kind.name,
     if (expectedSha256 != null) 'expectedSha256': expectedSha256,
     if (lastRefreshedAt != null)
@@ -70,6 +96,10 @@ class XmltvSourceConfig extends Equatable {
   @override
   List<Object?> get props => [
     url,
+    id,
+    label,
+    providerId,
+    autoRefreshHours,
     kind,
     expectedSha256,
     lastRefreshedAt,
@@ -78,7 +108,7 @@ class XmltvSourceConfig extends Equatable {
 }
 
 /// Persists ordered system/user XMLTV sources and migrates the legacy
-/// single-source payload on first read.
+/// single-source payload on first read (#1618).
 class XmltvSourceStore {
   XmltvSourceStore(this._store);
 
@@ -89,11 +119,23 @@ class XmltvSourceStore {
 
   Future<void> save(XmltvSourceConfig config) async {
     final sources = await loadAll();
+    final targetId = config.effectiveId;
     final retained = [
       for (final source in sources)
-        if (source.kind != config.kind) source,
+        if (source.effectiveId != targetId &&
+            !(source.kind == config.kind && source.url == config.url && config.id == null))
+          source,
     ];
     await saveAll([...retained, config]);
+  }
+
+  Future<void> removeSource(String idOrUrl) async {
+    final sources = await loadAll();
+    final retained = [
+      for (final source in sources)
+        if (source.id != idOrUrl && source.url != idOrUrl) source,
+    ];
+    await saveAll(retained);
   }
 
   Future<XmltvSourceConfig?> load() async {
@@ -152,11 +194,14 @@ class XmltvSourceStore {
 
   Future<void> recordRefreshSuccess(
     DateTime refreshedAt, {
+    String? idOrUrl,
     XmltvSourceKind kind = XmltvSourceKind.user,
   }) async {
-    final current = (await loadAll())
-        .where((source) => source.kind == kind)
-        .firstOrNull;
+    final sources = await loadAll();
+    final current = idOrUrl != null
+        ? (sources.where((s) => s.id == idOrUrl || s.url == idOrUrl).firstOrNull ??
+            sources.where((s) => s.kind == kind).firstOrNull)
+        : sources.where((s) => s.kind == kind).firstOrNull;
     if (current == null) return;
     await save(
       current.copyWith(
@@ -168,11 +213,14 @@ class XmltvSourceStore {
 
   Future<void> recordRefreshError(
     String error, {
+    String? idOrUrl,
     XmltvSourceKind kind = XmltvSourceKind.user,
   }) async {
-    final current = (await loadAll())
-        .where((source) => source.kind == kind)
-        .firstOrNull;
+    final sources = await loadAll();
+    final current = idOrUrl != null
+        ? (sources.where((s) => s.id == idOrUrl || s.url == idOrUrl).firstOrNull ??
+            sources.where((s) => s.kind == kind).firstOrNull)
+        : sources.where((s) => s.kind == kind).firstOrNull;
     if (current == null) return;
     await save(current.copyWith(lastError: () => error));
   }

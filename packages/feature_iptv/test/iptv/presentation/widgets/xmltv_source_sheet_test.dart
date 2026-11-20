@@ -289,13 +289,66 @@ void main() {
 
     expect(find.widgetWithText(TextField, 'XMLTV URL'), findsOneWidget);
   });
+
+  testWidgets(
+    'displays multiple custom XMLTV sources with provider tags and action buttons (#1618)',
+    (tester) async {
+      final container = await buildContainer();
+      addTearDown(container.dispose);
+
+      await container.read(xmltvSourceStoreProvider).save(
+        const XmltvSourceConfig(
+          id: 'xmltv-src-1',
+          url: 'https://provider1.example/epg.xml',
+          label: 'Provider 1 Guide',
+          providerId: 'm3u-primary',
+        ),
+      );
+      await container.read(xmltvSourceStoreProvider).save(
+        const XmltvSourceConfig(
+          id: 'xmltv-src-2',
+          url: 'https://provider2.example/epg.xml',
+          label: 'Provider 2 Guide',
+          providerId: 'xtream-sports',
+        ),
+      );
+
+      container.invalidate(xmltvSourceConfigProvider);
+      container.invalidate(xmltvSourceConfigsProvider);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: XmltvSourceSheet())),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Advanced: custom URL'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('CONFIGURED XMLTV SOURCES (2)'), findsOneWidget);
+      expect(find.text('Provider 1 Guide'), findsOneWidget);
+      expect(find.text('Provider 2 Guide'), findsOneWidget);
+      expect(find.text('Assigned provider: m3u-primary'), findsOneWidget);
+      expect(find.text('Assigned provider: xtream-sports'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('xmltv-refresh-button-xmltv-src-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('xmltv-remove-button-xmltv-src-2')),
+        findsOneWidget,
+      );
+      expect(find.text('Refresh All Sources'), findsOneWidget);
+    },
+  );
 }
 
 class _RecordingRefreshService extends XmltvSourceRefreshService {
-  _RecordingRefreshService({required XmltvSourceStore sourceStore})
+  _RecordingRefreshService({required super.sourceStore})
     : super(
         dio: Dio(),
-        sourceStore: sourceStore,
         repository: MutableXmltvCompactEpgRepository(),
         downloadDirectoryProvider: () async => Directory.systemTemp,
       );
