@@ -1947,55 +1947,74 @@ class _FullscreenStageAction extends StatelessWidget {
   }
 }
 
+bool _isPlaylistSourceSheetOpen = false;
+
+@visibleForTesting
+bool get isPlaylistSourceSheetOpen => _isPlaylistSourceSheetOpen;
+
+@visibleForTesting
+void resetPlaylistSourceSheetOpenForTesting() {
+  _isPlaylistSourceSheetOpen = false;
+}
+
 Future<void> showPlaylistSourceSheet(
   BuildContext context,
   WidgetRef ref, {
   String? initialUrl,
   bool absorbAndroidTvRawBack = false,
 }) async {
-  final tenFoot = MediaQuery.sizeOf(context).width >= 720;
-  if (tenFoot) {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: !absorbAndroidTvRawBack,
-      builder: (dialogContext) {
-        final viewInsets = MediaQuery.viewInsetsOf(dialogContext);
-        final size = MediaQuery.sizeOf(dialogContext);
-        Widget panel = Dialog(
-          insetPadding: const EdgeInsets.all(AiroSpacing.lg),
-          clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: 640,
-            height: (size.height - viewInsets.bottom - 96).clamp(320.0, 640.0),
-            child: PlaylistSourceManagerSheet(initialUrl: initialUrl),
-          ),
-        );
-        if (!absorbAndroidTvRawBack ||
-            defaultTargetPlatform != TargetPlatform.android) {
-          return panel;
-        }
-        return Shortcuts(
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.escape):
-                DoNothingAndStopPropagationIntent(),
-            SingleActivator(LogicalKeyboardKey.goBack):
-                DoNothingAndStopPropagationIntent(),
-            SingleActivator(LogicalKeyboardKey.browserBack):
-                DoNothingAndStopPropagationIntent(),
-          },
-          child: panel,
-        );
-      },
-    );
-    return;
-  }
+  if (_isPlaylistSourceSheetOpen) return;
+  _isPlaylistSourceSheetOpen = true;
+  try {
+    final tenFoot = MediaQuery.sizeOf(context).width >= 720;
+    if (tenFoot) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: !absorbAndroidTvRawBack,
+        builder: (dialogContext) {
+          final viewInsets = MediaQuery.viewInsetsOf(dialogContext);
+          final size = MediaQuery.sizeOf(dialogContext);
+          Widget panel = Dialog(
+            insetPadding: const EdgeInsets.all(AiroSpacing.lg),
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              width: 640,
+              height: (size.height - viewInsets.bottom - 96).clamp(
+                320.0,
+                640.0,
+              ),
+              child: PlaylistSourceManagerSheet(initialUrl: initialUrl),
+            ),
+          );
+          if (!absorbAndroidTvRawBack ||
+              defaultTargetPlatform != TargetPlatform.android) {
+            return panel;
+          }
+          return Shortcuts(
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.escape):
+                  DoNothingAndStopPropagationIntent(),
+              SingleActivator(LogicalKeyboardKey.goBack):
+                  DoNothingAndStopPropagationIntent(),
+              SingleActivator(LogicalKeyboardKey.browserBack):
+                  DoNothingAndStopPropagationIntent(),
+            },
+            child: panel,
+          );
+        },
+      );
+      return;
+    }
 
-  await showAdaptiveIptvSheet<void>(
-    context: context,
-    maxWidth: 640,
-    absorbAndroidTvRawBack: absorbAndroidTvRawBack,
-    builder: (_) => PlaylistSourceManagerSheet(initialUrl: initialUrl),
-  );
+    await showAdaptiveIptvSheet<void>(
+      context: context,
+      maxWidth: 640,
+      absorbAndroidTvRawBack: absorbAndroidTvRawBack,
+      builder: (_) => PlaylistSourceManagerSheet(initialUrl: initialUrl),
+    );
+  } finally {
+    _isPlaylistSourceSheetOpen = false;
+  }
 }
 
 class _BringYourOwnPlaylistView extends ConsumerWidget {

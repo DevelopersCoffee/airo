@@ -11,6 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    resetPlaylistSourceSheetOpenForTesting();
+  });
+
   Future<ProviderContainer> buildContainer({
     Map<String, Object> preferences = const {},
   }) async {
@@ -55,7 +59,10 @@ void main() {
     ProviderContainer container,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(() async {
+      await tester.binding.setSurfaceSize(null);
+      resetPlaylistSourceSheetOpenForTesting();
+    });
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -243,6 +250,11 @@ void main() {
       find.byKey(const ValueKey('playlist-source-label-field')),
     );
     expect(labelField.focusNode?.hasPrimaryFocus, isTrue);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('TV playlist panel keeps Save and Cancel above the IME', (
@@ -325,6 +337,9 @@ void main() {
     sportsFocus.focusNode!.requestFocus();
     await tester.pump();
     expect(sportsFocus.focusNode!.hasPrimaryFocus, isTrue);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -355,6 +370,172 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Playlist sources'), findsNothing);
       expect(find.text('Open playlist sources'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Fire TV: D-pad DOWN in add-playlist form smoothly reaches Add source without leaving sheet',
+    (tester) async {
+      final container = await buildContainer();
+      addTearDown(container.dispose);
+      await pumpTvManagerDialog(tester, container);
+
+      // Open add form by activating 'Add playlist source'
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add playlist'), findsOneWidget);
+      final labelFinder = find.byKey(
+        const ValueKey('playlist-source-label-field'),
+      );
+      final urlFinder = find.byKey(const ValueKey('playlist-source-url-field'));
+      final saveFinder = find.byKey(
+        const ValueKey('playlist-source-save-button'),
+      );
+      final cancelFinder = find.text('Cancel');
+
+      final labelNode = tester.widget<TextField>(labelFinder).focusNode!;
+      final urlNode = tester.widget<TextField>(urlFinder).focusNode!;
+      final saveFocusable = tester.widget<TvFocusable>(
+        find.ancestor(of: saveFinder, matching: find.byType(TvFocusable)),
+      );
+      final saveNode = saveFocusable.focusNode!;
+      final cancelFocusable = tester.widget<TvFocusable>(
+        find.ancestor(of: cancelFinder, matching: find.byType(TvFocusable)),
+      );
+      final cancelNode = cancelFocusable.focusNode!;
+
+      expect(labelNode.hasFocus, isTrue);
+
+      // Navigate down from label field -> url field
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(urlNode.hasFocus, isTrue);
+
+      // Navigate down from url field -> Add source button directly
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(saveNode.hasFocus, isTrue);
+
+      // Pressing DOWN on Add source stays trapped on Add source
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(saveNode.hasFocus, isTrue);
+
+      // Navigate left from Add source -> Cancel
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(cancelNode.hasFocus, isTrue);
+
+      // Navigate right from Cancel -> Add source
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(saveNode.hasFocus, isTrue);
+
+      // Navigate up from Add source -> url field
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(urlNode.hasFocus, isTrue);
+
+      // Navigate up from url field -> label field
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(labelNode.hasFocus, isTrue);
+
+      // Navigate up from label field -> close button
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close playlist sources'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('Fire TV BACK key (goBack) dismisses playlist sources sheet', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    addTearDown(container.dispose);
+    await pumpTvManagerDialog(tester, container);
+
+    expect(find.text('Playlist sources'), findsOneWidget);
+
+    // Send Fire TV remote BACK key (physical escape / logical goBack)
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey.goBack,
+      physicalKey: PhysicalKeyboardKey.escape,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playlist sources'), findsNothing);
+    expect(find.text('Open playlist sources'), findsOneWidget);
+  });
+
+  testWidgets(
+    'showPlaylistSourceSheet does not stack duplicate instances when called while open',
+    (tester) async {
+      final container = await buildContainer();
+      addTearDown(container.dispose);
+
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      late BuildContext rootContext;
+      late WidgetRef rootRef;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Consumer(
+              builder: (context, ref, _) {
+                rootContext = context;
+                rootRef = ref;
+                return const Scaffold(body: Text('Root Screen'));
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // First open
+      showPlaylistSourceSheet(rootContext, rootRef);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playlist sources'), findsOneWidget);
+
+      // Attempt to open a second copy while first is still showing
+      showPlaylistSourceSheet(rootContext, rootRef);
+      await tester.pumpAndSettle();
+
+      // Still only one instance
+      expect(find.text('Playlist sources'), findsOneWidget);
+
+      // Dismiss the single instance
+      await tester.sendKeyEvent(
+        LogicalKeyboardKey.goBack,
+        physicalKey: PhysicalKeyboardKey.escape,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playlist sources'), findsNothing);
+
+      // Re-opening after dismiss succeeds cleanly
+      showPlaylistSourceSheet(rootContext, rootRef);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playlist sources'), findsOneWidget);
+
+      await tester.sendKeyEvent(
+        LogicalKeyboardKey.goBack,
+        physicalKey: PhysicalKeyboardKey.escape,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Playlist sources'), findsNothing);
     },
   );
 }

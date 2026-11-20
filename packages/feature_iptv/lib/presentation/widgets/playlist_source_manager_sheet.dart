@@ -1,5 +1,6 @@
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:platform_playlist/platform_playlist.dart';
 
@@ -24,8 +25,10 @@ class PlaylistSourceManagerSheet extends ConsumerStatefulWidget {
 
 class _PlaylistSourceManagerSheetState
     extends ConsumerState<PlaylistSourceManagerSheet> {
+  late final FocusScopeNode _sheetScopeNode;
   final _labelController = TextEditingController();
   final _urlController = TextEditingController();
+  final _closeFocusNode = FocusNode(debugLabel: 'playlist source close');
   final _addSourceFocusNode = FocusNode(debugLabel: 'playlist source add');
   final _labelFocusNode = FocusNode(debugLabel: 'playlist source label');
   final _urlFocusNode = FocusNode(debugLabel: 'playlist source URL');
@@ -43,6 +46,7 @@ class _PlaylistSourceManagerSheetState
   @override
   void initState() {
     super.initState();
+    _sheetScopeNode = FocusScopeNode(debugLabel: 'playlist-source-sheet-scope');
     _labelFocusNode.addListener(_handleTextFieldFocusChanged);
     _urlFocusNode.addListener(_handleTextFieldFocusChanged);
     final initialUrl = widget.initialUrl?.trim();
@@ -66,6 +70,7 @@ class _PlaylistSourceManagerSheetState
     _urlFocusNode.removeListener(_handleTextFieldFocusChanged);
     _labelController.dispose();
     _urlController.dispose();
+    _closeFocusNode.dispose();
     _addSourceFocusNode.dispose();
     _labelFocusNode.dispose();
     _urlFocusNode.dispose();
@@ -74,6 +79,7 @@ class _PlaylistSourceManagerSheetState
     for (final node in _sourceFocusNodes.values) {
       node.dispose();
     }
+    _sheetScopeNode.dispose();
     super.dispose();
   }
 
@@ -244,6 +250,17 @@ class _PlaylistSourceManagerSheetState
     return '${uri.host}$path';
   }
 
+  void _handleBack() {
+    if (_textFieldOwnsFocus) {
+      _labelFocusNode.unfocus();
+      _urlFocusNode.unfocus();
+      return;
+    }
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sourcesAsync = ref.watch(configuredContentSourcesProvider);
@@ -257,59 +274,75 @@ class _PlaylistSourceManagerSheetState
       tenFootMode: tenFootMode,
     );
 
-    return PopScope<void>(
-      canPop: !tenFootMode || !_textFieldOwnsFocus,
-      // Fire OS forwards BACK to Flutter after dismissing its on-screen
-      // keyboard. Keep that first pop inside the form; clearing the input
-      // focus makes a subsequent BACK eligible to dismiss the sheet.
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && tenFootMode) {
-          _labelFocusNode.unfocus();
-          _urlFocusNode.unfocus();
-        }
-      },
-      child: tenFootMode
-          ? Scaffold(
-              backgroundColor: colorScheme.surface,
-              resizeToAvoidBottomInset: false,
-              body: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: viewInsets.bottom),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                          child: body,
-                        ),
-                      ),
-                      Material(
-                        color: colorScheme.surface,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                          child: _buildPinnedActions(tenFootMode: true),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            )
-          : SafeArea(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + viewInsets.bottom),
+    final panelContent = tenFootMode
+        ? Scaffold(
+            backgroundColor: colorScheme.surface,
+            resizeToAvoidBottomInset: false,
+            body: SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: viewInsets.bottom),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    body,
-                    const SizedBox(height: 12),
-                    _buildPinnedActions(tenFootMode: false),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                        child: body,
+                      ),
+                    ),
+                    Material(
+                      color: colorScheme.surface,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                        child: _buildPinnedActions(tenFootMode: true),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
+          )
+        : SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + viewInsets.bottom),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  body,
+                  const SizedBox(height: 12),
+                  _buildPinnedActions(tenFootMode: false),
+                ],
+              ),
+            ),
+          );
+
+    return FocusScope(
+      node: _sheetScopeNode,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _handleBack,
+          const SingleActivator(LogicalKeyboardKey.goBack): _handleBack,
+          const SingleActivator(LogicalKeyboardKey.browserBack): _handleBack,
+        },
+        child: TvInputHandler(
+          onInput: (key) {
+            if (key == TvInputKey.back) {
+              _handleBack();
+              return TvInputResult.handled;
+            }
+            return TvInputResult.notHandled;
+          },
+          child: PopScope<void>(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              _handleBack();
+            },
+            child: panelContent,
+          ),
+        ),
+      ),
     );
   }
 
@@ -331,14 +364,36 @@ class _PlaylistSourceManagerSheetState
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            _adaptiveAction(
-              tenFootMode: tenFootMode,
-              onSelect: () => Navigator.of(context).pop(),
-              semanticLabel: 'Close playlist sources',
-              child: IconButton(
-                tooltip: 'Close playlist sources',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
+            Focus(
+              onKeyEvent: (node, event) {
+                if (event is! KeyDownEvent) return KeyEventResult.ignored;
+                if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                  if (_showAddForm) {
+                    _labelFocusNode.requestFocus();
+                  } else if (_sourceFocusNodes.isNotEmpty) {
+                    _sourceFocusNodes.values.first.requestFocus();
+                  } else {
+                    _addSourceFocusNode.requestFocus();
+                  }
+                  return KeyEventResult.handled;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowUp ||
+                    event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+                    event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: _adaptiveAction(
+                tenFootMode: tenFootMode,
+                focusNode: _closeFocusNode,
+                onSelect: () => Navigator.of(context).pop(),
+                semanticLabel: 'Close playlist sources',
+                child: IconButton(
+                  tooltip: 'Close playlist sources',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
               ),
             ),
           ],
@@ -444,12 +499,41 @@ class _PlaylistSourceManagerSheetState
       source.id,
       () => FocusNode(debugLabel: 'playlist source ${source.label}'),
     );
-    return TvFocusable(
+    final focusable = TvFocusable(
       focusNode: focusNode,
       semanticLabel: source.label,
       onSelect: () => _removeSource(source),
       onSecondaryAction: () => _removeSource(source),
       child: card,
+    );
+    return Focus(
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final keys = _sourceFocusNodes.values.toList();
+        final idx = keys.indexOf(focusNode);
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          if (idx >= 0 && idx < keys.length - 1) {
+            keys[idx + 1].requestFocus();
+          } else {
+            _addSourceFocusNode.requestFocus();
+          }
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          if (idx > 0) {
+            keys[idx - 1].requestFocus();
+          } else {
+            _closeFocusNode.requestFocus();
+          }
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+            event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: focusable,
     );
   }
 
@@ -460,17 +544,36 @@ class _PlaylistSourceManagerSheetState
     }
     return SizedBox(
       height: 48,
-      child: _adaptiveAction(
-        tenFootMode: tenFootMode,
-        focusNode: _addSourceFocusNode,
-        autofocus: tenFootMode,
-        onSelect: _openAddForm,
-        semanticLabel: 'Add playlist source',
-        child: FilledButton.icon(
-          key: const ValueKey('playlist-source-add-button'),
-          onPressed: _openAddForm,
-          icon: const Icon(Icons.add),
-          label: const Text('Add playlist source'),
+      child: Focus(
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+            if (_sourceFocusNodes.isNotEmpty) {
+              _sourceFocusNodes.values.last.requestFocus();
+            } else {
+              _closeFocusNode.requestFocus();
+            }
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+              event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+              event.logicalKey == LogicalKeyboardKey.arrowRight) {
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: _adaptiveAction(
+          tenFootMode: tenFootMode,
+          focusNode: _addSourceFocusNode,
+          autofocus: tenFootMode,
+          onSelect: _openAddForm,
+          semanticLabel: 'Add playlist source',
+          child: FilledButton.icon(
+            key: const ValueKey('playlist-source-add-button'),
+            onPressed: _openAddForm,
+            icon: const Icon(Icons.add),
+            label: const Text('Add playlist source'),
+          ),
         ),
       ),
     );
@@ -504,35 +607,64 @@ class _PlaylistSourceManagerSheetState
               'playlists, or streams.',
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('playlist-source-label-field'),
-              controller: _labelController,
-              focusNode: _labelFocusNode,
-              autofocus: tenFootMode,
-              enabled: !_isSaving,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                labelText: 'Playlist name',
-                hintText: 'India news',
-                errorText: _labelError,
-                border: const OutlineInputBorder(),
+            Focus(
+              onKeyEvent: (node, event) {
+                if (event is! KeyDownEvent) return KeyEventResult.ignored;
+                if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                  _urlFocusNode.requestFocus();
+                  return KeyEventResult.handled;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                  _closeFocusNode.requestFocus();
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: TextField(
+                key: const ValueKey('playlist-source-label-field'),
+                controller: _labelController,
+                focusNode: _labelFocusNode,
+                autofocus: tenFootMode,
+                enabled: !_isSaving,
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => _urlFocusNode.requestFocus(),
+                decoration: InputDecoration(
+                  labelText: 'Playlist name',
+                  hintText: 'India news',
+                  errorText: _labelError,
+                  border: const OutlineInputBorder(),
+                ),
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('playlist-source-url-field'),
-              controller: _urlController,
-              focusNode: _urlFocusNode,
-              enabled: !_isSaving,
-              keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _isSaving ? null : _addSource(),
-              decoration: InputDecoration(
-                labelText: 'M3U playlist URL',
-                hintText: 'https://example.com/playlist.m3u',
-                errorText: _urlError,
-                prefixIcon: const Icon(Icons.link),
-                border: const OutlineInputBorder(),
+            Focus(
+              onKeyEvent: (node, event) {
+                if (event is! KeyDownEvent) return KeyEventResult.ignored;
+                if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                  _saveFocusNode.requestFocus();
+                  return KeyEventResult.handled;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                  _labelFocusNode.requestFocus();
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: TextField(
+                key: const ValueKey('playlist-source-url-field'),
+                controller: _urlController,
+                focusNode: _urlFocusNode,
+                enabled: !_isSaving,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _isSaving ? null : _addSource(),
+                decoration: InputDecoration(
+                  labelText: 'M3U playlist URL',
+                  hintText: 'https://example.com/playlist.m3u',
+                  errorText: _urlError,
+                  prefixIcon: const Icon(Icons.link),
+                  border: const OutlineInputBorder(),
+                ),
               ),
             ),
             if (_submitError != null) ...[
@@ -557,31 +689,67 @@ class _PlaylistSourceManagerSheetState
       spacing: 8,
       overflowSpacing: 8,
       children: [
-        SizedBox(
-          height: 48,
-          child: _adaptiveAction(
-            tenFootMode: tenFootMode,
-            focusNode: _cancelFocusNode,
-            onSelect: _isSaving ? null : _closeAddForm,
-            semanticLabel: 'Cancel adding playlist source',
-            child: TextButton(
-              onPressed: _isSaving ? null : _closeAddForm,
-              child: const Text('Cancel'),
+        Focus(
+          onKeyEvent: (node, event) {
+            if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
+                event.logicalKey == LogicalKeyboardKey.arrowDown) {
+              _saveFocusNode.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+              _urlFocusNode.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: SizedBox(
+            height: 48,
+            child: _adaptiveAction(
+              tenFootMode: tenFootMode,
+              focusNode: _cancelFocusNode,
+              onSelect: _isSaving ? null : _closeAddForm,
+              semanticLabel: 'Cancel adding playlist source',
+              child: TextButton(
+                onPressed: _isSaving ? null : _closeAddForm,
+                child: const Text('Cancel'),
+              ),
             ),
           ),
         ),
-        SizedBox(
-          height: 48,
-          child: _adaptiveAction(
-            tenFootMode: tenFootMode,
-            focusNode: _saveFocusNode,
-            onSelect: _isSaving ? null : _addSource,
-            semanticLabel: 'Add source',
-            child: FilledButton.icon(
-              key: const ValueKey('playlist-source-save-button'),
-              onPressed: _isSaving ? null : _addSource,
-              icon: const Icon(Icons.add),
-              label: Text(_isSaving ? 'Adding…' : 'Add source'),
+        Focus(
+          onKeyEvent: (node, event) {
+            if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+              _cancelFocusNode.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+              _urlFocusNode.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+                event.logicalKey == LogicalKeyboardKey.arrowRight) {
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: SizedBox(
+            height: 48,
+            child: _adaptiveAction(
+              tenFootMode: tenFootMode,
+              focusNode: _saveFocusNode,
+              onSelect: _isSaving ? null : _addSource,
+              semanticLabel: 'Add source',
+              child: FilledButton.icon(
+                key: const ValueKey('playlist-source-save-button'),
+                onPressed: _isSaving ? null : _addSource,
+                icon: const Icon(Icons.add),
+                label: Text(_isSaving ? 'Adding…' : 'Add source'),
+              ),
             ),
           ),
         ),
