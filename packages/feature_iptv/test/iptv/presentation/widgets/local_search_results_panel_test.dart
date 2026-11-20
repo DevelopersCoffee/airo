@@ -1,5 +1,7 @@
 import 'package:core_ui/core_ui.dart';
+import 'package:feature_iptv/application/providers/vod_providers.dart';
 import 'package:feature_iptv/feature_iptv.dart';
+import 'package:feature_iptv_core/feature_iptv_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +31,8 @@ void main() {
   Future<VideoPlayerStreamingService> pumpPanel(
     WidgetTester tester, {
     List<IPTVChannel> channels = const [bbcNews, cnn],
+    List<VodItem> vodItems = const [],
+    List<VodSeriesGroup> seriesGroups = const [],
     String query = '',
     VoidCallback? onChannelSelected,
   }) async {
@@ -48,6 +52,8 @@ void main() {
           compactEpgRepositoryProvider.overrideWithValue(
             const EmptyCompactEpgRepository(),
           ),
+          vodItemsProvider.overrideWithValue(vodItems),
+          vodSeriesGroupsProvider.overrideWithValue(seriesGroups),
           localIptvSearchQueryProvider.overrideWith((ref) => query),
           iptvStreamingServiceProvider.overrideWithValue(service),
         ],
@@ -117,6 +123,58 @@ void main() {
 
       expect(selected, isTrue);
       expect(service.currentState.currentChannel?.id, 'c1');
+      await service.stop();
+    },
+  );
+
+  testWidgets(
+    'shows matching VOD results grouped under Movies & Shows header (#1619)',
+    (tester) async {
+      await pumpPanel(
+        tester,
+        query: 'Interstellar',
+        vodItems: const [
+          VodItem(
+            id: 'vod-interstellar',
+            title: 'Interstellar 2014',
+            streamUrl: 'https://example.com/interstellar.mp4',
+            group: 'Sci-Fi',
+            kind: VodContentKind.movie,
+          ),
+        ],
+      );
+
+      expect(find.text('Movies & Shows'), findsOneWidget);
+      expect(find.text('Interstellar 2014'), findsOneWidget);
+      expect(find.text('Sci-Fi'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'selecting a VOD movie starts playback and calls onChannelSelected (#1619)',
+    (tester) async {
+      var selected = false;
+      final service = await pumpPanel(
+        tester,
+        query: 'Interstellar',
+        vodItems: const [
+          VodItem(
+            id: 'vod-interstellar',
+            title: 'Interstellar 2014',
+            streamUrl: 'https://example.com/interstellar.mp4',
+            group: 'Sci-Fi',
+            kind: VodContentKind.movie,
+          ),
+        ],
+        onChannelSelected: () => selected = true,
+      );
+
+      await tester.tap(find.text('Interstellar 2014'));
+      await tester.pumpAndSettle();
+
+      expect(selected, isTrue);
+      expect(service.currentState.currentChannel?.id, 'vod-interstellar');
+      expect(service.currentState.currentChannel?.streamUrl, 'https://example.com/interstellar.mp4');
       await service.stop();
     },
   );

@@ -11,6 +11,8 @@ environment:
 dependencies:
   core_entitlements:
     path: ../core_entitlements
+  core_workers:
+    path: ../core_workers
   cached_network_image: 3.4.1
   collection: ^1.19.0
   connectivity_plus: ^7.2.0

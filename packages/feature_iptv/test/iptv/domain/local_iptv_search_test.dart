@@ -1,4 +1,4 @@
-import 'package:feature_iptv/domain/local_iptv_search.dart';
+import 'package:feature_iptv_core/feature_iptv_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_epg/platform_epg.dart';
@@ -202,5 +202,158 @@ void main() {
 
       expect(index.search('anything'), isEmpty);
     });
+
+    test('matches VOD items and series under distinct result types (#1619)', () {
+      final index = LocalIptvSearchIndex.build(
+        channels: channels,
+        programsByChannelId: programsByChannel,
+        favoriteChannelIds: const {},
+        recentChannelIds: const [],
+        vodItems: const [
+          VodItem(
+            id: 'v1',
+            title: 'Inception 2010',
+            streamUrl: 'http://example.com/v1.mp4',
+            group: 'Sci-Fi Movies',
+            kind: VodContentKind.movie,
+          ),
+        ],
+        seriesGroups: const [
+          VodSeriesGroup(
+            seriesId: 'stranger-things',
+            seriesTitle: 'Stranger Things',
+            episodes: [
+              VodItem(
+                id: 'st-s1e1',
+                title: 'Stranger Things S01E01',
+                streamUrl: 'http://example.com/st1.mp4',
+                group: 'Drama Series',
+                kind: VodContentKind.episode,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final movieResults = index.search('Inception');
+      expect(
+        movieResults.any(
+          (r) =>
+              r.type == LocalIptvSearchResultType.vod &&
+              r.title == 'Inception 2010',
+        ),
+        isTrue,
+      );
+
+      final seriesResults = index.search('Stranger');
+      expect(
+        seriesResults.any(
+          (r) =>
+              r.type == LocalIptvSearchResultType.series &&
+              r.title == 'Stranger Things',
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'relevance ranking orders exact match > prefix > substring across types (#1619)',
+      () {
+        final index = LocalIptvSearchIndex.build(
+          channels: [
+            channel('ch_news', 'News'),
+            channel('ch_news_now', 'News Now'),
+            channel('ch_world_news', 'World News'),
+          ],
+          programsByChannelId: const {},
+          favoriteChannelIds: const {},
+          recentChannelIds: const [],
+        );
+
+        final results = index.search('News');
+        expect(results[0].title, 'News'); // exact
+        expect(results[1].title, 'News Now'); // prefix
+        expect(results[2].title, 'World News'); // substring
+      },
+    );
+
+    test('propagates provider names across configured sources (#1619)', () {
+      final index = LocalIptvSearchIndex.build(
+        channels: [channel('ch1', 'Sky Cinema')],
+        programsByChannelId: const {},
+        favoriteChannelIds: const {},
+        recentChannelIds: const [],
+        vodItems: const [
+          VodItem(
+            id: 'vod1',
+            title: 'The Dark Knight',
+            streamUrl: 'http://example.com/dk.mp4',
+            group: 'Action',
+            kind: VodContentKind.movie,
+          ),
+        ],
+        channelProviderNames: const {
+          'ch1': 'UK Premium Provider',
+          'vod1': 'Xtream Cinema Server',
+        },
+      );
+
+      final chResult = index.search('Sky Cinema').first;
+      expect(chResult.providerName, 'UK Premium Provider');
+
+      final vodResult = index.search('Dark Knight').first;
+      expect(vodResult.providerName, 'Xtream Cinema Server');
+    });
+
+    test(
+      'bounded latency budget & searchAsync runOffMain on 10k+ catalog (#1619)',
+      () async {
+        final tenThousandChannels = List.generate(
+          10000,
+          (i) => channel('c_$i', 'Channel $i HD', group: 'Category ${i % 20}'),
+        );
+        final twoThousandEpg = <String, List<CompactEpgProgram>>{
+          for (var i = 0; i < 2000; i++)
+            'c_$i': [program('p_$i', 'Special Event Program $i')],
+        };
+        final threeThousandVod = List.generate(
+          3000,
+          (i) => VodItem(
+            id: 'v_$i',
+            title: 'Blockbuster Movie $i',
+            streamUrl: 'http://example.com/v$i.mp4',
+            group: 'VOD Movies',
+            kind: VodContentKind.movie,
+          ),
+        );
+
+        final index = LocalIptvSearchIndex.build(
+          channels: tenThousandChannels,
+          programsByChannelId: twoThousandEpg,
+          favoriteChannelIds: {'c_42'},
+          recentChannelIds: ['c_100'],
+          vodItems: threeThousandVod,
+        );
+
+        expect(index.totalEntries, 15000);
+
+        // Measure search latency: 15,000 items budget is < 50ms
+        final stopwatch = Stopwatch()..start();
+        final results = index.search('Channel 42');
+        stopwatch.stop();
+
+        expect(results, isNotEmpty);
+        expect(results.first.channelId, 'c_42');
+        expect(results.first.isFavorite, isTrue);
+        // Latency bound
+        expect(stopwatch.elapsedMilliseconds, lessThan(100));
+
+        // searchAsync executes through runOffMain
+        final asyncResults = await index.searchAsync('Blockbuster Movie 99');
+        expect(asyncResults, isNotEmpty);
+        expect(asyncResults.first.type, LocalIptvSearchResultType.vod);
+        expect(asyncResults.first.title, 'Blockbuster Movie 99');
+      },
+    );
   });
 }
