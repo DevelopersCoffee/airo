@@ -3,6 +3,20 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+/// Companion artifact description (e.g. CoreML `.mlmodelc` bundle, #1723).
+@immutable
+class CompanionArtifact {
+  const CompanionArtifact({
+    required this.directoryName,
+    required this.isDirectory,
+    this.description,
+  });
+
+  final String directoryName;
+  final bool isDirectory;
+  final String? description;
+}
+
 /// A model that must be on disk, and what proves it is the right one.
 ///
 /// Deliberately not the generated `whisper.api.setup.RequiredModel` (a
@@ -15,6 +29,7 @@ class RequiredModel {
     required this.fileName,
     required this.sizeBytes,
     required this.sha256,
+    this.companionArtifact,
   });
 
   final String fileName;
@@ -23,6 +38,9 @@ class RequiredModel {
   /// Pinned in `airo_mind_core::models` (`ADR-0018 §2`). Every provider
   /// verifies against this same value; none of them invent their own.
   final String sha256;
+
+  /// Optional companion directory or artifact (e.g. CoreML `.mlmodelc`).
+  final CompanionArtifact? companionArtifact;
 }
 
 /// What a model looks like right now, after [ModelProvider.verify].
@@ -33,6 +51,7 @@ class InstalledModel {
     required this.present,
     required this.verified,
     required this.detail,
+    this.companionPresent = false,
   });
 
   final String fileName;
@@ -42,6 +61,9 @@ class InstalledModel {
   /// the bytes that were pinned.
   final bool verified;
   final String detail;
+
+  /// Whether companion hardware-acceleration artifact is present on disk.
+  final bool companionPresent;
 }
 
 /// Progress through [ModelProvider.acquire], file by file.

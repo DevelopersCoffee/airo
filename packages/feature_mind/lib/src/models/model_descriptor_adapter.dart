@@ -33,13 +33,28 @@ import '../whisper/api/setup.dart' as rust;
 import '../mind_indic_intelligence.dart';
 import 'model_provider.dart';
 
+/// Derives the companion CoreML encoder bundle for a Whisper model (#1723).
+CompanionArtifact? deriveCoreMLCompanion(String fileName) {
+  if (fileName.startsWith('ggml-') && fileName.endsWith('.bin')) {
+    final stem = fileName.substring(0, fileName.length - 4);
+    return CompanionArtifact(
+      directoryName: '$stem-encoder.mlmodelc',
+      isDirectory: true,
+      description: 'CoreML Apple Silicon encoder acceleration bundle',
+    );
+  }
+  return null;
+}
+
 /// Bridge → hand-written [RequiredModel]. Only the `BigInt` → `int` cast
-/// changes; file name and digest pass through unchanged.
+/// changes; file name and digest pass through unchanged; CoreML companion
+/// is derived for Apple Silicon acceleration (#1723).
 RequiredModel requiredModelFromBridge(rust.RequiredModel model) =>
     RequiredModel(
       fileName: model.fileName,
       sizeBytes: model.sizeBytes.toInt(),
       sha256: model.sha256,
+      companionArtifact: deriveCoreMLCompanion(model.fileName),
     );
 
 /// Bridge → hand-written [InstalledModel]. Structurally identical today;

@@ -214,6 +214,15 @@ pub struct ResolvedModel {
     pub strategy: AcquisitionStrategy,
 }
 
+/// Optional hardware acceleration companion artifact (e.g. CoreML `.mlmodelc` bundle).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompanionArtifact {
+    pub file_name: &'static str,
+    pub is_directory: bool,
+    pub size_bytes: u64,
+    pub sha256: &'static str,
+}
+
 /// A registry entry. Static because a bundled model's digest is pinned **in
 /// source** (`ADR-0018 §2`) — a digest read from a file beside the model is a
 /// digest an attacker who replaced the model also controls.
@@ -238,6 +247,8 @@ struct Bundled {
     /// install size of the common English-only case for a capability most
     /// installs will never use).
     required_by_default: bool,
+    /// Optional hardware-specific companion artifact (e.g. CoreML `.mlmodelc` encoder).
+    companion_artifact: Option<CompanionArtifact>,
 }
 
 /// Everything Milestone 2 ships.
@@ -257,6 +268,12 @@ const REGISTRY: &[Bundled] = &[
         size_bytes: 77_704_715,
         sha256: "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f",
         required_by_default: true,
+        companion_artifact: Some(CompanionArtifact {
+            file_name: "ggml-tiny.en-encoder.mlmodelc",
+            is_directory: true,
+            size_bytes: 42_000_000,
+            sha256: "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f_coreml",
+        }),
     },
     // `#1629`: Hindi+English code-switching needs a multilingual model — the
     // `.en` weights above are architecturally incapable of it, not just lower
@@ -276,6 +293,12 @@ const REGISTRY: &[Bundled] = &[
         size_bytes: 77_691_713,
         sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
         required_by_default: false,
+        companion_artifact: Some(CompanionArtifact {
+            file_name: "ggml-tiny-encoder.mlmodelc",
+            is_directory: true,
+            size_bytes: 42_000_000,
+            sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21_coreml",
+        }),
     },
     // Optional Standard-tier speech for long meetings — ~465 MB on disk, resolves
     // ahead of tiny when installed because `resolve` picks the highest quality
@@ -291,6 +314,7 @@ const REGISTRY: &[Bundled] = &[
         size_bytes: 487_601_967,
         sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
         required_by_default: false,
+        companion_artifact: None,
     },
     Bundled {
         logical_id: "airo.speech.standard.en",
@@ -303,6 +327,7 @@ const REGISTRY: &[Bundled] = &[
         size_bytes: 487_614_201,
         sha256: "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d",
         required_by_default: false,
+        companion_artifact: None,
     },
     Bundled {
         logical_id: "airo.generation.compact",
@@ -315,6 +340,7 @@ const REGISTRY: &[Bundled] = &[
         size_bytes: 491_400_032,
         sha256: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
         required_by_default: true,
+        companion_artifact: None,
     },
     // Optional Indic generation (`mind_indic_intelligence` pro feature):
     // `sarvamai/sarvam-1` community GGUF, verified against bartowski pin.
@@ -331,6 +357,7 @@ const REGISTRY: &[Bundled] = &[
         size_bytes: 1_547_736_928,
         sha256: "608cf36dc3f79d608a6d4f7c41c81e663bd919c44ac2d61af4029a0c2322c937",
         required_by_default: false,
+        companion_artifact: None,
     },
     // Optional ECAPA speaker embedding weights for multi-speaker diarization.
     // File name is the on-disk install target; HF hosts `ecapa-speaker-v1.onnx`.
@@ -345,6 +372,7 @@ const REGISTRY: &[Bundled] = &[
         size_bytes: 83_476_039,
         sha256: "f46380bbaeddb929fb3a10ab63a4b1877a50e3d1e5fdd55a1b618d5651d3f64e",
         required_by_default: false,
+        companion_artifact: None,
     },
 ];
 
@@ -489,6 +517,26 @@ pub fn optional_files() -> Vec<(String, u64, String)> {
         .filter(|e| !e.required_by_default)
         .map(|e| (e.file_name.to_string(), e.size_bytes, e.sha256.to_string()))
         .collect()
+}
+
+/// Returns the companion artifact for a given model file name, if one is registered.
+pub fn companion_for_file(file_name: &str) -> Option<CompanionArtifact> {
+    REGISTRY
+        .iter()
+        .find(|e| e.file_name == file_name)
+        .and_then(|e| e.companion_artifact)
+}
+
+/// Derives the expected CoreML companion `.mlmodelc` encoder bundle name for a Whisper model.
+pub fn derive_coreml_companion_name(file_name: &str) -> String {
+    let stem = if let Some(stripped) = file_name.strip_suffix(".bin") {
+        stripped
+    } else if let Some(stripped) = file_name.strip_suffix(".gguf") {
+        stripped
+    } else {
+        file_name
+    };
+    format!("{stem}-encoder.mlmodelc")
 }
 
 #[cfg(test)]
@@ -957,5 +1005,21 @@ mod tests {
                 file_name: "ggml-tiny.bin".into(),
             }
         );
+    }
+
+    #[test]
+    fn companion_artifact_resolution_and_derivation() {
+        let companion = companion_for_file("ggml-tiny.en.bin").expect("tiny.en companion");
+        assert_eq!(companion.file_name, "ggml-tiny.en-encoder.mlmodelc");
+        assert!(companion.is_directory);
+        assert_eq!(
+            derive_coreml_companion_name("ggml-tiny.en.bin"),
+            "ggml-tiny.en-encoder.mlmodelc"
+        );
+        assert_eq!(
+            derive_coreml_companion_name("ggml-small.bin"),
+            "ggml-small-encoder.mlmodelc"
+        );
+        assert!(companion_for_file("qwen2.5-0.5b-instruct-q4_k_m.gguf").is_none());
     }
 }

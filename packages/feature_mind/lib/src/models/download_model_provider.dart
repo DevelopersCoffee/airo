@@ -436,12 +436,24 @@ class DownloadModelProvider with PinnedModelFiles implements ModelProvider {
       }
       final info = _installedInfo(model, modelsDir);
       final ok = await core_ai.ModelStorageManager().verifyModelIntegrity(info);
+      final companion = model.companionArtifact;
+      var companionPresent = false;
+      if (companion != null) {
+        final companionDir =
+            Directory(p.join(modelsDir.path, companion.directoryName));
+        companionPresent = companionDir.existsSync();
+      }
       results.add(
         InstalledModel(
           fileName: model.fileName,
           present: true,
           verified: ok,
-          detail: ok ? 'verified' : 'digest mismatch',
+          detail: ok
+              ? (companionPresent
+                  ? 'verified (CoreML companion present)'
+                  : 'verified')
+              : 'digest mismatch',
+          companionPresent: companionPresent,
         ),
       );
     }

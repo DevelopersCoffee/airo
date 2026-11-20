@@ -81,7 +81,7 @@ serde_json = "1"
 # distributes that companion file. Tracked as a distinctly-scoped follow-up:
 # https://github.com/DevelopersCoffee/airo/issues/1723
 [target.'cfg(target_os = "macos")'.dependencies]
-whisper-rs = { version = "0.16", optional = true, features = ["metal"] }
+whisper-rs = { version = "0.16", optional = true, features = ["metal", "coreml"] }
 
 [features]
 # CI keeps the default so a boundary check does not compile whisper.cpp.
@@ -101,6 +101,7 @@ ecapa-bundle = ["ecapa", "airo_mind_diarize/ecapa-ort-bundle"]
 # target-specific table above simply does not apply). CoreML is intentionally
 # not exposed as a feature here -- see the comment above and issue #1723.
 metal = ["whisper"]
+coreml = ["whisper"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

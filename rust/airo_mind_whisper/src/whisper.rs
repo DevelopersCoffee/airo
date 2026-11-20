@@ -54,6 +54,19 @@ impl WhisperSpeechEngine {
         if !model_path.exists() {
             return Err(EngineError::ModelUnavailable);
         }
+
+        // Detect companion CoreML .mlmodelc directory on Apple platforms (#1723)
+        let companion_path = model_path.with_file_name(format!(
+            "{}-encoder.mlmodelc",
+            model_path.file_stem().and_then(|s| s.to_str()).unwrap_or("")
+        ));
+        if companion_path.exists() && airo_mind_core::engine_native_logs_verbose() {
+            eprintln!(
+                "[airo_mind_whisper] CoreML companion encoder detected: {}",
+                companion_path.display()
+            );
+        }
+
         let context =
             WhisperContext::new_with_params(model_path, WhisperContextParameters::default())
                 .map_err(|e| EngineError::Backend(format!("whisper model load failed: {e}")))?;
