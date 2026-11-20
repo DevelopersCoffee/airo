@@ -37,7 +37,10 @@ enum ProFeature {
 
   /// On-device Coins finance intelligence: smart auto-categorization,
   /// bill-splitting, recurring anomaly detection, and natural language expense search.
-  coinsIntelligence('coins_intelligence');
+  coinsIntelligence('coins_intelligence'),
+
+  /// On-device Mind meeting intelligence: local LLM transcription, Meeting IR extraction, and minutes generation.
+  mindIntelligence('mind_intelligence');
 
   const ProFeature(this.stableId);
 
