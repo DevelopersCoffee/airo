@@ -1,7 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Finds an Airo Mind engine library, whatever shape the platform's native
@@ -32,6 +31,14 @@ Future<ExternalLibrary?> resolveEngineLibrary(String stem) async {
     ]) {
       final file = File(candidate);
       if (file.existsSync()) return ExternalLibrary.open(file.path);
+    }
+    return null;
+  }
+
+  if (Platform.isIOS) {
+    // libairo_mind_whisper.a is statically linked into the iOS app binary via feature_mind.podspec (#1793)
+    if (stem == 'airo_mind_whisper') {
+      return ExternalLibrary.process(iKnowHowToUseIt: true);
     }
     return null;
   }

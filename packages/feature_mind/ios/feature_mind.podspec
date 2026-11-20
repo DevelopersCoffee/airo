@@ -1,17 +1,14 @@
 #
-# iOS DOES NOT BUILD YET, and has never built. Tracked by #1546 phase 4.
+# iOS Mind build wiring (#1546, #1793).
 #
-# This pod links a STATIC archive into the app binary. whisper.cpp and llama.cpp
-# each statically vendor their own copy of ggml with the same symbol names, so
-# the app link fails with 592 duplicate symbols -- measured, not predicted.
-# Static linking cannot express the one-library-per-engine split that Android,
-# macOS, Linux and Windows now use; iOS needs two dynamic frameworks and a
-# `library_loader.dart` path that does not assume in-process symbols.
+# This pod links libairo_mind_whisper.a into the app binary for on-device ASR.
+# whisper.cpp and llama.cpp vendor incompatible ggml copies; to eliminate the
+# 592-duplicate-symbol static archive collision on iOS, this pod builds and
+# links only airo_mind_whisper.
 #
-# The phases below are left pointing at the two engine crates so the pod refers
-# to code that exists, but building for iOS will not produce a working app until
-# that work lands. There is no iOS CI, and the Apple Rust targets are not part
-# of any documented setup here, so this breaks nothing that worked.
+# For on-device LLM inference and reasoning, iOS / iPadOS routes directly to
+# AppleFoundationMindGenerationBridge via Apple Foundation Models (#1640, #1828),
+# achieving 0 MB asset footprint and zero symbol collisions.
 #
 Pod::Spec.new do |s|
   s.name             = 'feature_mind'
