@@ -19,6 +19,8 @@ import '../../domain/models/debt_entry.dart';
 import 'add_split_expense_screen.dart';
 import 'debt_explanation_sheet.dart';
 
+enum _ShareActionChoice { localSummary, cloudInvite }
+
 /// Group Detail Screen
 ///
 /// Shows group details including:
@@ -69,15 +71,48 @@ class GroupDetailScreen extends ConsumerWidget {
           );
         }
 
+        final cloudState = ref.watch(coinsCloudModeControllerProvider).value;
+        final isCloud = cloudState?.isCloudMode == true &&
+            cloudState?.hasGoogleIdentity == true;
+        final theme = Theme.of(context);
+
         return DefaultTabController(
           length: 3,
           child: Scaffold(
             appBar: AppBar(
-              title: Text(group.name),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(group.name),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isCloud ? Icons.cloud_done_outlined : Icons.lock_outline,
+                        size: 12,
+                        color: isCloud
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.outline,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isCloud ? 'Cloud Synced' : 'Local Only (No Egress)',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: isCloud
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.outline,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
               actions: [
                 IconButton(
                   icon: const Icon(Icons.ios_share_outlined),
-                  tooltip: 'Share invite',
+                  tooltip: 'Share group',
                   onPressed: () => _shareGroupInvite(context, ref, group),
                 ),
                 IconButton(
@@ -88,6 +123,14 @@ class GroupDetailScreen extends ConsumerWidget {
                 ),
                 PopupMenuButton(
                   itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: isCloud ? 'switch_local' : 'switch_cloud',
+                      child: Text(
+                        isCloud
+                            ? 'Switch to Local Mode'
+                            : 'Switch to Cloud Sync',
+                      ),
+                    ),
                     const PopupMenuItem(
                       value: 'settings',
                       child: Text('Group Settings'),
@@ -98,8 +141,37 @@ class GroupDetailScreen extends ConsumerWidget {
                       child: Text('Leave Group'),
                     ),
                   ],
-                  onSelected: (value) {
-                    // TODO: Handle menu actions
+                  onSelected: (value) async {
+                    if (value == 'switch_local') {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Switch to Local Mode?'),
+                          content: const Text(
+                            'This group will stop syncing with the cloud. New expenses will stay strictly on your device. Existing synced records remain on the server until deleted.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Switch to Local'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) {
+                        await ref
+                            .read(coinsCloudModeControllerProvider.notifier)
+                            .useLocalMode();
+                      }
+                    } else if (value == 'switch_cloud') {
+                      await ref
+                          .read(coinsCloudModeControllerProvider.notifier)
+                          .enableCloudMode();
+                    }
                   },
                 ),
               ],
@@ -139,33 +211,102 @@ class GroupDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     Group group,
   ) async {
+    final choice = await showModalBottomSheet<_ShareActionChoice>(
+      context: context,
+      builder: (bottomSheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Text(
+                'Share "${group.name}"',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Share Settlement Summary (Local)'),
+              subtitle: const Text(
+                'Send summary via WhatsApp or SMS. No registration or app required for friends.',
+              ),
+              onTap: () => Navigator.pop(
+                bottomSheetContext,
+                _ShareActionChoice.localSummary,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.cloud_sync_outlined),
+              title: const Text('Invite to Cloud Sync (Airo Cloud)'),
+              subtitle: const Text(
+                'Sync group expenses with peers using Google sign-in. Personal transactions stay local.',
+              ),
+              onTap: () => Navigator.pop(
+                bottomSheetContext,
+                _ShareActionChoice.cloudInvite,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+
+    if (choice == null || !context.mounted) return;
+
+    if (choice == _ShareActionChoice.localSummary) {
+      await _shareLocalSettlementSummary(context, ref, group);
+    } else {
+      await _shareCloudInvite(context, ref, group);
+    }
+  }
+
+  Future<void> _shareLocalSettlementSummary(
+    BuildContext context,
+    WidgetRef ref,
+    Group group,
+  ) async {
+    final members = await ref.read(groupRepositoryProvider).getMembers(group.id);
+    final expenses = await ref.read(groupRepositoryProvider).getExpenses(group.id);
+    final settlements =
+        await ref.read(settlementRepositoryProvider).findByGroup(group.id);
+    final engine = ref.read(balanceEngineProvider);
+
+    final summary = await engine.calculateBalanceSummary(
+      groupId: group.id,
+      expenses: expenses.data ?? [],
+      settlements: settlements.data ?? [],
+    );
+
+    final shareService = ref.read(groupSettlementShareServiceProvider);
+    final message = shareService.generateGroupSummaryMessage(
+      group: group,
+      members: members.data ?? [],
+      balanceSummary: summary,
+      recentExpenses: expenses.data ?? [],
+    );
+
+    await SharePlus.instance.share(
+      ShareParams(
+        text: message,
+        subject: '${group.name} - Settlement Summary',
+      ),
+    );
+  }
+
+  Future<void> _shareCloudInvite(
+    BuildContext context,
+    WidgetRef ref,
+    Group group,
+  ) async {
     final cloudState = ref.read(coinsCloudModeControllerProvider).value;
     var isCloudMode = cloudState?.isCloudMode == true;
     var user = cloudState?.user;
 
     if (!isCloudMode || user?.isGoogleIdentity != true) {
-      final shouldEnable = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Switch to cloud sharing?'),
-          content: const Text(
-            'Group invites need your Google identity so peers can sync shared expenses. Personal transactions stay local.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Not now'),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              icon: const Icon(Icons.cloud_outlined),
-              label: const Text('Use Cloud'),
-            ),
-          ],
-        ),
-      );
-      if (shouldEnable != true || !context.mounted) return;
-
       isCloudMode = await ref
           .read(coinsCloudModeControllerProvider.notifier)
           .enableCloudMode();
@@ -173,7 +314,9 @@ class GroupDetailScreen extends ConsumerWidget {
       if (!context.mounted) return;
       if (!isCloudMode || user?.isGoogleIdentity != true) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Google sign-in is required to share')),
+          const SnackBar(
+            content: Text('Google sign-in is required for cloud sync'),
+          ),
         );
         return;
       }

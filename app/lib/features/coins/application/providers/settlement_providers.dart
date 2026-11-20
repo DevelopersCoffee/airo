@@ -5,6 +5,7 @@ import '../../domain/entities/settlement.dart';
 import '../../domain/repositories/settlement_repository.dart';
 import '../../domain/services/balance_engine.dart';
 import '../../domain/services/debt_explainer.dart';
+import '../../domain/services/group_settlement_share_service.dart';
 import '../../domain/models/balance_summary.dart';
 import '../../data/repositories/settlement_repository_impl.dart';
 import '../../data/mappers/settlement_mapper.dart';
@@ -34,6 +35,12 @@ final balanceEngineProvider = Provider<BalanceEngine>((ref) {
 final debtExplainerProvider = Provider<DebtExplainer>((ref) {
   return const DebtExplainerImpl();
 });
+
+/// Settlement share service provider for local guest participation summaries
+final groupSettlementShareServiceProvider =
+    Provider<GroupSettlementShareService>((ref) {
+      return const GroupSettlementShareServiceImpl();
+    });
 
 /// Watch settlements for a group
 final groupSettlementsProvider =

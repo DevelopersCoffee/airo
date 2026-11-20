@@ -502,6 +502,59 @@ void main() {
     expect(find.text('Dinner at Beach'), findsOneWidget);
     expect(find.text('Total: \$25.00'), findsOneWidget);
   });
+
+  testWidgets('displays mode indicator badge and presents local settlement share option', (
+    tester,
+  ) async {
+    const groupId = 'group_1';
+    final now = DateTime(2026, 5, 13);
+    final group = Group(
+      id: groupId,
+      name: 'Goa Trip',
+      defaultCurrencyCode: 'USD',
+      creatorId: 'uday',
+      createdAt: now,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currencyFormatterProvider.overrideWithValue(
+            CurrencyFormatter.fromCode('USD'),
+          ),
+          groupByIdProvider(groupId).overrideWith((ref) => Stream.value(group)),
+          groupMembersProvider(
+            groupId,
+          ).overrideWith((ref) => Stream.value(const [])),
+          groupExpensesProvider(
+            groupId,
+          ).overrideWith((ref) => Stream.value(const [])),
+          groupBalanceSummaryProvider(
+            groupId,
+          ).overrideWith((ref) async => _settledSummary(groupId, now)),
+          groupSettlementsProvider(
+            groupId,
+          ).overrideWith((ref) => Stream.value(const [])),
+        ],
+        child: const MaterialApp(home: GroupDetailScreen(groupId: groupId)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify local mode indicator is visible on screen
+    expect(find.text('Local Only (No Egress)'), findsOneWidget);
+
+    // Tap share group button
+    final shareButton = find.byTooltip('Share group');
+    expect(shareButton, findsOneWidget);
+    await tester.tap(shareButton);
+    await tester.pumpAndSettle();
+
+    // Verify share choices appear with local summary as primary
+    expect(find.text('Share "Goa Trip"'), findsOneWidget);
+    expect(find.text('Share Settlement Summary (Local)'), findsOneWidget);
+    expect(find.text('Invite to Cloud Sync (Airo Cloud)'), findsOneWidget);
+  });
 }
 
 BalanceSummary _settledSummary(String groupId, DateTime now) {

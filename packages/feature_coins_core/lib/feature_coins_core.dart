@@ -74,6 +74,7 @@ export 'src/services/debt_simplifier.dart';
 export 'src/services/embedding_knn_categorizer.dart';
 export 'src/services/finance_insight_service.dart';
 export 'src/services/finance_message_parser.dart';
+export 'src/services/group_settlement_share_service.dart';
 export 'src/services/merchant_categorization_cache.dart';
 export 'src/services/merchant_categorizer.dart';
 export 'src/services/merchant_embedder.dart';
