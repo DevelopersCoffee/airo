@@ -236,6 +236,10 @@ class _TvSettingsScreenState extends ConsumerState<TvSettingsScreen> {
         return const TvChangelogSection(
           key: ValueKey('tv_settings_section_changelog'),
         );
+      case IptvSettingsSectionId.parental:
+        return const TvParentalPinSection(
+          key: ValueKey('tv_settings_section_parental'),
+        );
       case IptvSettingsSectionId.playlistSource:
       case IptvSettingsSectionId.epgGuideSource:
       case IptvSettingsSectionId.audio:

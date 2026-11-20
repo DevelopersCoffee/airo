@@ -24,8 +24,10 @@ import '../../application/providers/iptv_providers.dart';
 import '../../application/providers/recently_watched_recorder.dart';
 import '../../application/providers/sleep_timer_provider.dart';
 import '../../application/providers/video_aspect_ratio_provider.dart';
+import '../../application/providers/parental_pin_providers.dart';
 import '../../domain/vod_resume_coordinator.dart';
 import 'playback_diagnostic_overlay.dart';
+import 'tv_pin_entry_dialog.dart';
 import "package:platform_player/platform_player.dart";
 import "package:platform_media/platform_media.dart";
 import '../utils/web_fullscreen.dart' as web_fullscreen;
@@ -1189,22 +1191,69 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
       blocksPlaybackChrome: blocksPlaybackChrome,
     );
 
+    final isChannelRestricted = state.currentChannel != null &&
+        ref.read(parentalPinCoordinatorProvider.notifier).isChannelLocked(
+          state.currentChannel!.id,
+          state.currentChannel!.group,
+        );
+
     // The state surface is deliberately exclusive. A retained engine view
     // must never win over a newer loading/error state and leave stale video
     // composited under recovery chrome.
     final playerSurface = Stack(
       alignment: Alignment.center,
       children: [
-        // #1989 swapped the diagnostic error's inner Align(topCenter) for a
-        // SingleChildScrollView (to stop bottom overflow on compact
-        // players), but a scroll view shrink-wraps to its content instead
-        // of filling available space -- so the surrounding
-        // Stack(alignment: Alignment.center) started vertically centering
-        // the whole (now content-sized) error box instead of it spanning
-        // the full player height. Positioned.fill restores that full-height
-        // frame so the box's own top-anchored padding still lands in the
-        // upper band.
-        if (hasPlaybackError)
+        if (isChannelRestricted)
+          Positioned.fill(
+            child: Container(
+              color: Colors.black,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.lock, size: 48, color: Colors.white70),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Channel Locked by Parental PIN',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      state.currentChannel?.name ?? 'Restricted Content',
+                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                    const SizedBox(height: 20),
+                    TvFocusable(
+                      key: const ValueKey('tv-parental-unlock-gate-button'),
+                      semanticLabel: 'Enter PIN to unlock channel',
+                      autofocus: true,
+                      onSelect: () => TvPinEntryDialog.show(
+                        context,
+                        title: 'Unlock Channel',
+                        subtitle:
+                            'Enter PIN to watch ${state.currentChannel?.name}',
+                      ),
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.pin),
+                        label: const Text('Enter PIN to Unlock'),
+                        onPressed: () => TvPinEntryDialog.show(
+                          context,
+                          title: 'Unlock Channel',
+                          subtitle:
+                              'Enter PIN to watch ${state.currentChannel?.name}',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else if (hasPlaybackError)
           Positioned.fill(
             child: state.diagnostic != null
                 ? _buildDiagnosticError(state)
@@ -3644,6 +3693,8 @@ class _ContextMenuOverlay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final favoriteIds = ref.watch(favoriteChannelIdsProvider).asData?.value;
     final isFavorite = favoriteIds?.contains(channel.id) ?? false;
+    final parentalState = ref.watch(parentalPinCoordinatorProvider);
+    final isChannelLocked = parentalState.lockedChannelIds.contains(channel.id);
 
     return Positioned(
       right: 0,
@@ -3713,6 +3764,47 @@ class _ContextMenuOverlay extends ConsumerWidget {
                               ? 'Remove from favorites'
                               : 'Add to favorites',
                           onTap: onToggleFavorite,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TvFocusable(
+                        key: const ValueKey('context-menu-toggle-channel-lock'),
+                        semanticLabel: isChannelLocked ? 'Unlock channel' : 'Lock channel',
+                        onSelect: () async {
+                          final notifier = ref.read(parentalPinCoordinatorProvider.notifier);
+                          if (!parentalState.isPinSet) {
+                            final set = await TvPinEntryDialog.show(
+                              context,
+                              title: 'Set Parental PIN',
+                              subtitle: 'Set a PIN to lock this channel.',
+                              isSettingPin: true,
+                            );
+                            if (set) {
+                              await notifier.toggleChannelLock(channel.id);
+                            }
+                          } else {
+                            await notifier.toggleChannelLock(channel.id);
+                          }
+                        },
+                        child: _ContextMenuItem(
+                          icon: isChannelLocked ? Icons.lock : Icons.lock_outline,
+                          label: isChannelLocked ? 'Unlock channel' : 'Lock channel',
+                          onTap: () async {
+                            final notifier = ref.read(parentalPinCoordinatorProvider.notifier);
+                            if (!parentalState.isPinSet) {
+                              final set = await TvPinEntryDialog.show(
+                                context,
+                                title: 'Set Parental PIN',
+                                subtitle: 'Set a PIN to lock this channel.',
+                                isSettingPin: true,
+                              );
+                              if (set) {
+                                await notifier.toggleChannelLock(channel.id);
+                              }
+                            } else {
+                              await notifier.toggleChannelLock(channel.id);
+                            }
+                          },
                         ),
                       ),
                       const SizedBox(height: 8),
