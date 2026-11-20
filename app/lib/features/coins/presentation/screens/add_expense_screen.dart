@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -334,20 +335,18 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   /// Build the receipt scanning section
   Widget _buildReceiptSection() {
     if (_isScanning) {
-      return const Card(
+      return Card(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Column(
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('Scanning receipt...'),
-              SizedBox(height: 8),
-              Text(
-                'Using on-device AI for privacy',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: Semantics(
+              liveRegion: true,
+              label: 'Scanning receipt locally on device...',
+              child: const LoadingIndicator(
+                size: LoadingIndicatorSize.medium,
+                message: 'Reading receipt locally... a few seconds',
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -386,6 +385,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       fontSize: 16,
                     ),
                   ),
+                ),
+                const AiroBadge(
+                  label: 'auto-read — check items',
+                  variant: AiroBadgeVariant.neutral,
+                  size: AiroBadgeSize.sm,
                 ),
                 IconButton(
                   icon: const Icon(Icons.close, size: 20),
@@ -697,7 +701,15 @@ class _AccountSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return accountsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: LoadingIndicator(
+            size: LoadingIndicatorSize.small,
+            message: 'Loading accounts...',
+          ),
+        ),
+      ),
       error: (error, _) => Text('Error loading accounts: $error'),
       data: (accounts) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,

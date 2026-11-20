@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:feature_coin/feature_coin.dart';
+import 'package:feature_coins_core/feature_coins_core.dart' as coins_core;
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_names.dart';
 import '../../../../core/utils/locale_settings.dart';
@@ -13,6 +14,8 @@ import '../../domain/entities/transaction.dart';
 import '../../domain/models/budget_status.dart';
 import '../../domain/services/finance_insight_service.dart';
 import '../../domain/services/quick_add_expense_parser.dart';
+import '../widgets/ask_coins_card.dart';
+import '../widgets/coins_digest_card.dart';
 import '../widgets/expense_card.dart';
 import 'add_expense_screen.dart';
 import 'groups_list_screen.dart';
@@ -73,7 +76,17 @@ class CoinsDashboardScreen extends ConsumerWidget {
                   _FinancialSnapshotSection(data: data),
                   const SizedBox(height: 16),
 
-                  const _QuickAddExpenseCard(),
+                  const AskCoinsCard(),
+                  const SizedBox(height: 16),
+
+                  CoinsDigestCard(
+                    subscriptions: const coins_core.RecurrenceAnomalyDetector()
+                        .detectSubscriptions(data.recentExpenses),
+                    anomalies: const coins_core.RecurrenceAnomalyDetector()
+                        .detectAnomalies(data.recentExpenses),
+                    formatCents: (cents) =>
+                        ref.read(currencyFormatterProvider).formatCents(cents),
+                  ),
                   const SizedBox(height: 16),
 
                   Card(

@@ -6,6 +6,7 @@ import '../../application/services/coins_platform_support.dart';
 import '../../application/services/coins_invite_link_service.dart';
 import '../../domain/entities/group.dart';
 import '../../application/providers/group_providers.dart';
+import '../widgets/ask_coins_card.dart';
 import 'group_detail_screen.dart';
 
 /// Groups List Screen
@@ -73,6 +74,8 @@ class GroupsListScreen extends ConsumerWidget {
                     .read(coinsCloudModeControllerProvider.notifier)
                     .useLocalMode(),
               ),
+              const SizedBox(height: 12),
+              const AskCoinsCard(),
               const SizedBox(height: 12),
               if (groups.isEmpty)
                 _EmptyGroupsView(
