@@ -23,7 +23,18 @@ void main() {
     test('should have correct number of values', () {
       // up, down, left, right, select, back, playPause, fastForward, rewind, menu
       // + Fire TV keys: voiceSearch, channelUp, channelDown, home
-      expect(TvInputKey.values.length, equals(14));
+      // + Remappable TV keys: red, green, yellow, blue, info, guide, captions (#1620)
+      expect(TvInputKey.values.length, equals(21));
+    });
+
+    test('should have remote color and remappable keys (#1620)', () {
+      expect(TvInputKey.values, contains(TvInputKey.red));
+      expect(TvInputKey.values, contains(TvInputKey.green));
+      expect(TvInputKey.values, contains(TvInputKey.yellow));
+      expect(TvInputKey.values, contains(TvInputKey.blue));
+      expect(TvInputKey.values, contains(TvInputKey.info));
+      expect(TvInputKey.values, contains(TvInputKey.guide));
+      expect(TvInputKey.values, contains(TvInputKey.captions));
     });
 
     test('should have Fire TV specific keys', () {
@@ -233,6 +244,38 @@ void main() {
       expect(TvInputKey.rewind.isMediaKey, isTrue);
       expect(TvInputKey.up.isMediaKey, isFalse);
       expect(TvInputKey.channelUp.isMediaKey, isFalse);
+    });
+
+    test('isColorKey returns true for remote color buttons (#1620)', () {
+      expect(TvInputKey.red.isColorKey, isTrue);
+      expect(TvInputKey.green.isColorKey, isTrue);
+      expect(TvInputKey.yellow.isColorKey, isTrue);
+      expect(TvInputKey.blue.isColorKey, isTrue);
+      expect(TvInputKey.select.isColorKey, isFalse);
+    });
+
+    test('isSystemReservedKey protects back and home from conflicting remaps (#1620)', () {
+      expect(TvInputKey.back.isSystemReservedKey, isTrue);
+      expect(TvInputKey.home.isSystemReservedKey, isTrue);
+      expect(TvInputKey.red.isSystemReservedKey, isFalse);
+      expect(TvInputKey.channelUp.isSystemReservedKey, isFalse);
+      expect(TvInputKey.select.isSystemReservedKey, isFalse);
+    });
+
+    test('isRemappable confirms safe remapping keys (#1620)', () {
+      expect(TvInputKey.red.isRemappable, isTrue);
+      expect(TvInputKey.green.isRemappable, isTrue);
+      expect(TvInputKey.yellow.isRemappable, isTrue);
+      expect(TvInputKey.blue.isRemappable, isTrue);
+      expect(TvInputKey.channelUp.isRemappable, isTrue);
+      expect(TvInputKey.channelDown.isRemappable, isTrue);
+      expect(TvInputKey.guide.isRemappable, isTrue);
+      expect(TvInputKey.info.isRemappable, isTrue);
+      expect(TvInputKey.captions.isRemappable, isTrue);
+      expect(TvInputKey.back.isRemappable, isFalse);
+      expect(TvInputKey.home.isRemappable, isFalse);
+      expect(TvInputKey.up.isRemappable, isFalse);
+      expect(TvInputKey.down.isRemappable, isFalse);
     });
   });
 }

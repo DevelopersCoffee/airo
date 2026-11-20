@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +21,13 @@ enum TvInputKey {
   channelUp,
   channelDown,
   home,
+  red,
+  green,
+  yellow,
+  blue,
+  info,
+  guide,
+  captions,
 }
 
 enum TvInputResult { handled, notHandled }
@@ -42,6 +51,20 @@ extension TvInputKeyExtension on TvInputKey {
   bool get isChannelKey =>
       this == TvInputKey.channelUp || this == TvInputKey.channelDown;
 
+  /// Whether this key is a remote color button.
+  bool get isColorKey =>
+      this == TvInputKey.red ||
+      this == TvInputKey.green ||
+      this == TvInputKey.yellow ||
+      this == TvInputKey.blue;
+
+  /// System-reserved keys that must not conflict or be intercepted (#1620).
+  bool get isSystemReservedKey =>
+      this == TvInputKey.back || this == TvInputKey.home;
+
+  /// Whether this key can be safely remapped by user preferences (#1620).
+  bool get isRemappable => !isSystemReservedKey && !isNavigationKey;
+
   /// Whether this key is Fire TV specific.
   bool get isFireTvKey =>
       this == TvInputKey.voiceSearch ||
@@ -50,15 +73,22 @@ extension TvInputKeyExtension on TvInputKey {
 }
 
 /// Captures raw key events under [child] and reports them as [TvInputKey]s.
+/// Supports both short keypresses and long-press actions (#1620).
 class TvInputHandler extends StatefulWidget {
   final Widget child;
   final TvInputCallback? onInput;
+  final TvInputCallback? onLongPressInput;
+  final Duration longPressDuration;
+  final Set<TvInputKey>? longPressKeys;
   final bool enabled;
 
   const TvInputHandler({
     super.key,
     required this.child,
     this.onInput,
+    this.onLongPressInput,
+    this.longPressDuration = const Duration(milliseconds: 500),
+    this.longPressKeys,
     this.enabled = true,
   });
 
@@ -107,6 +137,28 @@ class TvInputHandler extends StatefulWidget {
         key == LogicalKeyboardKey.home) {
       return TvInputKey.home;
     }
+    if (key == LogicalKeyboardKey.colorF0Red || key == LogicalKeyboardKey.f2) {
+      return TvInputKey.red;
+    }
+    if (key == LogicalKeyboardKey.colorF1Green || key == LogicalKeyboardKey.f3) {
+      return TvInputKey.green;
+    }
+    if (key == LogicalKeyboardKey.colorF2Yellow || key == LogicalKeyboardKey.f4) {
+      return TvInputKey.yellow;
+    }
+    if (key == LogicalKeyboardKey.colorF3Blue || key == LogicalKeyboardKey.f5) {
+      return TvInputKey.blue;
+    }
+    if (key == LogicalKeyboardKey.guide || key == LogicalKeyboardKey.f6) {
+      return TvInputKey.guide;
+    }
+    if (key == LogicalKeyboardKey.info || key == LogicalKeyboardKey.f7) {
+      return TvInputKey.info;
+    }
+    if (key == LogicalKeyboardKey.closedCaptionToggle ||
+        key == LogicalKeyboardKey.f8) {
+      return TvInputKey.captions;
+    }
     return null;
   }
 
@@ -118,6 +170,9 @@ class TvInputHandler extends StatefulWidget {
 
 class _TvInputHandlerState extends State<TvInputHandler> {
   late final FocusNode _focusNode;
+  Timer? _longPressTimer;
+  TvInputKey? _pendingLongPressKey;
+  bool _longPressFired = false;
 
   @override
   void initState() {
@@ -127,8 +182,17 @@ class _TvInputHandlerState extends State<TvInputHandler> {
 
   @override
   void dispose() {
+    _longPressTimer?.cancel();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  bool _isEligibleForLongPress(TvInputKey key) {
+    if (widget.onLongPressInput == null) return false;
+    if (key.isNavigationKey || key.isSystemReservedKey) return false;
+    final keys = widget.longPressKeys;
+    if (keys != null) return keys.contains(key);
+    return true;
   }
 
   @override
@@ -143,12 +207,47 @@ class _TvInputHandlerState extends State<TvInputHandler> {
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = TvInputHandler.mapLogicalKeyToTvInput(event.logicalKey);
     if (key == null) return KeyEventResult.ignored;
-    return widget.onInput?.call(key) == TvInputResult.handled
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored;
+
+    if (event is KeyDownEvent) {
+      if (_isEligibleForLongPress(key)) {
+        _longPressTimer?.cancel();
+        _longPressFired = false;
+        _pendingLongPressKey = key;
+        _longPressTimer = Timer(widget.longPressDuration, () {
+          _longPressTimer = null;
+          if (_pendingLongPressKey == key) {
+            _longPressFired = true;
+            widget.onLongPressInput?.call(key);
+          }
+        });
+        return KeyEventResult.handled;
+      }
+
+      return widget.onInput?.call(key) == TvInputResult.handled
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    } else if (event is KeyUpEvent) {
+      if (_pendingLongPressKey == key) {
+        final wasLongPressFired = _longPressFired;
+        final wasTimerPending = _longPressTimer != null;
+        _longPressTimer?.cancel();
+        _longPressTimer = null;
+        _pendingLongPressKey = null;
+        _longPressFired = false;
+
+        if (wasLongPressFired) {
+          return KeyEventResult.handled;
+        } else if (wasTimerPending) {
+          return widget.onInput?.call(key) == TvInputResult.handled
+              ? KeyEventResult.handled
+              : KeyEventResult.ignored;
+        }
+      }
+    }
+
+    return KeyEventResult.ignored;
   }
 }
 

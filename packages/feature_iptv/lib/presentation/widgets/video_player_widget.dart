@@ -25,6 +25,7 @@ import '../../application/providers/recently_watched_recorder.dart';
 import '../../application/providers/sleep_timer_provider.dart';
 import '../../application/providers/video_aspect_ratio_provider.dart';
 import '../../application/providers/parental_pin_providers.dart';
+import '../../application/providers/remote_remap_providers.dart';
 import '../../domain/vod_resume_coordinator.dart';
 import 'playback_diagnostic_overlay.dart';
 import 'tv_pin_entry_dialog.dart';
@@ -740,6 +741,15 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         streamingState?.hasError == true && streamingState?.diagnostic != null;
     if (recoveryOwnsFocus) return TvInputResult.notHandled;
 
+    // Check custom TV remote remapping profile (#1620)
+    final remapProfile = ref.read(tvRemapProfileProvider);
+    final remapped = remapProfile.getAction(TvInputTrigger(key: key));
+    if (remapped != TvRemapAction.none) {
+      if (_executeRemapAction(remapped)) {
+        return TvInputResult.handled;
+      }
+    }
+
     final action = watchRemoteAction(zone: _watchZone, key: key);
     switch (action) {
       case WatchRemoteAction.openControls:
@@ -810,6 +820,38 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
       case WatchRemoteAction.moveChannel:
       case WatchRemoteAction.ignored:
         return TvInputResult.notHandled;
+    }
+  }
+
+  bool _executeRemapAction(TvRemapAction action) {
+    switch (action) {
+      case TvRemapAction.channelUp:
+        _goToNextChannel();
+        return true;
+      case TvRemapAction.channelDown:
+        _goToPreviousChannel();
+        return true;
+      case TvRemapAction.toggleFavorite:
+        _toggleFavoriteForCurrentChannel();
+        return true;
+      case TvRemapAction.cycleAspectRatio:
+        ref.read(videoAspectRatioProvider.notifier).cycleToNext();
+        return true;
+      case TvRemapAction.showInfo:
+        _showWatchControls();
+        return true;
+      case TvRemapAction.openGuide:
+        if (ref.read(streamingStateProvider).asData?.value.currentChannel !=
+            null) {
+          setState(() {
+            _showControlsOverlay = false;
+            _quickBrowse = _TvQuickBrowse.miniGuide;
+          });
+          return true;
+        }
+        return false;
+      default:
+        return false;
     }
   }
 

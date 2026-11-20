@@ -35,6 +35,7 @@ enum IptvSettingsSectionId {
   privacy,
   changelog,
   parental,
+  remoteRemap,
 }
 
 /// One IPTV settings-section descriptor, shared across shells.
@@ -158,6 +159,16 @@ final List<IptvSettingsSectionDescriptor> iptvSettingsSections = [
     shellLabelOverrides: {
       ShellId.tv: 'Parental PIN',
       ShellId.mobile: 'Parental Controls',
+    },
+  ),
+  IptvSettingsSectionDescriptor(
+    id: IptvSettingsSectionId.remoteRemap,
+    label: 'Remote & Keyboard',
+    icon: Icons.settings_remote_outlined,
+    visibleForShells: {ShellId.mobile, ShellId.tv},
+    shellLabelOverrides: {
+      ShellId.tv: 'Remote & Keys',
+      ShellId.mobile: 'Remote & Keyboard',
     },
   ),
 ];

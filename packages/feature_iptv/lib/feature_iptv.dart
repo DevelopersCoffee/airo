@@ -105,3 +105,7 @@ export "presentation/widgets/watch_remote_contract.dart";
 export "application/demo/airo_demo_playlist.dart";
 export "application/providers/channel_loading_progress_provider.dart";
 export "presentation/widgets/honest_progress_indicator.dart";
+export "domain/remote_remap_models.dart";
+export "application/services/tv_remap_coordinator.dart";
+export "application/providers/remote_remap_providers.dart";
+export "presentation/tv/settings/tv_remote_remap_section.dart";

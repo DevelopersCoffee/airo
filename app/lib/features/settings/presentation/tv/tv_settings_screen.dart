@@ -240,6 +240,10 @@ class _TvSettingsScreenState extends ConsumerState<TvSettingsScreen> {
         return const TvParentalPinSection(
           key: ValueKey('tv_settings_section_parental'),
         );
+      case IptvSettingsSectionId.remoteRemap:
+        return const TvRemoteRemapSection(
+          key: ValueKey('tv_settings_section_remote_remap'),
+        );
       case IptvSettingsSectionId.playlistSource:
       case IptvSettingsSectionId.epgGuideSource:
       case IptvSettingsSectionId.audio:

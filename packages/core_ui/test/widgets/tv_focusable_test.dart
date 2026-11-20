@@ -591,6 +591,114 @@ void main() {
       reason: 'Material children must not add a second D-pad stop by default',
     );
   });
+
+  group('TvInputHandler long-press actions (#1620)', () {
+    testWidgets('holding an eligible key invokes onLongPressInput', (tester) async {
+      TvInputKey? shortKey;
+      TvInputKey? longKey;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TvInputHandler(
+            onInput: (k) {
+              shortKey = k;
+              return TvInputResult.handled;
+            },
+            onLongPressInput: (k) {
+              longKey = k;
+              return TvInputResult.handled;
+            },
+            child: const Scaffold(
+              body: TvFocusable(
+                autofocus: true,
+                child: Text('TV Test'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Press and hold SELECT for 600ms
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(longKey, TvInputKey.select);
+      expect(shortKey, isNull);
+
+      // Release key
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+
+      // Short-press callback must NOT have fired after long-press consumed it
+      expect(shortKey, isNull);
+    });
+
+    testWidgets('short tap on eligible key invokes onInput on key up', (tester) async {
+      TvInputKey? shortKey;
+      TvInputKey? longKey;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TvInputHandler(
+            onInput: (k) {
+              shortKey = k;
+              return TvInputResult.handled;
+            },
+            onLongPressInput: (k) {
+              longKey = k;
+              return TvInputResult.handled;
+            },
+            child: const Scaffold(
+              body: TvFocusable(
+                autofocus: true,
+                child: Text('TV Test'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Quick tap (down and immediate up before 500ms)
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+
+      expect(longKey, isNull);
+      expect(shortKey, TvInputKey.select);
+    });
+
+    testWidgets('arrow navigation keys are never delayed by long-press timer', (tester) async {
+      TvInputKey? pressedKey;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TvInputHandler(
+            onInput: (k) {
+              pressedKey = k;
+              return TvInputResult.handled;
+            },
+            onLongPressInput: (k) => TvInputResult.handled,
+            child: const Scaffold(
+              body: TvFocusable(
+                autofocus: true,
+                child: Text('TV Test'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // KeyDownEvent on arrowRight must fire onInput immediately (0ms delay)
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      expect(pressedKey, TvInputKey.right);
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    });
+  });
 }
 
 class _BuildCounter extends StatelessWidget {
