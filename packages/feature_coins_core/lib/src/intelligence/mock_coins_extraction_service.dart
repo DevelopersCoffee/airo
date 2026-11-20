@@ -25,9 +25,14 @@ class MockCoinsExtractionService implements CoinsExtractionService {
   Map<String, dynamic>? _defaultJson;
 
   final Map<String, Map<String, dynamic>> _injectedResponses = {};
+  final Map<String, Map<String, dynamic>> _injectedPromptResponses = {};
 
   void injectResponse(String schemaName, Map<String, dynamic> json) {
     _injectedResponses[schemaName] = json;
+  }
+
+  void injectPromptResponse(String prompt, Map<String, dynamic> json) {
+    _injectedPromptResponses[prompt] = json;
   }
 
   @override
@@ -57,7 +62,9 @@ class MockCoinsExtractionService implements CoinsExtractionService {
       );
     }
 
-    final rawJson = _injectedResponses[schema.name] ?? _defaultJson;
+    final rawJson = _injectedPromptResponses[prompt] ??
+        _injectedResponses[schema.name] ??
+        _defaultJson;
     if (rawJson == null) {
       return ExtractionResult.failure(
         ExtractionFailure.schemaViolation(

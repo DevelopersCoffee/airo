@@ -49,6 +49,7 @@ abstract class SplitCalculator {
 
 /// Default implementation of SplitCalculator
 class SplitCalculatorImpl implements SplitCalculator {
+  const SplitCalculatorImpl();
   @override
   List<SplitEntry> calculateEqualSplit({
     required String sharedExpenseId,

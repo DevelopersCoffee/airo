@@ -55,6 +55,7 @@ export 'src/intelligence/coins_extraction_result.dart';
 export 'src/intelligence/coins_extraction_schema.dart';
 export 'src/intelligence/coins_extraction_service.dart';
 export 'src/intelligence/mock_coins_extraction_service.dart';
+export 'src/intelligence/nl_bill_split_extractor.dart';
 export 'src/models/balance_summary.dart';
 export 'src/models/budget_status.dart';
 export 'src/models/currency.dart';
