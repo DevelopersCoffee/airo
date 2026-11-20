@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import '../../domain/entities/settlement.dart';
 import '../../domain/repositories/settlement_repository.dart';
 import '../../domain/services/balance_engine.dart';
+import '../../domain/services/debt_explainer.dart';
 import '../../domain/models/balance_summary.dart';
 import '../../data/repositories/settlement_repository_impl.dart';
 import '../../data/mappers/settlement_mapper.dart';
@@ -27,6 +28,11 @@ final settlementRepositoryProvider = Provider<SettlementRepository>((ref) {
 /// Balance engine provider
 final balanceEngineProvider = Provider<BalanceEngine>((ref) {
   return BalanceEngineImpl();
+});
+
+/// Debt explainer provider for deterministic settlement breakdowns
+final debtExplainerProvider = Provider<DebtExplainer>((ref) {
+  return const DebtExplainerImpl();
 });
 
 /// Watch settlements for a group

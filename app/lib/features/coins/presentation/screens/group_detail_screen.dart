@@ -15,7 +15,9 @@ import '../../application/providers/split_providers.dart';
 import '../../application/services/coins_platform_support.dart';
 import '../../application/use_cases/add_split_use_case.dart';
 import '../../domain/entities/split_entry.dart';
+import '../../domain/models/debt_entry.dart';
 import 'add_split_expense_screen.dart';
+import 'debt_explanation_sheet.dart';
 
 /// Group Detail Screen
 ///
@@ -532,6 +534,7 @@ class _BalancesTab extends ConsumerWidget {
     final balancesAsync = ref.watch(groupBalanceSummaryProvider(groupId));
     final membersAsync = ref.watch(groupMembersProvider(groupId));
     final settlementsAsync = ref.watch(groupSettlementsProvider(groupId));
+    final expensesAsync = ref.watch(groupExpensesProvider(groupId));
     final formatter = ref.watch(currencyFormatterProvider);
 
     return balancesAsync.when(
@@ -579,11 +582,14 @@ class _BalancesTab extends ConsumerWidget {
                   for (final member in members)
                     member.userId: member.displayName,
                 };
+                final expenses = expensesAsync.value ?? const <SharedExpense>[];
                 return Column(
                   children: summary.simplifiedDebts
                       .map(
                         (debt) => _DebtTile(
                           groupId: groupId,
+                          expenses: expenses,
+                          userNames: namesByUserId,
                           fromName:
                               namesByUserId[debt.fromUserId] ?? debt.fromUserId,
                           toName: namesByUserId[debt.toUserId] ?? debt.toUserId,
@@ -623,10 +629,16 @@ class _BalancesTab extends ConsumerWidget {
                       for (final member in members)
                         member.userId: member.displayName,
                     };
+                    final expenses =
+                        expensesAsync.value ?? const <SharedExpense>[];
                     return Column(
                       children: completedSettlements
                           .map(
                             (settlement) => _SettlementTile(
+                              groupId: groupId,
+                              settlement: settlement,
+                              expenses: expenses,
+                              userNames: namesByUserId,
                               fromName:
                                   namesByUserId[settlement.fromUserId] ??
                                   settlement.fromUserId,
@@ -655,6 +667,8 @@ class _BalancesTab extends ConsumerWidget {
 
 class _DebtTile extends ConsumerWidget {
   final String groupId;
+  final List<SharedExpense> expenses;
+  final Map<String, String> userNames;
   final String fromName;
   final String toName;
   final String fromUserId;
@@ -665,6 +679,8 @@ class _DebtTile extends ConsumerWidget {
 
   const _DebtTile({
     required this.groupId,
+    this.expenses = const [],
+    this.userNames = const {},
     required this.fromName,
     required this.toName,
     required this.fromUserId,
@@ -674,70 +690,162 @@ class _DebtTile extends ConsumerWidget {
     required this.amountLabel,
   });
 
+  void _openBreakdown(BuildContext context, WidgetRef ref) {
+    final activeExpenses = expenses.isNotEmpty
+        ? expenses
+        : ref.read(groupExpensesProvider(groupId)).maybeWhen(
+            data: (data) => data,
+            orElse: () => const <SharedExpense>[],
+          );
+    final members = userNames.isNotEmpty
+        ? userNames
+        : ref.read(groupMembersProvider(groupId)).maybeWhen(
+            data: (data) => {for (final m in data) m.userId: m.displayName},
+            orElse: () => const <String, String>{},
+          );
+    final debt = DebtEntry(
+      fromUserId: fromUserId,
+      toUserId: toUserId,
+      amountCents: amountCents,
+      currencyCode: currencyCode,
+    );
+    final explanation = ref.read(debtExplainerProvider).explainDebt(
+      debt: debt,
+      expenses: activeExpenses,
+      userNames: members,
+    );
+    final formatter = ref.read(currencyFormatterProvider);
+    DebtExplanationSheet.show(
+      context,
+      explanation: explanation,
+      fromName: fromName,
+      toName: toName,
+      formatter: formatter,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text('$fromName owes $toName'),
       subtitle: Text(amountLabel),
-      trailing: FilledButton(
-        onPressed: () async {
-          final now = DateTime.now();
-          await ref
-              .read(recordSettlementProvider.notifier)
-              .recordSettlement(
-                Settlement(
-                  id: 'settlement_${now.microsecondsSinceEpoch}',
-                  groupId: groupId,
-                  fromUserId: fromUserId,
-                  toUserId: toUserId,
-                  amountCents: amountCents,
-                  currencyCode: currencyCode,
-                  status: SettlementStatus.completed,
-                  settlementDate: now,
-                  createdAt: now,
-                ),
-              );
-          if (!context.mounted) return;
-          final state = ref.read(recordSettlementProvider);
-          if (state.hasError) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(state.error.toString())));
-            return;
-          }
-          ref.invalidate(groupSettlementsProvider(groupId));
-          ref.invalidate(groupBalanceSummaryProvider(groupId));
-        },
-        child: const Text('Settle'),
+      onTap: () => _openBreakdown(context, ref),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: 'View debt breakdown',
+            onPressed: () => _openBreakdown(context, ref),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final now = DateTime.now();
+              await ref
+                  .read(recordSettlementProvider.notifier)
+                  .recordSettlement(
+                    Settlement(
+                      id: 'settlement_${now.microsecondsSinceEpoch}',
+                      groupId: groupId,
+                      fromUserId: fromUserId,
+                      toUserId: toUserId,
+                      amountCents: amountCents,
+                      currencyCode: currencyCode,
+                      status: SettlementStatus.completed,
+                      settlementDate: now,
+                      createdAt: now,
+                    ),
+                  );
+              if (!context.mounted) return;
+              final state = ref.read(recordSettlementProvider);
+              if (state.hasError) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(state.error.toString())));
+                return;
+              }
+              ref.invalidate(groupSettlementsProvider(groupId));
+              ref.invalidate(groupBalanceSummaryProvider(groupId));
+            },
+            child: const Text('Settle'),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _SettlementTile extends StatelessWidget {
+class _SettlementTile extends ConsumerWidget {
+  final String groupId;
+  final Settlement settlement;
+  final List<SharedExpense> expenses;
+  final Map<String, String> userNames;
   final String fromName;
   final String toName;
   final String amountLabel;
   final String paymentMethod;
 
   const _SettlementTile({
+    required this.groupId,
+    required this.settlement,
+    this.expenses = const [],
+    this.userNames = const {},
     required this.fromName,
     required this.toName,
     required this.amountLabel,
     required this.paymentMethod,
   });
 
+  void _openBreakdown(BuildContext context, WidgetRef ref) {
+    final activeExpenses = expenses.isNotEmpty
+        ? expenses
+        : ref.read(groupExpensesProvider(groupId)).maybeWhen(
+            data: (data) => data,
+            orElse: () => const <SharedExpense>[],
+          );
+    final members = userNames.isNotEmpty
+        ? userNames
+        : ref.read(groupMembersProvider(groupId)).maybeWhen(
+            data: (data) => {for (final m in data) m.userId: m.displayName},
+            orElse: () => const <String, String>{},
+          );
+    final explanation = ref.read(debtExplainerProvider).explainSettlement(
+      settlement: settlement,
+      expenses: activeExpenses,
+      userNames: members,
+    );
+    final formatter = ref.read(currencyFormatterProvider);
+    DebtExplanationSheet.show(
+      context,
+      explanation: explanation,
+      fromName: fromName,
+      toName: toName,
+      formatter: formatter,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.check_circle_outline),
       title: Text('$fromName paid $toName'),
       subtitle: Text(paymentMethod),
-      trailing: Text(
-        amountLabel,
-        style: Theme.of(context).textTheme.titleMedium,
+      onTap: () => _openBreakdown(context, ref),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: 'View settlement breakdown',
+            onPressed: () => _openBreakdown(context, ref),
+          ),
+          Text(
+            amountLabel,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ],
       ),
     );
   }
