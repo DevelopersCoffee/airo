@@ -37,16 +37,7 @@ pub mod api;
 mod frb_generated;
 
 #[cfg(feature = "llama")]
-mod llama;
-
-// `use`, not `mod`: `llama.rs` moved here from the old combined crate
-// unchanged, so `crate::engine::…` and friends keep resolving. The definitions
-// live in `airo_mind_core`.
-#[cfg_attr(not(feature = "llama"), allow(unused_imports))]
-pub(crate) use airo_mind_core::{budget, cancel, engine};
-
-#[cfg(feature = "llama")]
-pub use llama::LlamaGenerationEngine;
+pub use airo_llama::LlamaGenerationEngine;
 
 pub use airo_mind_core::{
     CancelToken, EngineError, GenerationChunk, GenerationEngine, GenerationRequest, ResourceBudget,

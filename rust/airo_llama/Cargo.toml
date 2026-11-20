@@ -1,0 +1,26 @@
+[package]
+name = "airo_llama"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone on-device text generation engine via llama.cpp without meeting or whisper dependencies."
+license = "MIT"
+
+[lib]
+name = "airo_llama"
+crate-type = ["rlib"]
+
+[dependencies]
+airo_mind_core = { path = "../airo_mind_core" }
+llama-cpp-2 = { version = "0.1.153", optional = true, default-features = false }
+encoding_rs = { version = "0.8", optional = true }
+libc = { version = "0.2", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+llama-cpp-2 = { version = "0.1.153", optional = true, default-features = false, features = [
+  "metal",
+] }
+
+[features]
+default = []
+llama = ["dep:llama-cpp-2", "dep:encoding_rs", "dep:libc", "llama-cpp-2/common"]
+metal = ["llama"]
