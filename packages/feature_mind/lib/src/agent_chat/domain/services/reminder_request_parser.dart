@@ -109,14 +109,17 @@ class ReminderRequestParser {
     final hasTaskCadence =
         (lower.contains('every day') ||
             lower.contains('daily') ||
-            lower.contains('each day')) &&
+            lower.contains('each day') ||
+            lower.contains('every night')) &&
         _parseTime(prompt) != null;
     final hasTaskSubject =
         lower.contains('tuition') ||
         lower.contains('children') ||
         lower.contains('water plants') ||
         lower.contains('workout') ||
-        lower.contains('habit');
+        lower.contains('habit') ||
+        lower.contains('sleep') ||
+        lower.contains('yoga nidra');
     return hasTaskCadence && hasTaskSubject;
   }
 
@@ -356,7 +359,12 @@ ReminderRequestCategory _taskCategory(String prompt) {
   if (lower.contains('tuition') || lower.contains('children')) {
     return ReminderRequestCategory.family;
   }
-  if (lower.contains('workout') || lower.contains('habit')) {
+  if (lower.contains('workout') ||
+      lower.contains('habit') ||
+      lower.contains('sleep') ||
+      lower.contains('yoga nidra') ||
+      lower.contains('relaxation') ||
+      lower.contains('meditation')) {
     return ReminderRequestCategory.habit;
   }
   return ReminderRequestCategory.general;
@@ -409,7 +417,8 @@ bool _isDaily(String prompt) {
   final lower = prompt.toLowerCase();
   return lower.contains('daily') ||
       lower.contains('every day') ||
-      lower.contains('each day');
+      lower.contains('each day') ||
+      lower.contains('every night');
 }
 
 bool _isScheduleCheck(String prompt) {

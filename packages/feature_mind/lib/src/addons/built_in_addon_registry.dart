@@ -3,6 +3,7 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'draft_diet_plan/draft_diet_plan_adapter.dart';
+import 'sleep_yoga_nidra/sleep_plugin_adapter.dart';
 import 'generative_addon_coordinator.dart';
 import 'graph_workflow/graph_workflow_coordinator.dart';
 import 'graph_workflow/car_purchase_graph_adapter.dart';
@@ -61,6 +62,36 @@ class BuiltInAddonRegistry {
     BuiltInAddonRegistry.updateEligibility(
       registry,
       DraftDietPlanAdapter.addonId,
+      const AddonEligibility(
+        enabled: true,
+        grantedScopes: {
+          'conversation.current_turn',
+          'conversation.thread_history',
+        },
+      ),
+    );
+
+    final sleepManifest = AddonManifest.fromJson({
+      'schema_version': '1.0',
+      'id': SleepPluginAdapter.addonId,
+      'version': '1.0.0',
+      'behaviors': ['generative'],
+      'capabilities': [
+        'conversation.current_turn',
+        'conversation.thread_history',
+      ],
+      'tools': [],
+      'safety_class': 'health',
+      'adapter': {'kind': 'required_built_in', 'contract': 'generative_v1'},
+      'built_in_priority': 15,
+    });
+    registry.registerBuiltIn(
+      manifest: sleepManifest,
+      generativeAdapter: SleepPluginAdapter(),
+    );
+    BuiltInAddonRegistry.updateEligibility(
+      registry,
+      SleepPluginAdapter.addonId,
       const AddonEligibility(
         enabled: true,
         grantedScopes: {

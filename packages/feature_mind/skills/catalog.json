@@ -150,6 +150,16 @@
       "safety_class": "general",
       "author": "Airo",
       "url": "https://raw.githubusercontent.com/DevelopersCoffee/airo/main/packages/feature_mind/skills/project-planner/SKILL.md"
+    },
+    {
+      "id": "sleep_yoga_nidra",
+      "name": "Sleep & Yoga Nidra",
+      "description": "Guided relaxation script, body scan, and calming breathwork for deep rest and sleep.",
+      "version": "1.0.0",
+      "family": "wellness",
+      "safety_class": "health",
+      "author": "Airo",
+      "url": "https://raw.githubusercontent.com/DevelopersCoffee/airo/main/packages/feature_mind/skills/sleep_yoga_nidra/SKILL.md"
     }
   ]
 }
