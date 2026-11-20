@@ -17,15 +17,19 @@ import 'package:platform_device_profile/platform_device_profile.dart';
 import "package:platform_playlist/platform_playlist.dart";
 import "package:platform_playlist_import/platform_playlist_import.dart";
 import '../content_source_store.dart';
+import '../demo/airo_demo_playlist.dart';
 import '../mutable_xmltv_compact_epg_repository.dart';
 import '../../domain/favorite_reimport_coordinator.dart';
 import '../../domain/channel_region_availability.dart';
 import '../../domain/vod_resume_coordinator.dart';
+import 'channel_loading_progress_provider.dart';
 import 'connectivity_providers.dart';
 import 'content_source_providers.dart';
 import 'provider_health_providers.dart';
 import 'channel_library_merger_extension_point.dart';
 
+export '../demo/airo_demo_playlist.dart';
+export 'channel_loading_progress_provider.dart';
 export 'iptv_cast_providers.dart';
 export 'airo_tv_profile_provider.dart';
 export 'connectivity_providers.dart';
@@ -313,6 +317,8 @@ final iptvChannelsProvider = FutureProvider<List<IPTVChannel>>((ref) async {
 
 final _runtimeChannelsProvider = FutureProvider.family<List<IPTVChannel>, bool>(
   (ref, forceRefresh) async {
+    final progressNotifier = ref.read(playlistLoadingProgressProvider.notifier);
+    progressNotifier.reportProgress(stage: 'Loading channels...');
     // Live TV never gates on a single "active" source — every configured
     // library contributes, and the public catalog / legacy parser fills
     // in behind them. See
@@ -382,6 +388,7 @@ final _runtimeChannelsProvider = FutureProvider.family<List<IPTVChannel>, bool>(
       byocChannels,
       stalkerChannels,
     ]);
+    progressNotifier.complete(merged);
     if (merged.isEmpty) {
       if (configuredM3uFailure != null) {
         Error.throwWithStackTrace(configuredM3uFailure, configuredM3uTrace!);
@@ -427,6 +434,10 @@ Future<List<IPTVChannel>> _loadConfiguredM3uChannels(
   final channels = <IPTVChannel>[];
   var failedSources = 0;
   for (final config in m3uConfigs) {
+    if (AiroDemoPlaylist.isDemoConfig(config)) {
+      channels.addAll(AiroDemoPlaylist.channels);
+      continue;
+    }
     final parser = parserFactory(config.id);
     try {
       if (parser.getPlaylistUrl() != config.url) {

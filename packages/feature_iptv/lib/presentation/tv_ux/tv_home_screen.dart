@@ -9,6 +9,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../../product_identity.dart';
 import '../widgets/channel_initials.dart';
 import '../widgets/channel_load_error_view.dart';
+import '../widgets/honest_progress_indicator.dart';
 import '../widgets/tv_playlist_qr_dialog.dart';
 import 'tv_local_media_browser.dart';
 import 'tv_playlist_import_success_dialog.dart';
@@ -57,7 +58,28 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       padding: EdgeInsets.zero,
       body: channelsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () {
+          final progress = ref.watch(playlistLoadingProgressProvider);
+          if (progress.hasPartialChannels) {
+            return Stack(
+              children: [
+                _TvHomeDashboard(
+                  channels: progress.partialChannels,
+                  recents: const [],
+                  favorites: const [],
+                  onPlayChannel: widget.onPlayChannel,
+                  onSeeAllLiveTv: widget.onSeeAllLiveTv,
+                ),
+                Positioned(
+                  top: 24,
+                  right: 32,
+                  child: HonestProgressBadge(progress: progress),
+                ),
+              ],
+            );
+          }
+          return HonestProgressIndicator(progress: progress);
+        },
         error: (error, _) => ChannelLoadErrorView(
           message: 'Could not load channels: $error',
           onRetry: () => invalidateChannelLibraries(ref),
@@ -67,7 +89,11 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
             return _TvHomeEmptyLanding(onPlayChannel: widget.onPlayChannel);
           }
           if (recentsAsync.isLoading || favoritesAsync.isLoading) {
-            return const Center(child: CircularProgressIndicator());
+            final progress = ref.watch(playlistLoadingProgressProvider);
+            return HonestProgressIndicator(
+              progress: progress,
+              title: 'Loading Preferences',
+            );
           }
           return _TvHomeDashboard(
             channels: channels,
@@ -148,7 +174,13 @@ class _TvHomeEmptyLanding extends ConsumerWidget {
                       runSpacing: AiroSpacing.md,
                       children: [
                         _SecondaryAction(
+                          key: const ValueKey('tv-home-explore-demo-button'),
                           autofocus: true,
+                          label: 'Explore Demo Channels',
+                          icon: Icons.play_circle_outline,
+                          onSelect: () => unawaited(_activateDemo(context, ref)),
+                        ),
+                        _SecondaryAction(
                           label: 'Or enter URL manually',
                           icon: Icons.link,
                           onSelect: () => unawaited(_openUrlImport(context)),
@@ -180,10 +212,18 @@ class _TvHomeEmptyLanding extends ConsumerWidget {
       ),
     );
   }
+
+  Future<void> _activateDemo(BuildContext context, WidgetRef ref) async {
+    final store = ref.read(contentSourceStoreProvider);
+    await AiroDemoPlaylist.activate(store);
+    ref.invalidate(configuredContentSourcesProvider);
+    ref.invalidate(iptvChannelsProvider);
+  }
 }
 
 class _SecondaryAction extends StatelessWidget {
   const _SecondaryAction({
+    super.key,
     required this.label,
     required this.icon,
     required this.onSelect,

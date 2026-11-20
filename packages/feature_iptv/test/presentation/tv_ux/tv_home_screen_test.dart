@@ -1,16 +1,16 @@
 import 'dart:async';
 
+import 'package:core_data/core_data.dart';
 import 'package:feature_iptv/application/providers/tv_playlist_pairing_provider.dart';
 import 'package:feature_iptv/application/services/tv_playlist_pairing_server.dart';
 import 'package:feature_iptv/feature_iptv.dart';
-import 'package:feature_iptv/presentation/tv_ux/tv_home_screen.dart';
-import 'package:feature_iptv/presentation/tv_ux/tv_playlist_import_success_dialog.dart';
-import 'package:feature_iptv/presentation/tv_ux/tv_playlist_url_dialog.dart';
+import 'package:feature_iptv_core/feature_iptv_core.dart';
 import 'package:feature_iptv/presentation/tv_ux/sections/filter_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _bbc = IPTVChannel(
   id: 'bbc',
@@ -37,6 +37,7 @@ void main() {
   Future<void> pumpHome(
     WidgetTester tester, {
     List<IPTVChannel> channels = const [],
+    Future<List<IPTVChannel>> Function(Ref)? channelsLoader,
     List<IPTVChannel> recents = const [],
     List<IPTVChannel> favorites = const [],
     ValueChanged<IPTVChannel>? onPlayChannel,
@@ -55,7 +56,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          iptvChannelsProvider.overrideWith((ref) async => channels),
+          iptvChannelsProvider.overrideWith(
+            channelsLoader ?? (ref) async => channels,
+          ),
           recentlyWatchedChannelsProvider.overrideWith((ref) async => recents),
           favoriteChannelsProvider.overrideWith((ref) async => favorites),
           localMediaLibraryCapabilitiesProvider.overrideWith(
@@ -328,6 +331,81 @@ void main() {
     expect(name.maxLines, 1);
     expect(name.overflow, TextOverflow.ellipsis);
   });
+
+  testWidgets(
+    'empty Home renders Explore Demo Channels button and activates sample media (#1751)',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        WhatsNewCoordinator.lastSeenVersionKey: defaultAiroTvChangelog.first.version,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final store = ContentSourceStore(PreferencesStore(prefs));
+
+      await pumpHome(
+        tester,
+        extraOverrides: [
+          contentSourceStoreProvider.overrideWithValue(store),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
+      );
+
+      final demoButton = find.byKey(
+        const ValueKey('tv-home-explore-demo-button'),
+      );
+      expect(demoButton, findsOneWidget);
+      expect(find.text('Explore Demo Channels'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Explore Demo Channels'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Explore Demo Channels'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final sources = await store.getAll();
+      expect(sources.length, 1);
+      expect(sources.first.id, AiroDemoPlaylist.sourceId);
+    },
+  );
+
+  testWidgets(
+    'loading state displays HonestProgressIndicator with count (#1751)',
+    (tester) async {
+      await pumpHome(
+        tester,
+        channelsLoader: (ref) => Completer<List<IPTVChannel>>().future,
+        extraOverrides: [
+          playlistLoadingProgressProvider.overrideWith(
+            () => _ProgressNotifier(
+              const PlaylistLoadingProgress(
+                stage: 'Parsing playlist',
+                loadedCount: 2300,
+                totalCount: 10000,
+                fraction: 0.23,
+                isLoading: true,
+              ),
+            ),
+          ),
+        ],
+      );
+
+      expect(
+        find.byKey(const ValueKey('tv-honest-progress-indicator')),
+        findsOneWidget,
+      );
+      expect(find.text('2300 / 10000 channels'), findsOneWidget);
+      expect(
+        find.text('Parsing playlist (2300 / 10000 channels)'),
+        findsOneWidget,
+      );
+    },
+  );
+}
+
+class _ProgressNotifier extends PlaylistLoadingProgressNotifier {
+  _ProgressNotifier(this._initial);
+  final PlaylistLoadingProgress _initial;
+
+  @override
+  PlaylistLoadingProgress build() => _initial;
 }
 
 class _FakePairingServer implements TvPlaylistPairingServer {

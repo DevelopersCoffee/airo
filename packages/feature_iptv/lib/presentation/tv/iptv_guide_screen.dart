@@ -15,6 +15,7 @@ import '../widgets/epg_timeline_grid.dart';
 import '../widgets/epg_match_override_sheet.dart';
 import '../widgets/richer_context_prototype.dart';
 import '../widgets/channel_load_error_view.dart';
+import '../widgets/honest_progress_indicator.dart';
 
 /// TV Guide: a virtualized horizontal-timeline EPG grid (CV-015 slice 2),
 /// sourced from [guidePagedWindowProvider]. Selecting a channel plays it and
@@ -53,7 +54,20 @@ class _IptvGuideScreenState extends ConsumerState<IptvGuideScreen> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: channelsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () {
+            final progress = ref.watch(playlistLoadingProgressProvider);
+            if (progress.hasPartialChannels) {
+              return _buildGuideBody(
+                context,
+                progress.partialChannels,
+                progress: progress,
+              );
+            }
+            return HonestProgressIndicator(
+              progress: progress,
+              title: 'Preparing TV Guide',
+            );
+          },
           error: (error, _) => ChannelLoadErrorView(
             message: 'Could not load the guide: $error',
             onRetry: () => invalidateChannelLibraries(ref),
@@ -62,67 +76,88 @@ class _IptvGuideScreenState extends ConsumerState<IptvGuideScreen> {
             if (channels.isEmpty) {
               return const Center(child: Text('No channels to show yet.'));
             }
-            void selectChannel(IPTVChannel channel) {
-              ref.read(iptvStreamingServiceProvider).playChannel(channel);
-              ref.read(addToRecentlyWatchedProvider(channel));
-              widget.onChannelSelected();
-            }
-
-            return Column(
-              children: [
-                const _GuideAvailabilityBanner(),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'Search guide',
-                      hintText: 'Search the guide',
-                      prefixIcon: Icon(Icons.search),
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (value) =>
-                        ref.read(guideSearchQueryProvider.notifier).state =
-                            value,
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: _GuideFilterChips(),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: widget.overrideFormFactor == AiroFormFactor.tv
-                      ? EpgTimelineGrid(
-                          onChannelSelect: selectChannel,
-                          onProgramSelect: (channel, program) {
-                            unawaited(
-                              _showProgrammeDetails(
-                                channel,
-                                program,
-                                onWatchNow: () => selectChannel(channel),
-                              ),
-                            );
-                          },
-                          onMatchEpg: (channel) => unawaited(
-                            showEpgMatchOverrideSheet(context, channel),
-                          ),
-                        )
-                      : EpgTouchTimelineGrid(
-                          onChannelSelect: selectChannel,
-                          onReminderToggle: (channel, program) {
-                            unawaited(_toggleReminder(channel, program));
-                          },
-                          onMatchEpg: (channel) => unawaited(
-                            showEpgMatchOverrideSheet(context, channel),
-                          ),
-                        ),
-                ),
-              ],
-            );
+            return _buildGuideBody(context, channels);
           },
         ),
       ),
     );
+  }
+
+  Widget _buildGuideBody(
+    BuildContext context,
+    List<IPTVChannel> channels, {
+    PlaylistLoadingProgress? progress,
+  }) {
+    void selectChannel(IPTVChannel channel) {
+      ref.read(iptvStreamingServiceProvider).playChannel(channel);
+      ref.read(addToRecentlyWatchedProvider(channel));
+      widget.onChannelSelected();
+    }
+
+    final content = Column(
+      children: [
+        const _GuideAvailabilityBanner(),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            decoration: const InputDecoration(
+              labelText: 'Search guide',
+              hintText: 'Search the guide',
+              prefixIcon: Icon(Icons.search),
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (value) =>
+                ref.read(guideSearchQueryProvider.notifier).state = value,
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: _GuideFilterChips(),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: widget.overrideFormFactor == AiroFormFactor.tv
+              ? EpgTimelineGrid(
+                  onChannelSelect: selectChannel,
+                  onProgramSelect: (channel, program) {
+                    unawaited(
+                      _showProgrammeDetails(
+                        channel,
+                        program,
+                        onWatchNow: () => selectChannel(channel),
+                      ),
+                    );
+                  },
+                  onMatchEpg: (channel) => unawaited(
+                    showEpgMatchOverrideSheet(context, channel),
+                  ),
+                )
+              : EpgTouchTimelineGrid(
+                  onChannelSelect: selectChannel,
+                  onReminderToggle: (channel, program) {
+                    unawaited(_toggleReminder(channel, program));
+                  },
+                  onMatchEpg: (channel) => unawaited(
+                    showEpgMatchOverrideSheet(context, channel),
+                  ),
+                ),
+        ),
+      ],
+    );
+
+    if (progress != null && progress.hasPartialChannels) {
+      return Stack(
+        children: [
+          content,
+          Positioned(
+            top: 16,
+            right: 16,
+            child: HonestProgressBadge(progress: progress),
+          ),
+        ],
+      );
+    }
+    return content;
   }
 
   Future<void> _toggleReminder(

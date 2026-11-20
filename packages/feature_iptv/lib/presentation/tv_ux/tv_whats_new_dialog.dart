@@ -26,24 +26,28 @@ class TvWhatsNewDialog extends StatelessWidget {
     WidgetRef ref, {
     String? targetVersion,
   }) async {
-    final coordinator = ref.read(whatsNewCoordinatorProvider);
-    final prefs = ref.read(sharedPreferencesProvider);
+    try {
+      final coordinator = ref.read(whatsNewCoordinatorProvider);
+      final prefs = ref.read(sharedPreferencesProvider);
 
-    if (!coordinator.shouldShowWhatsNew(prefs, targetVersion: targetVersion)) {
+      if (!coordinator.shouldShowWhatsNew(prefs, targetVersion: targetVersion)) {
+        return false;
+      }
+
+      await coordinator.markWhatsNewSeen(prefs, targetVersion: targetVersion);
+
+      if (!context.mounted) return false;
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => const TvWhatsNewDialog(),
+      );
+
+      return true;
+    } catch (_) {
       return false;
     }
-
-    await coordinator.markWhatsNewSeen(prefs, targetVersion: targetVersion);
-
-    if (!context.mounted) return false;
-
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => const TvWhatsNewDialog(),
-    );
-
-    return true;
   }
 
   @override

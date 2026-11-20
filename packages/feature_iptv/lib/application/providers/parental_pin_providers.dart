@@ -2,13 +2,10 @@ import 'package:core_data/core_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/parental_pin_coordinator.dart';
+import 'content_source_providers.dart' show secureStoreProvider;
 import 'iptv_providers.dart' show sharedPreferencesProvider;
 
 export '../services/parental_pin_coordinator.dart';
-
-final secureStoreProvider = Provider<SecureStore>((ref) {
-  return SecureStoreFactory.createSecure();
-});
 
 final parentalPinCoordinatorInstanceProvider =
     Provider<ParentalPinCoordinator>((ref) {
