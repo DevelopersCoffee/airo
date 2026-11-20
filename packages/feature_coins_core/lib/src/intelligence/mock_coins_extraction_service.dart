@@ -26,13 +26,14 @@ class MockCoinsExtractionService implements CoinsExtractionService {
 
   final Map<String, Map<String, dynamic>> _injectedResponses = {};
   final Map<String, Map<String, dynamic>> _injectedPromptResponses = {};
+  int invocationCount = 0;
 
   void injectResponse(String schemaName, Map<String, dynamic> json) {
     _injectedResponses[schemaName] = json;
   }
 
-  void injectPromptResponse(String prompt, Map<String, dynamic> json) {
-    _injectedPromptResponses[prompt] = json;
+  void injectPromptResponse(String promptSubstring, Map<String, dynamic> json) {
+    _injectedPromptResponses[promptSubstring] = json;
   }
 
   @override
@@ -41,6 +42,7 @@ class MockCoinsExtractionService implements CoinsExtractionService {
     required ExtractionSchema<T> schema,
     Duration timeout = const Duration(seconds: 15),
   }) async {
+    invocationCount++;
     if (!isAvailable) {
       return const ExtractionResult.failure(
         ExtractionFailure.tierUnavailable(),
@@ -62,9 +64,14 @@ class MockCoinsExtractionService implements CoinsExtractionService {
       );
     }
 
-    final rawJson = _injectedPromptResponses[prompt] ??
-        _injectedResponses[schema.name] ??
-        _defaultJson;
+    Map<String, dynamic>? rawJson;
+    for (final entry in _injectedPromptResponses.entries) {
+      if (prompt.contains(entry.key)) {
+        rawJson = entry.value;
+        break;
+      }
+    }
+    rawJson ??= _injectedResponses[schema.name] ?? _defaultJson;
     if (rawJson == null) {
       return ExtractionResult.failure(
         ExtractionFailure.schemaViolation(

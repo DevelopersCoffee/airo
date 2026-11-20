@@ -5,6 +5,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:core_ai/core_ai.dart';
+import 'package:feature_coins_core/feature_coins_core.dart';
 
 import '../models/receipt_item.dart';
 import 'receipt_litert_lm_extraction_service.dart';
@@ -114,6 +115,7 @@ class MLKitReceiptParserService implements ReceiptParserService {
   final _textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
   final _geminiNano = GeminiNanoService();
   final _liteRtLmReceiptParser = ReceiptLiteRtLmExtractionService();
+  final ReceiptSplitExtractor? receiptSplitExtractor;
   final ReceiptParsingFallback _fallback;
   final ReceiptPdfRenderer _pdfRenderer;
   final RenderedReceiptPageTextExtractor _pdfPageTextExtractor;
@@ -122,6 +124,7 @@ class MLKitReceiptParserService implements ReceiptParserService {
     this._fallback = const DisabledReceiptParsingFallback(),
     this._pdfRenderer = const PdfxReceiptPdfRenderer(),
     RenderedReceiptPageTextExtractor? pdfPageTextExtractor,
+    this.receiptSplitExtractor,
   }) : _pdfPageTextExtractor =
            pdfPageTextExtractor ?? MLKitRenderedReceiptPageTextExtractor();
 
@@ -174,6 +177,25 @@ class MLKitReceiptParserService implements ReceiptParserService {
     debugPrint(
       '=== OCR Raw Text ===\n${recognizedText.text}\n===================',
     );
+
+    // Strategy 1: Shared CoinsExtractionService LLM structuring layer (COINS-AI-3, #1646)
+    final extractor = receiptSplitExtractor;
+    if (extractor != null) {
+      try {
+        final outcome = await extractor.extractReceipt(
+          recognizedText.text,
+          deterministicFirst: true,
+        );
+        if (outcome.isSuccess && outcome.receipt != null) {
+          debugPrint(
+            'Parsed with ReceiptSplitExtractor: ${outcome.receipt!.items.length} items (${outcome.source})',
+          );
+          return _mapExtractedReceipt(outcome.receipt!, imageFile.path);
+        }
+      } catch (e) {
+        debugPrint('ReceiptSplitExtractor failed, falling back to legacy ladder: $e');
+      }
+    }
 
     try {
       final liteRtLmResult = await _liteRtLmReceiptParser.parseReceiptText(
@@ -310,6 +332,42 @@ class MLKitReceiptParserService implements ReceiptParserService {
     }
 
     return parseRecognizedPageTextsForTesting(pageTexts, imagePath: imagePath);
+  }
+
+  ParsedReceipt _mapExtractedReceipt(
+    ExtractedReceipt receipt,
+    String? imagePath,
+  ) {
+    final items = receipt.items.map((item) {
+      return ReceiptItem(
+        id: _uuid.v4(),
+        name: item.name,
+        quantity: item.quantity,
+        unitPricePaise: item.unitPriceCents ?? item.amountCents,
+        totalPricePaise: item.amountCents,
+        category: item.category,
+      );
+    }).toList();
+
+    final fees = <ReceiptFee>[];
+    if (receipt.taxCents > 0) {
+      fees.add(ReceiptFee(type: FeeType.tax, amountPaise: receipt.taxCents));
+    }
+    if (receipt.tipCents > 0) {
+      fees.add(ReceiptFee(type: FeeType.tip, amountPaise: receipt.tipCents));
+    }
+
+    return ParsedReceipt(
+      id: _uuid.v4(),
+      vendor: receipt.merchant,
+      orderDate: DateTime.now(),
+      items: items,
+      fees: fees,
+      itemTotalPaise: receipt.itemsSumCents,
+      grandTotalPaise: receipt.totalAmountCents,
+      imagePath: imagePath,
+      parsedAt: DateTime.now(),
+    );
   }
 
   /// Parse receipt using Gemini Nano for intelligent extraction

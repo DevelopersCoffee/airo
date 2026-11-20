@@ -42,15 +42,25 @@ class ExtractedReceiptItem extends Equatable {
   const ExtractedReceiptItem({
     required this.name,
     required this.amountCents,
+    this.quantity = 1,
+    this.unitPriceCents,
     this.category,
   });
 
   final String name;
   final int amountCents;
+  final int quantity;
+  final int? unitPriceCents;
   final String? category;
 
   @override
-  List<Object?> get props => [name, amountCents, category];
+  List<Object?> get props => [
+        name,
+        amountCents,
+        quantity,
+        unitPriceCents,
+        category,
+      ];
 }
 
 /// Structured receipt items and merchant metadata extracted from OCR text.
@@ -59,16 +69,45 @@ class ExtractedReceipt extends Equatable {
     required this.merchant,
     required this.totalAmountCents,
     required this.items,
+    this.taxCents = 0,
+    this.tipCents = 0,
     this.dateIso,
   });
 
   final String merchant;
   final int totalAmountCents;
   final List<ExtractedReceiptItem> items;
+  final int taxCents;
+  final int tipCents;
   final String? dateIso;
 
+  /// Sum of all line items in cents/paise.
+  int get itemsSumCents =>
+      items.fold<int>(0, (sum, item) => sum + item.amountCents);
+
+  /// Calculated total: sum(items) + tax + tip.
+  int get calculatedTotalCents => itemsSumCents + taxCents + tipCents;
+
+  /// Default tolerance for rounding or fractional cents/paise (5 cents).
+  static const int defaultToleranceCents = 5;
+
+  /// Code-side validation: Σ(items) + tax + tip ≈ total (within tolerance).
+  bool isSumValid({int toleranceCents = defaultToleranceCents}) {
+    if (items.isEmpty && totalAmountCents == 0) return true;
+    if (items.isEmpty) return false;
+    final diff = (calculatedTotalCents - totalAmountCents).abs();
+    return diff <= toleranceCents;
+  }
+
   @override
-  List<Object?> get props => [merchant, totalAmountCents, items, dateIso];
+  List<Object?> get props => [
+        merchant,
+        totalAmountCents,
+        items,
+        taxCents,
+        tipCents,
+        dateIso,
+      ];
 }
 
 /// A semantic expense query extracted from a user question (COINS-AI-4, #1647).
@@ -173,7 +212,7 @@ ws ::= [ \t\n\r]*''',
     },
   );
 
-  /// Schema for receipt itemization from OCR lines.
+  /// Schema for receipt itemization from OCR lines (COINS-AI-3, #1646).
   static final receiptItemization = ExtractionSchema<ExtractedReceipt>(
     name: 'coins.receipt_itemization.v1',
     jsonSchema: {
@@ -182,6 +221,8 @@ ws ::= [ \t\n\r]*''',
       'properties': {
         'merchant': {'type': 'string'},
         'total_amount_cents': {'type': 'integer'},
+        'tax_cents': {'type': 'integer'},
+        'tip_cents': {'type': 'integer'},
         'date_iso': {'type': 'string'},
         'items': {
           'type': 'array',
@@ -190,6 +231,8 @@ ws ::= [ \t\n\r]*''',
             'required': ['name', 'amount_cents'],
             'properties': {
               'name': {'type': 'string'},
+              'quantity': {'type': 'integer'},
+              'unit_price_cents': {'type': 'integer'},
               'amount_cents': {'type': 'integer'},
               'category': {'type': 'string'},
             },
@@ -197,21 +240,29 @@ ws ::= [ \t\n\r]*''',
         },
       },
     },
-    grammarGbnf: r'''root ::= "{" ws "\"merchant\":" ws string "," ws "\"total_amount_cents\":" ws integer "," ws "\"items\":" ws "[" ws (item ("," ws item)*)? "]" ("," ws "\"date_iso\":" ws string)? ws "}"
-item ::= "{" ws "\"name\":" ws string "," ws "\"amount_cents\":" ws integer ("," ws "\"category\":" ws string)? ws "}"
+    grammarGbnf: r'''root ::= "{" ws "\"merchant\":" ws string "," ws "\"total_amount_cents\":" ws integer ("," ws "\"tax_cents\":" ws integer)? ("," ws "\"tip_cents\":" ws integer)? "," ws "\"items\":" ws "[" ws (item ("," ws item)*)? "]" ("," ws "\"date_iso\":" ws string)? ws "}"
+item ::= "{" ws "\"name\":" ws string ("," ws "\"quantity\":" ws integer)? ("," ws "\"unit_price_cents\":" ws integer)? "," ws "\"amount_cents\":" ws integer ("," ws "\"category\":" ws string)? ws "}"
 string ::= "\"" [^\"]* "\""
 integer ::= [0-9]+
 ws ::= [ \t\n\r]*''',
     parse: (json) {
       final merchant = json['merchant'] as String? ?? 'Store';
       final total = (json['total_amount_cents'] as num?)?.toInt() ?? 0;
+      final tax = (json['tax_cents'] as num?)?.toInt() ?? 0;
+      final tip = (json['tip_cents'] as num?)?.toInt() ?? 0;
       final dateIso = json['date_iso'] as String?;
       final rawItems = json['items'] as List<dynamic>? ?? const [];
       final items = rawItems.map((item) {
         final map = item as Map<String, dynamic>;
+        final qty = (map['quantity'] as num?)?.toInt() ?? 1;
+        final amount = (map['amount_cents'] as num?)?.toInt() ?? 0;
+        final unitPrice = (map['unit_price_cents'] as num?)?.toInt() ??
+            (qty > 0 ? amount ~/ qty : amount);
         return ExtractedReceiptItem(
           name: map['name'] as String? ?? 'Item',
-          amountCents: (map['amount_cents'] as num?)?.toInt() ?? 0,
+          quantity: qty,
+          unitPriceCents: unitPrice,
+          amountCents: amount,
           category: map['category'] as String?,
         );
       }).toList();
@@ -219,6 +270,8 @@ ws ::= [ \t\n\r]*''',
       return ExtractedReceipt(
         merchant: merchant,
         totalAmountCents: total,
+        taxCents: tax,
+        tipCents: tip,
         items: items,
         dateIso: dateIso,
       );
