@@ -18,6 +18,10 @@ class TvPlaylistQrDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: TvOverscanConstants.horizontalInset,
+        vertical: TvOverscanConstants.verticalInset,
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: TvPlaylistQrPanel(
@@ -118,45 +122,47 @@ class _TvPlaylistQrPanelState extends ConsumerState<TvPlaylistQrPanel> {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.all(AiroSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (widget.showHeading) ...[
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (widget.showHeading) ...[
+              Text(
+                'Scan with your phone',
+                style: AiroTypography.titleLarge.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AiroSpacing.sm),
+            ],
             Text(
-              'Scan with your phone',
-              style: AiroTypography.titleLarge.copyWith(
-                color: theme.colorScheme.onSurface,
+              'Connect to the same Wi-Fi, scan the code, and type your '
+              'playlist link on your phone.',
+              style: AiroTypography.bodyMedium.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: AiroSpacing.sm),
-          ],
-          Text(
-            'Connect to the same Wi-Fi, scan the code, and type your '
-            'playlist link on your phone.',
-            style: AiroTypography.bodyMedium.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AiroSpacing.lg),
-          _buildBody(theme),
-          if (widget.showCancel) ...[
             const SizedBox(height: AiroSpacing.lg),
-            TvFocusable(
-              key: const ValueKey('tv-playlist-qr-cancel'),
-              semanticLabel: 'Cancel',
-              autofocus: true,
-              onSelect: _cancel,
-              borderRadius: AiroSpacing.radiusSm,
-              child: OutlinedButton(
-                onPressed: _cancel,
-                child: const Text('Cancel'),
+            _buildBody(theme),
+            if (widget.showCancel) ...[
+              const SizedBox(height: AiroSpacing.lg),
+              TvFocusable(
+                key: const ValueKey('tv-playlist-qr-cancel'),
+                semanticLabel: 'Cancel',
+                autofocus: true,
+                onSelect: _cancel,
+                borderRadius: AiroSpacing.radiusSm,
+                child: OutlinedButton(
+                  onPressed: _cancel,
+                  child: const Text('Cancel'),
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

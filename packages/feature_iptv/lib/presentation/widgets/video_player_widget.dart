@@ -1553,29 +1553,70 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
                           child: Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(
-                                maxWidth: 320,
-                                maxHeight: 280,
+                                maxWidth: 360,
+                                maxHeight: 360,
                               ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Playback paused',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'Playback paused',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurface,
+                                              ),
                                         ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  SizedBox(
-                                    height: 220,
-                                    child: adPlacements.pauseCard!,
-                                  ),
-                                ],
+                                        TvFocusable(
+                                          key: const ValueKey(
+                                            'tv-pause-ad-dismiss-button',
+                                          ),
+                                          semanticLabel: 'Resume playback',
+                                          autofocus: true,
+                                          onSelect: () => service.resume(),
+                                          child: IconButton(
+                                            tooltip: 'Resume',
+                                            icon: const Icon(Icons.close),
+                                            onPressed: () => service.resume(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Flexible(
+                                      child: SizedBox(
+                                        height: 200,
+                                        child: adPlacements.pauseCard!,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    TvFocusable(
+                                      key: const ValueKey(
+                                        'tv-pause-ad-resume-action',
+                                      ),
+                                      semanticLabel: 'Resume playback',
+                                      onSelect: () => service.resume(),
+                                      child: ElevatedButton.icon(
+                                        icon: const Icon(Icons.play_arrow),
+                                        label: const Text('Resume Playback'),
+                                        onPressed: () => service.resume(),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -3608,11 +3649,16 @@ class _ContextMenuOverlay extends ConsumerWidget {
       right: 0,
       top: 0,
       bottom: 0,
-      width: 280,
+      width: 320,
       child: _TvModalFocusScope(
         initialFocusNode: firstFocusNode,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+            20,
+            TvOverscanConstants.verticalInset,
+            TvOverscanConstants.horizontalInset,
+            TvOverscanConstants.verticalInset,
+          ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.centerRight,
