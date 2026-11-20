@@ -38,9 +38,10 @@ class FinanceChatIngestionService {
   final TransactionRepository _repository;
 
   const FinanceChatIngestionService({
-    required this._parser,
-    required this._repository,
-  });
+    required FinanceMessageParser parser,
+    required TransactionRepository repository,
+  }) : _parser = parser,
+       _repository = repository;
 
   Future<FinanceChatIngestionResult> ingest(
     String text, {
