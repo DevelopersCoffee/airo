@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:core_ai/core_ai.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
@@ -161,6 +162,7 @@ class AuthService {
   Future<void> logout() async {
     await _prefs?.remove(_keyCurrentUser);
     await _prefs?.setBool(_keyIsLoggedIn, false);
+    await geminiApiService.clearApiKey();
   }
 
   /// Set Google user (called from GoogleAuthService)

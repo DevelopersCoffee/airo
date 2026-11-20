@@ -37,6 +37,9 @@ abstract final class SecureStoreKeys {
   /// API keys (encrypted)
   static const String apiKeys = 'airo_api_keys';
 
+  /// Gemini API key (encrypted / Keystore / Keychain)
+  static const String geminiApiKey = 'airo_gemini_api_key';
+
   /// Biometric authentication enabled
   static const String biometricEnabled = 'airo_biometric_enabled';
 

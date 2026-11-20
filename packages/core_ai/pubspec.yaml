@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  core_data:
+    path: ../core_data
   core_domain:
     path: ../core_domain
   core_native:
