@@ -503,13 +503,13 @@ class MindService {
           // Gap D needs `segments` to reach `saveMeeting` intact).
           case TranscriptEventTranscriptReady(:final text, :final segments):
             var labeledSegments = ensureSpeakerLabels(segments);
-            final retry =
-                await const SegmentTranscriptionRetryService().retryIfNeeded(
-              speech: _speech,
-              wavPath: wavPath,
-              segments: labeledSegments,
-              language: language,
-            );
+            final retry = await const SegmentTranscriptionRetryService()
+                .retryIfNeeded(
+                  speech: _speech,
+                  wavPath: wavPath,
+                  segments: labeledSegments,
+                  language: language,
+                );
             labeledSegments = retry.segments;
             progress = progress.copyWith(
               stage: MindStage.extracting,
@@ -825,13 +825,13 @@ class MindService {
               refined: segments,
             );
             var labeledSegments = ensureSpeakerLabels(reconciled);
-            final retry =
-                await const SegmentTranscriptionRetryService().retryIfNeeded(
-              speech: _speech,
-              wavPath: wavPath,
-              segments: labeledSegments,
-              language: language,
-            );
+            final retry = await const SegmentTranscriptionRetryService()
+                .retryIfNeeded(
+                  speech: _speech,
+                  wavPath: wavPath,
+                  segments: labeledSegments,
+                  language: language,
+                );
             labeledSegments = retry.segments;
             progress = progress.copyWith(
               stage: MindStage.extracting,
@@ -1075,7 +1075,19 @@ class MindService {
   ///
   /// The FRB call reuses the library instance FRB already holds, so it makes
   /// no assumption about global symbol visibility on any platform.
-  Future<bool> deleteMeeting(String id) => rust.deleteMeeting(id: id);
+  /// Also sweeps derived embeddings from [MeetingEmbeddingStore] (ADR-0022 §5/§6, #1719).
+  Future<bool> deleteMeeting(String id) async {
+    final deleted = await rust.deleteMeeting(id: id);
+    if (deleted) {
+      if (_ranker != null) {
+        await _ranker!.removeMeeting(id);
+      } else {
+        final dir = await modelsDirectory();
+        await MeetingEmbeddingStore(dir).remove(id);
+      }
+    }
+    return deleted;
+  }
 
   /// Releases the microphone and the model provider. The provider matters
   /// because the download-backed one holds a subscription to the platform

@@ -93,6 +93,17 @@ pub fn read(store_path: &Path, meeting_id: &str) -> Result<Option<TranscriptDocu
     }
 }
 
+/// Deletes a meeting's transcript document if present.
+/// Returns `Ok(true)` if a file was deleted, `Ok(false)` if absent.
+pub fn delete(store_path: &Path, meeting_id: &str) -> Result<bool, String> {
+    let path = document_path(store_path, meeting_id);
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("deleting {}: {e}", path.display())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +187,21 @@ mod tests {
 
         assert!(read(&path, "m1").unwrap().is_some());
         assert!(read(&path, "m2").unwrap().is_some());
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn deleting_a_transcript_removes_the_file_and_is_idempotent() {
+        let path = store_path("delete");
+        let doc = sample("m_del");
+        write(&path, &doc).unwrap();
+        assert!(read(&path, "m_del").unwrap().is_some());
+
+        assert!(delete(&path, "m_del").unwrap());
+        assert_eq!(read(&path, "m_del").unwrap(), None);
+
+        // Idempotent: deleting again returns false, not an error.
+        assert!(!delete(&path, "m_del").unwrap());
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 }

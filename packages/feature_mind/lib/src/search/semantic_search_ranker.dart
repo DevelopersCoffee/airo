@@ -194,6 +194,13 @@ class SemanticSearchRanker {
     return vectors != null;
   }
 
+  /// Removes the stored embedding vector(s) for [meetingId].
+  ///
+  /// ADR-0022 §5/§6: Clears derived embeddings from `meeting_embeddings.json`
+  /// upon meeting deletion (#1719).
+  Future<void> removeMeeting(String meetingId) =>
+      _embeddingStore.remove(meetingId);
+
   Future<List<(double, _ScoredCandidate)>> _scoreCandidates(
     List<double> queryVector,
     List<_ScoredCandidate> candidates, {

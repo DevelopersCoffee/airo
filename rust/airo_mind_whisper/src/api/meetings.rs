@@ -1624,6 +1624,7 @@ pub fn delete_meeting(id: String) -> Result<bool, String> {
     let deleted = library.store.delete(&id).map_err(|e| e.to_string())?;
     if deleted {
         library.index.remove(&id);
+        let _ = crate::transcript_store::delete(library.store.path(), &id);
     }
     Ok(deleted)
 }

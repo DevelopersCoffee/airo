@@ -538,6 +538,25 @@ void main() {
       expect(await ranker.indexMeeting(_meeting('m1')), isFalse);
       expect(await store.get('m1'), isNull);
     });
+
+    test('removeMeeting purges vectors from store', () async {
+      final embeddingService = _FakeEmbeddingService(
+        vectors: {
+          'transcript text minutes text': [1.0, 0.0],
+        },
+      );
+      final ranker = SemanticSearchRanker(
+        embeddingService: embeddingService,
+        embeddingStore: store,
+      );
+      final meeting = _meeting('m1');
+
+      expect(await ranker.indexMeeting(meeting), isTrue);
+      expect(await store.get('m1'), isNotNull);
+
+      await ranker.removeMeeting('m1');
+      expect(await store.get('m1'), isNull);
+    });
   });
 }
 
