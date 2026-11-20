@@ -11,6 +11,7 @@ export 'src/application/services/coins_invite_link_service.dart';
 export 'src/application/services/coins_notification_service.dart';
 export 'src/application/services/coins_sync_service.dart';
 export 'src/application/services/finance_chat_ingestion_service.dart';
+export 'src/application/services/finance_csv_import_service.dart';
 export 'src/application/services/transaction_review_service.dart';
 export 'src/application/use_cases/add_expense_use_case.dart';
 export 'src/application/use_cases/add_group_member_use_case.dart';
