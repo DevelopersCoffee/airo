@@ -110,35 +110,131 @@ class ExtractedReceipt extends Equatable {
       ];
 }
 
+/// Aggregate function for expense queries.
+enum ExpenseAggregate {
+  sum,
+  count,
+  avg,
+  max,
+  list;
+
+  static ExpenseAggregate fromString(String? value) {
+    switch (value?.toLowerCase().trim()) {
+      case 'count':
+        return ExpenseAggregate.count;
+      case 'avg':
+      case 'average':
+        return ExpenseAggregate.avg;
+      case 'max':
+      case 'maximum':
+      case 'highest':
+        return ExpenseAggregate.max;
+      case 'list':
+      case 'transactions':
+      case 'show':
+        return ExpenseAggregate.list;
+      case 'sum':
+      case 'total':
+      default:
+        return ExpenseAggregate.sum;
+    }
+  }
+}
+
+/// Closed enum of relative date ranges resolved in code (COINS-AI-4, #1647).
+enum RelativeDateRange {
+  today,
+  yesterday,
+  thisWeek,
+  lastWeek,
+  thisMonth,
+  lastMonth,
+  thisYear,
+  lastYear,
+  allTime;
+
+  static RelativeDateRange? fromString(String? value) {
+    if (value == null) return null;
+    switch (value.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '')) {
+      case 'today':
+        return RelativeDateRange.today;
+      case 'yesterday':
+        return RelativeDateRange.yesterday;
+      case 'thisweek':
+        return RelativeDateRange.thisWeek;
+      case 'lastweek':
+        return RelativeDateRange.lastWeek;
+      case 'thismonth':
+        return RelativeDateRange.thisMonth;
+      case 'lastmonth':
+        return RelativeDateRange.lastMonth;
+      case 'thisyear':
+        return RelativeDateRange.thisYear;
+      case 'lastyear':
+        return RelativeDateRange.lastYear;
+      case 'alltime':
+      case 'all':
+        return RelativeDateRange.allTime;
+      default:
+        return null;
+    }
+  }
+}
+
 /// A semantic expense query extracted from a user question (COINS-AI-4, #1647).
+///
+/// Follows the closed filter DSL schema:
+/// `{category?, date_range?, merchant?, amount_range?, group?, aggregate, group_by?}`.
 class ExtractedExpenseQuery extends Equatable {
   const ExtractedExpenseQuery({
-    required this.queryType,
-    this.categoryId,
-    this.merchantQuery,
+    this.category,
+    this.relativeDateRange,
+    this.merchant,
     this.minAmountCents,
     this.maxAmountCents,
+    this.group,
+    this.aggregate = ExpenseAggregate.sum,
+    this.groupBy,
     this.startDateIso,
     this.endDateIso,
-  });
+    this.isAnswerable = true,
+    this.unanswerableReason,
+    String? rawQueryType,
+  }) : _rawQueryType = rawQueryType;
 
-  final String queryType;
-  final String? categoryId;
-  final String? merchantQuery;
+  final String? category;
+  final RelativeDateRange? relativeDateRange;
+  final String? merchant;
   final int? minAmountCents;
   final int? maxAmountCents;
+  final String? group;
+  final ExpenseAggregate aggregate;
+  final String? groupBy;
   final String? startDateIso;
   final String? endDateIso;
+  final bool isAnswerable;
+  final String? unanswerableReason;
+  final String? _rawQueryType;
+
+  /// Backward-compatible getters
+  String get queryType => _rawQueryType ?? aggregate.name;
+  String? get categoryId => category;
+  String? get merchantQuery => merchant;
 
   @override
   List<Object?> get props => [
-        queryType,
-        categoryId,
-        merchantQuery,
+        category,
+        relativeDateRange,
+        merchant,
         minAmountCents,
         maxAmountCents,
+        group,
+        aggregate,
+        groupBy,
         startDateIso,
         endDateIso,
+        isAnswerable,
+        unanswerableReason,
       ];
 }
 
@@ -278,35 +374,76 @@ ws ::= [ \t\n\r]*''',
     },
   );
 
-  /// Schema for NL expense search querying.
+  /// Schema for NL expense search querying via closed filter DSL (COINS-AI-4, #1647).
   static final expenseQuery = ExtractionSchema<ExtractedExpenseQuery>(
     name: 'coins.expense_query.v1',
     jsonSchema: {
       'type': 'object',
-      'required': ['query_type'],
+      'required': ['aggregate'],
       'properties': {
-        'query_type': {'type': 'string'},
-        'category_id': {'type': 'string'},
-        'merchant_query': {'type': 'string'},
+        'category': {'type': 'string'},
+        'date_range': {
+          'type': 'string',
+          'enum': [
+            'today',
+            'yesterday',
+            'this_week',
+            'last_week',
+            'this_month',
+            'last_month',
+            'this_year',
+            'last_year',
+            'all_time',
+          ],
+        },
+        'merchant': {'type': 'string'},
         'min_amount_cents': {'type': 'integer'},
         'max_amount_cents': {'type': 'integer'},
+        'group': {'type': 'string'},
+        'aggregate': {
+          'type': 'string',
+          'enum': ['sum', 'count', 'avg', 'max', 'list'],
+        },
+        'group_by': {'type': 'string'},
         'start_date_iso': {'type': 'string'},
         'end_date_iso': {'type': 'string'},
+        'is_answerable': {'type': 'boolean'},
+        'unanswerable_reason': {'type': 'string'},
       },
     },
-    grammarGbnf: r'''root ::= "{" ws "\"query_type\":" ws string ("," ws "\"category_id\":" ws string)? ("," ws "\"merchant_query\":" ws string)? ("," ws "\"min_amount_cents\":" ws integer)? ("," ws "\"max_amount_cents\":" ws integer)? ("," ws "\"start_date_iso\":" ws string)? ("," ws "\"end_date_iso\":" ws string)? ws "}"
+    grammarGbnf: r'''root ::= "{" ws "\"aggregate\":" ws aggregate ("," ws "\"category\":" ws string)? ("," ws "\"date_range\":" ws dateRange)? ("," ws "\"merchant\":" ws string)? ("," ws "\"min_amount_cents\":" ws integer)? ("," ws "\"max_amount_cents\":" ws integer)? ("," ws "\"group\":" ws string)? ("," ws "\"group_by\":" ws string)? ("," ws "\"is_answerable\":" ws boolean)? ("," ws "\"unanswerable_reason\":" ws string)? ws "}"
+aggregate ::= "\"sum\"" | "\"count\"" | "\"avg\"" | "\"max\"" | "\"list\""
+dateRange ::= "\"today\"" | "\"yesterday\"" | "\"this_week\"" | "\"last_week\"" | "\"this_month\"" | "\"last_month\"" | "\"this_year\"" | "\"last_year\"" | "\"all_time\""
 string ::= "\"" [^\"]* "\""
 integer ::= [0-9]+
+boolean ::= "true" | "false"
 ws ::= [ \t\n\r]*''',
     parse: (json) {
+      final isAnswerable = json['is_answerable'] as bool? ?? true;
+      final category = json['category'] as String? ?? json['category_id'] as String?;
+      final merchant = json['merchant'] as String? ?? json['merchant_query'] as String?;
+      final dateRangeStr = json['date_range'] as String?;
+      final relativeDateRange = RelativeDateRange.fromString(dateRangeStr);
+      final aggregateStr = json['aggregate'] as String? ?? json['query_type'] as String?;
+      final aggregate = ExpenseAggregate.fromString(aggregateStr);
+      final groupBy = json['group_by'] as String?;
+      final group = json['group'] as String?;
+      final unanswerableReason = json['unanswerable_reason'] as String?;
+
       return ExtractedExpenseQuery(
-        queryType: json['query_type'] as String? ?? 'search',
-        categoryId: json['category_id'] as String?,
-        merchantQuery: json['merchant_query'] as String?,
+        category: category,
+        relativeDateRange: relativeDateRange,
+        merchant: merchant,
         minAmountCents: (json['min_amount_cents'] as num?)?.toInt(),
         maxAmountCents: (json['max_amount_cents'] as num?)?.toInt(),
+        group: group,
+        aggregate: aggregate,
+        groupBy: groupBy,
         startDateIso: json['start_date_iso'] as String?,
         endDateIso: json['end_date_iso'] as String?,
+        isAnswerable: isAnswerable,
+        unanswerableReason: unanswerableReason,
+        rawQueryType: json['query_type'] as String?,
       );
     },
   );
