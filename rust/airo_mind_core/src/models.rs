@@ -86,6 +86,8 @@ pub enum AcquisitionStrategy {
     Imported,
     /// Fetched from a configured source. Signature **and** pinned digest.
     Downloaded,
+    /// Pre-installed system runtime (e.g. Apple Foundation Models, zero-download).
+    SystemFoundation,
 }
 
 /// A capability's request.

@@ -80,4 +80,12 @@ class LLMConfig {
     maxOutputTokens: 2048,
     temperature: 0.7,
   );
+
+  /// Default config for Apple Foundation Models (on-device zero-download)
+  static const LLMConfig appleFoundation = LLMConfig(
+    provider: 'apple-foundation',
+    modelName: 'apple-foundation-system',
+    maxOutputTokens: 2048,
+    temperature: 0.3,
+  );
 }

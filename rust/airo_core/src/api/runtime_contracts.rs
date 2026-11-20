@@ -21,6 +21,7 @@ pub enum RuntimeId {
     LlamaCpp = 2,
     Mlx = 3,
     Onnx = 4,
+    AppleFoundation = 5,
 }
 
 /// Stable capability identifiers used by model selection.

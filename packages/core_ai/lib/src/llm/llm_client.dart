@@ -44,6 +44,9 @@ enum LLMProvider {
   /// LiteRT-LM on-device runtime
   liteRtLm,
 
+  /// Apple Foundation Models on-device runtime (zero-download framework on iOS/macOS 18+)
+  appleFoundation,
+
   /// Fallback/mock for testing
   mock,
 }

@@ -60,6 +60,7 @@ export 'src/llm/llm_response.dart';
 export 'src/llm/llm_config.dart';
 export 'src/llm/gemini_nano_client.dart';
 export 'src/llm/gemini_api_client.dart';
+export 'src/llm/apple_foundation_client.dart';
 export 'src/llm/llm_router_impl.dart';
 export 'src/router/ai_router.dart';
 export 'src/router/ai_task.dart';

@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'package:core_domain/core_domain.dart';
 
 import 'active_model_service.dart';
+import 'apple_foundation_client.dart';
 import 'gemini_api_client.dart';
 import 'gemini_nano_client.dart';
 import 'gguf_model_client.dart';
@@ -26,6 +27,7 @@ class LLMRouterImpl implements LLMRouter {
     this.geminiNanoClient,
     this.geminiApiClient,
     this.liteRtLmAdapter,
+    this.appleFoundationClient,
     this.mockClient,
     this.preferOnDevice = true,
     this.onMemoryWarning,
@@ -41,6 +43,7 @@ class LLMRouterImpl implements LLMRouter {
   final GeminiNanoClient? geminiNanoClient;
   final GeminiApiClient? geminiApiClient;
   final LiteRtLmRuntimeAdapter? liteRtLmAdapter;
+  final AppleFoundationClient? appleFoundationClient;
   final LLMClient? mockClient;
   final bool preferOnDevice;
   final ActiveModelService _activeModelService;
@@ -117,7 +120,14 @@ class LLMRouterImpl implements LLMRouter {
     final tokenCount = TokenCounter.estimate(prompt);
     final fitsInNano = tokenCount <= TokenCounter.geminiNanoMaxPromptTokens;
 
-    // Prefer on-device if available and prompt fits
+    // Prefer zero-download on-device Apple Foundation backend on Apple platforms (#1640)
+    if (preferOnDevice && appleFoundationClient != null) {
+      if (await appleFoundationClient!.isAvailable()) {
+        return appleFoundationClient!;
+      }
+    }
+
+    // Prefer on-device Nano if available and prompt fits
     if (preferOnDevice && fitsInNano && geminiNanoClient != null) {
       if (await geminiNanoClient!.isAvailable()) {
         return geminiNanoClient!;
@@ -143,6 +153,7 @@ class LLMRouterImpl implements LLMRouter {
     LLMProvider.geminiApi => geminiApiClient,
     LLMProvider.gguf => _ggufClient,
     LLMProvider.liteRtLm => liteRtLmAdapter,
+    LLMProvider.appleFoundation => appleFoundationClient,
     LLMProvider.mock => mockClient,
   };
 
@@ -165,6 +176,9 @@ class LLMRouterImpl implements LLMRouter {
     results[LLMProvider.mock] = mockClient != null;
     results[LLMProvider.liteRtLm] = liteRtLmAdapter != null
         ? await liteRtLmAdapter!.isAvailable()
+        : false;
+    results[LLMProvider.appleFoundation] = appleFoundationClient != null
+        ? await appleFoundationClient!.isAvailable()
         : false;
 
     return results;
