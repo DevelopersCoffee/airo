@@ -18,6 +18,9 @@ enum AiroPlaybackDiagnosticCode {
   playerInitFailed('player_init_failed'),
   sourceInvalid('source_invalid'),
   adInsertionUnsupported('ad_insertion_unsupported'),
+  vpnConnectionBlocked('vpn_connection_blocked'),
+  dnsResolutionFailed('dns_resolution_failed'),
+  tlsHandshakeFailed('tls_handshake_failed'),
   unknown('unknown');
 
   const AiroPlaybackDiagnosticCode(this.stableId);
@@ -48,6 +51,7 @@ class AiroPlaybackFailureEvent extends Equatable {
     this.endedAfter,
     this.sourceUri,
     this.overrideCode,
+    this.isVpnActive = false,
   });
 
   final AiroPlaybackError? engineError;
@@ -56,6 +60,7 @@ class AiroPlaybackFailureEvent extends Equatable {
   final Duration? endedAfter;
   final Uri? sourceUri;
   final AiroPlaybackDiagnosticCode? overrideCode;
+  final bool isVpnActive;
 
   @override
   List<Object?> get props => [
@@ -65,6 +70,7 @@ class AiroPlaybackFailureEvent extends Equatable {
     endedAfter,
     sourceUri,
     overrideCode,
+    isVpnActive,
   ];
 }
 
@@ -124,7 +130,12 @@ class AiroPlaybackDiagnosticMapper {
     }
 
     final status = event.httpStatusCode;
-    if (status != null) return _codeForHttpStatus(status);
+    if (status != null) {
+      if (status == 403 && event.isVpnActive) {
+        return AiroPlaybackDiagnosticCode.vpnConnectionBlocked;
+      }
+      return _codeForHttpStatus(status);
+    }
 
     final engineError = event.engineError;
     if (engineError != null) return _codeForEngineError(engineError.code);
@@ -222,6 +233,12 @@ class AiroPlaybackDiagnosticMapper {
         'This channel address looks invalid. Check your playlist.',
       AiroPlaybackDiagnosticCode.adInsertionUnsupported =>
         AiroPlaylistUrlPolicy.adInsertionUnsupportedUserMessage,
+      AiroPlaybackDiagnosticCode.vpnConnectionBlocked =>
+        'Playback failed on VPN. Your provider may block VPN or proxy connections.',
+      AiroPlaybackDiagnosticCode.dnsResolutionFailed =>
+        'DNS lookup failed. Check your network or VPN DNS configuration.',
+      AiroPlaybackDiagnosticCode.tlsHandshakeFailed =>
+        'Secure connection failed. Your VPN or network may be blocking TLS traffic.',
       AiroPlaybackDiagnosticCode.unknown => 'Playback failed. Retrying…',
     };
   }
@@ -231,6 +248,7 @@ class AiroPlaybackDiagnosticMapper {
     AiroPlaybackDiagnosticCode code,
   ) {
     final parts = <String>['code=${code.stableId}'];
+    if (event.isVpnActive) parts.add('vpn=active');
     final status = event.httpStatusCode;
     if (status != null) parts.add('http=$status');
     final engineError = event.engineError;

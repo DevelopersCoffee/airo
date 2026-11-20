@@ -12,13 +12,19 @@ import 'package:platform_player/platform_player.dart';
 /// [AiroPlaybackDiagnosticCode.unknown]. The raw message is never included
 /// in [AiroPlaybackDiagnostic.technicalDetail] since it may embed the stream
 /// URL (and therefore credentials).
-AiroPlaybackDiagnostic mapStreamingErrorToDiagnostic(Object error) {
+AiroPlaybackDiagnostic mapStreamingErrorToDiagnostic(
+  Object error, {
+  bool isVpnActive = false,
+}) {
   const mapper = AiroPlaybackDiagnosticMapper();
 
   if (error is TimeoutException) {
     return mapper.map(
-      const AiroPlaybackFailureEvent(
-        overrideCode: AiroPlaybackDiagnosticCode.networkUnavailable,
+      AiroPlaybackFailureEvent(
+        overrideCode: isVpnActive
+            ? AiroPlaybackDiagnosticCode.vpnConnectionBlocked
+            : AiroPlaybackDiagnosticCode.networkUnavailable,
+        isVpnActive: isVpnActive,
       ),
     );
   }
@@ -27,8 +33,9 @@ AiroPlaybackDiagnostic mapStreamingErrorToDiagnostic(Object error) {
   if (AiroPlaylistUrlPolicy.isAdInsertionApiUrlString(raw) ||
       raw.toLowerCase().contains('ad_insertion_unsupported')) {
     return mapper.map(
-      const AiroPlaybackFailureEvent(
+      AiroPlaybackFailureEvent(
         overrideCode: AiroPlaybackDiagnosticCode.adInsertionUnsupported,
+        isVpnActive: isVpnActive,
       ),
     );
   }
@@ -37,26 +44,89 @@ AiroPlaybackDiagnostic mapStreamingErrorToDiagnostic(Object error) {
 
   if (_containsCodecSignal(message)) {
     return mapper.map(
-      const AiroPlaybackFailureEvent(
+      AiroPlaybackFailureEvent(
         overrideCode: AiroPlaybackDiagnosticCode.codecUnsupported,
+        isVpnActive: isVpnActive,
+      ),
+    );
+  }
+
+  if (_containsVpnSignal(message)) {
+    return mapper.map(
+      AiroPlaybackFailureEvent(
+        overrideCode: AiroPlaybackDiagnosticCode.vpnConnectionBlocked,
+        isVpnActive: true,
+      ),
+    );
+  }
+
+  if (_containsTlsFailureSignal(message)) {
+    return mapper.map(
+      AiroPlaybackFailureEvent(
+        overrideCode: isVpnActive
+            ? AiroPlaybackDiagnosticCode.vpnConnectionBlocked
+            : AiroPlaybackDiagnosticCode.tlsHandshakeFailed,
+        isVpnActive: isVpnActive,
+      ),
+    );
+  }
+
+  if (_containsDnsFailureSignal(message)) {
+    return mapper.map(
+      AiroPlaybackFailureEvent(
+        overrideCode: isVpnActive
+            ? AiroPlaybackDiagnosticCode.vpnConnectionBlocked
+            : AiroPlaybackDiagnosticCode.dnsResolutionFailed,
+        isVpnActive: isVpnActive,
       ),
     );
   }
 
   final status = _firstHttpStatus(message);
   if (status != null) {
-    return mapper.map(AiroPlaybackFailureEvent(httpStatusCode: status));
+    return mapper.map(
+      AiroPlaybackFailureEvent(
+        httpStatusCode: status,
+        isVpnActive: isVpnActive,
+      ),
+    );
   }
 
   return mapper.map(
-    const AiroPlaybackFailureEvent(
-      overrideCode: AiroPlaybackDiagnosticCode.unknown,
+    AiroPlaybackFailureEvent(
+      overrideCode: isVpnActive
+          ? AiroPlaybackDiagnosticCode.vpnConnectionBlocked
+          : AiroPlaybackDiagnosticCode.unknown,
+      isVpnActive: isVpnActive,
     ),
   );
 }
 
 bool _containsCodecSignal(String message) {
   return message.contains('codec') || message.contains('unsupported format');
+}
+
+bool _containsVpnSignal(String message) {
+  return message.contains('vpn') ||
+      message.contains('proxy') ||
+      message.contains('tunnel error') ||
+      message.contains('blocked by network');
+}
+
+bool _containsTlsFailureSignal(String message) {
+  return message.contains('handshake') ||
+      message.contains('certificate_verify_failed') ||
+      message.contains('sslhandshakeexception') ||
+      message.contains('tlsexception') ||
+      message.contains('certpathvalidatorexception');
+}
+
+bool _containsDnsFailureSignal(String message) {
+  return message.contains('failed host lookup') ||
+      message.contains('socketexception') ||
+      message.contains('eai_noname') ||
+      message.contains('nodename nor servname') ||
+      message.contains('no address associated with hostname');
 }
 
 final _httpStatusPattern = RegExp(r'\b([1-5][0-9]{2})\b');

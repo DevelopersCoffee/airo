@@ -101,5 +101,49 @@ void main() {
       expect(diagnostic.technicalDetail, isNot(contains('secret')));
       expect(diagnostic.technicalDetail, isNot(contains('token=abc')));
     });
+
+    test('maps DNS resolution failure to dnsResolutionFailed', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'SocketException: Failed host lookup: provider.stream.com',
+      );
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.dnsResolutionFailed);
+      expect(diagnostic.userMessage, contains('DNS'));
+    });
+
+    test('maps TLS handshake failure to tlsHandshakeFailed', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'HandshakeException: Handshake error in client (CERTIFICATE_VERIFY_FAILED)',
+      );
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.tlsHandshakeFailed);
+      expect(diagnostic.userMessage, contains('TLS'));
+    });
+
+    test('maps explicit VPN/proxy blocked signals to vpnConnectionBlocked', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'HttpException: connection blocked by VPN proxy or firewall',
+      );
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.vpnConnectionBlocked);
+      expect(diagnostic.userMessage, contains('VPN'));
+    });
+
+    test('maps failures under active VPN to vpnConnectionBlocked', () {
+      final timeoutDiag = mapStreamingErrorToDiagnostic(
+        TimeoutException('Load timeout'),
+        isVpnActive: true,
+      );
+      expect(timeoutDiag.code, AiroPlaybackDiagnosticCode.vpnConnectionBlocked);
+
+      final forbiddenDiag = mapStreamingErrorToDiagnostic(
+        'HttpException: 403 Forbidden',
+        isVpnActive: true,
+      );
+      expect(forbiddenDiag.code, AiroPlaybackDiagnosticCode.vpnConnectionBlocked);
+
+      final dnsDiag = mapStreamingErrorToDiagnostic(
+        'SocketException: Failed host lookup',
+        isVpnActive: true,
+      );
+      expect(dnsDiag.code, AiroPlaybackDiagnosticCode.vpnConnectionBlocked);
+    });
   });
 }

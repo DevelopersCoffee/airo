@@ -21,6 +21,7 @@ import '../mutable_xmltv_compact_epg_repository.dart';
 import '../../domain/favorite_reimport_coordinator.dart';
 import '../../domain/channel_region_availability.dart';
 import '../../domain/vod_resume_coordinator.dart';
+import 'connectivity_providers.dart';
 import 'content_source_providers.dart';
 import 'provider_health_providers.dart';
 import 'channel_library_merger_extension_point.dart';
@@ -205,7 +206,10 @@ final channelDataServiceProvider = Provider<ChannelDataService>((ref) {
 final iptvStreamingServiceProvider = Provider<VideoPlayerStreamingService>((
   ref,
 ) {
-  final service = VideoPlayerStreamingService(config: StreamingConfig.youtube);
+  final service = VideoPlayerStreamingService(
+    config: StreamingConfig.youtube,
+    isVpnActive: () => ref.read(isVpnActiveProvider),
+  );
   ref.onDispose(() => service.dispose());
   return service;
 });

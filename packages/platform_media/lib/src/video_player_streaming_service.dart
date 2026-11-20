@@ -73,6 +73,7 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
     LiveEdgeConfig? liveEdgeConfig,
     this._failoverBackoffBase = const Duration(milliseconds: 250),
     this.mediaSessionDelegate,
+    this.isVpnActive,
     bool mixWithOthers = false,
   }) : // Public constructor label kept independent of the private field so
        // callers outside this library can pass it by name.
@@ -84,6 +85,9 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
     _setupLiveEdgeCallbacks();
     _engineSubscription = _engine.states.listen(_onEngineStateUpdate);
   }
+
+  /// Optional callback querying whether a VPN connection is active (#1621).
+  final bool Function()? isVpnActive;
 
   /// Optional OS media-session reporter (e.g. Android TV's `audio_service`
   /// handler). Settable after construction because the host-side handler is
@@ -572,7 +576,13 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
     final controller = _failoverController;
     final currentSourceId = controller?.state.currentSourceId;
     final channel = _state.currentChannel;
+    final duration = DateTime.now().difference(since);
     if (controller == null || currentSourceId == null || channel == null) {
+      if (duration >= const Duration(seconds: 15)) {
+        unawaited(
+          _handleError('Playback stalled: stream buffer did not advance.'),
+        );
+      }
       return;
     }
 
@@ -735,9 +745,13 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
     AiroPlaybackError? engineError, {
     AiroPlaybackDiagnosticCode? overrideCode,
   }) {
+    final vpnActive = isVpnActive?.call() ?? false;
     if (overrideCode != null) {
       return const AiroPlaybackDiagnosticMapper().map(
-        AiroPlaybackFailureEvent(overrideCode: overrideCode),
+        AiroPlaybackFailureEvent(
+          overrideCode: overrideCode,
+          isVpnActive: vpnActive,
+        ),
       );
     }
     return engineError != null
@@ -745,9 +759,10 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
             AiroPlaybackFailureEvent(
               engineError: engineError,
               httpStatusCode: engineError.httpStatusCode,
+              isVpnActive: vpnActive,
             ),
           )
-        : mapStreamingErrorToDiagnostic(message);
+        : mapStreamingErrorToDiagnostic(message, isVpnActive: vpnActive);
   }
 
   Future<void> _handleError(

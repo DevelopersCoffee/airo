@@ -23,3 +23,12 @@ final isOfflineProvider = Provider<bool>((ref) {
     orElse: () => false,
   );
 });
+
+/// Whether a VPN interface is active on this device (#1621).
+final isVpnActiveProvider = Provider<bool>((ref) {
+  final connectivity = ref.watch(connectivityStreamProvider);
+  return connectivity.maybeWhen(
+    data: (results) => results.contains(ConnectivityResult.vpn),
+    orElse: () => false,
+  );
+});

@@ -36,6 +36,39 @@ void main() {
       expect(diagnostic.retryEligible, isFalse);
     });
 
+    test('maps HTTP 403 under active VPN to retryable vpnConnectionBlocked', () {
+      final diagnostic = mapper.map(
+        const AiroPlaybackFailureEvent(
+          httpStatusCode: 403,
+          isVpnActive: true,
+        ),
+      );
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.vpnConnectionBlocked);
+      expect(diagnostic.userMessage, contains('VPN'));
+      expect(diagnostic.retryEligible, isTrue);
+      expect(diagnostic.technicalDetail, contains('vpn=active'));
+    });
+
+    test('maps dnsResolutionFailed and tlsHandshakeFailed diagnostics', () {
+      final dnsDiag = mapper.map(
+        const AiroPlaybackFailureEvent(
+          overrideCode: AiroPlaybackDiagnosticCode.dnsResolutionFailed,
+        ),
+      );
+      expect(dnsDiag.code, AiroPlaybackDiagnosticCode.dnsResolutionFailed);
+      expect(dnsDiag.userMessage, contains('DNS'));
+      expect(dnsDiag.retryEligible, isTrue);
+
+      final tlsDiag = mapper.map(
+        const AiroPlaybackFailureEvent(
+          overrideCode: AiroPlaybackDiagnosticCode.tlsHandshakeFailed,
+        ),
+      );
+      expect(tlsDiag.code, AiroPlaybackDiagnosticCode.tlsHandshakeFailed);
+      expect(tlsDiag.userMessage, contains('TLS'));
+      expect(tlsDiag.retryEligible, isTrue);
+    });
+
     test('maps HTTP 404 to a non-retryable provider not-found diagnostic', () {
       final diagnostic = mapper.map(
         const AiroPlaybackFailureEvent(httpStatusCode: 404),
