@@ -6,6 +6,7 @@ import 'package:core_domain/core_domain.dart';
 import '../device/memory_budget_manager.dart';
 import '../device/memory_severity.dart';
 import 'gguf_model_config.dart';
+import 'gguf_native_loader.dart';
 
 /// Callback for model loading progress updates.
 typedef ModelLoadProgressCallback =
@@ -133,8 +134,10 @@ class ActiveModelInfo {
 class ActiveModelService {
   ActiveModelService._internal({
     MemoryBudgetManager? memoryBudgetManager,
+    GgufNativeLoader? nativeLoader,
     bool simulateLoad = false,
   }) : _memoryBudgetManager = memoryBudgetManager ?? MemoryBudgetManager(),
+       _nativeLoader = nativeLoader,
        _simulateLoad = simulateLoad;
 
   static ActiveModelService? _instance;
@@ -149,10 +152,12 @@ class ActiveModelService {
   /// In production, use [instance] instead.
   factory ActiveModelService.forTesting({
     MemoryBudgetManager? memoryBudgetManager,
+    GgufNativeLoader? nativeLoader,
     bool simulateLoad = true,
   }) {
     return ActiveModelService._internal(
       memoryBudgetManager: memoryBudgetManager,
+      nativeLoader: nativeLoader,
       simulateLoad: simulateLoad,
     );
   }
@@ -166,6 +171,14 @@ class ActiveModelService {
   // Production must never claim a GGUF model is executable without a native
   // loader. Tests can opt into the deterministic lifecycle simulation.
   final bool _simulateLoad;
+  GgufNativeLoader? _nativeLoader;
+
+  /// The active native GGUF backend loader, if configured.
+  GgufNativeLoader? get nativeLoader => _nativeLoader;
+
+  set nativeLoader(GgufNativeLoader? loader) {
+    _nativeLoader = loader;
+  }
 
   ActiveModelInfo? _activeModel;
   ActiveRuntimeInfo? _activeRuntime;
@@ -207,7 +220,7 @@ class ActiveModelService {
     ModelLoadProgressCallback? onProgress,
     ModelMemoryWarningCallback? onMemoryWarning,
   }) async {
-    if (!_simulateLoad) {
+    if (_nativeLoader == null && !_simulateLoad) {
       const message =
           'Local GGUF inference is unavailable because the native llama.cpp '
           'backend is not installed. Configure a supported remote server or '
@@ -266,34 +279,46 @@ class ActiveModelService {
     onProgress?.call(0.0, 'Initializing model...');
 
     try {
-      // Simulate model loading (actual implementation will use FFI)
-      // TODO: Replace with actual llama.cpp FFI loading. Tracked as its own
-      // FFI-integration effort (too large for the core_ai LLM-stack
-      // unification refactor): see
-      // https://github.com/DevelopersCoffee/airo/issues/1696
-      onProgress?.call(0.3, 'Loading model weights...');
-      await Future.delayed(const Duration(milliseconds: 100));
+      int actualAllocatedBytes = config.estimatedMemoryBytes;
+      if (_nativeLoader != null) {
+        // Real FFI / native engine model load with progress and actual memory measurement
+        actualAllocatedBytes = await _nativeLoader!.load(
+          config: config,
+          onProgress: onProgress,
+        );
+      } else {
+        // Fallback simulation for tests opting into simulateLoad
+        onProgress?.call(0.3, 'Loading model weights...');
+        await Future.delayed(const Duration(milliseconds: 100));
 
-      onProgress?.call(0.6, 'Initializing context...');
-      await Future.delayed(const Duration(milliseconds: 100));
+        onProgress?.call(0.6, 'Initializing context...');
+        await Future.delayed(const Duration(milliseconds: 100));
 
-      onProgress?.call(0.9, 'Warming up...');
-      await Future.delayed(const Duration(milliseconds: 50));
+        onProgress?.call(0.9, 'Warming up...');
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+
+      final effectiveMemory = actualAllocatedBytes > 0
+          ? actualAllocatedBytes
+          : config.estimatedMemoryBytes;
 
       // Update state to ready
       _activeModel = ActiveModelInfo(
         config: config,
         state: ActiveModelState.ready,
         loadedAt: DateTime.now(),
-        memoryUsageBytes: config.estimatedMemoryBytes,
+        memoryUsageBytes: effectiveMemory,
       );
-      _activeRuntime = _activeRuntime?.copyWith(state: ActiveModelState.ready);
+      _activeRuntime = _activeRuntime?.copyWith(
+        state: ActiveModelState.ready,
+        memoryUsageBytes: effectiveMemory,
+      );
       _runtimeStateController.add(_activeRuntime);
       _stateController.add(_activeModel);
       onProgress?.call(1.0, 'Model ready');
 
       developer.log(
-        'Model loaded successfully: ${config.modelName}',
+        'Model loaded successfully: ${config.modelName} (Allocated: ${(effectiveMemory / 1024 / 1024).toStringAsFixed(1)} MB)',
         name: 'ActiveModelService',
       );
 
@@ -344,9 +369,11 @@ class ActiveModelService {
       if (_activeRuntimeDispose != null) {
         await _activeRuntimeDispose!.call();
       }
-      // TODO: Replace with actual llama.cpp FFI cleanup. See
-      // https://github.com/DevelopersCoffee/airo/issues/1696
-      await Future.delayed(const Duration(milliseconds: 50));
+      if (_nativeLoader != null) {
+        await _nativeLoader!.unload();
+      } else if (_simulateLoad) {
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
 
       _activeModel = null;
       _stateController.add(null);

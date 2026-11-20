@@ -67,6 +67,7 @@ export 'src/router/task_model_router.dart';
 // GGUF Model Support
 export 'src/llm/gguf_model_config.dart';
 export 'src/llm/gguf_model_client.dart';
+export 'src/llm/gguf_native_loader.dart';
 export 'src/llm/batch_generation_service.dart';
 export 'src/llm/openai_compatible_client.dart';
 export 'src/llm/openai_compatible_image_client.dart';

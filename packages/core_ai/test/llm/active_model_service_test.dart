@@ -191,6 +191,64 @@ void main() {
       expect(service.activeRuntime, isNull);
       expect(runtimeStates.any((state) => state == null), isTrue);
     });
+
+    test(
+      'loadModel with GgufNativeLoader uses real native memory and lifecycle',
+      () async {
+        final loader = FakeGgufNativeLoader();
+        final realService = ActiveModelService.forTesting(
+          nativeLoader: loader,
+          simulateLoad: false,
+        );
+        addTearDown(realService.dispose);
+
+        final progressLogs = <String>[];
+        final result = await realService.loadModel(
+          testConfig,
+          onProgress: (p, msg) => progressLogs.add('$p: $msg'),
+        );
+
+        expect(result, isA<Ok<ActiveModelInfo>>());
+        expect(loader.loadCalled, isTrue);
+        expect(realService.hasActiveModel, isTrue);
+        expect(
+          realService.activeModel!.memoryUsageBytes,
+          loader.realAllocatedBytes,
+        );
+        expect(
+          realService.activeRuntime!.memoryUsageBytes,
+          loader.realAllocatedBytes,
+        );
+        expect(progressLogs, contains('0.5: Native loading weights'));
+
+        await realService.unloadModel();
+        expect(loader.unloadCalled, isTrue);
+        expect(realService.hasActiveModel, isFalse);
+        expect(realService.activeModel, isNull);
+      },
+    );
+
+    test(
+      'loadModel native error properly transitions state to error',
+      () async {
+        final loader = FakeGgufNativeLoader()..throwOnLoad = true;
+        final realService = ActiveModelService.forTesting(
+          nativeLoader: loader,
+          simulateLoad: false,
+        );
+        addTearDown(realService.dispose);
+
+        final result = await realService.loadModel(testConfig);
+
+        expect(result, isA<Err<ActiveModelInfo>>());
+        expect(realService.hasActiveModel, isFalse);
+        expect(realService.activeModel!.state, ActiveModelState.error);
+        expect(
+          realService.activeModel!.errorMessage,
+          contains('Native FFI initialization failed'),
+        );
+      },
+    );
   });
 
   group('ActiveModelInfo', () {
@@ -222,4 +280,39 @@ void main() {
       expect(ActiveModelState.values, contains(ActiveModelState.unloading));
     });
   });
+}
+
+class FakeGgufNativeLoader implements GgufNativeLoader {
+  bool loadCalled = false;
+  bool unloadCalled = false;
+  int realAllocatedBytes = 1024 * 1024 * 350; // 350 MB real allocation
+  bool throwOnLoad = false;
+  bool _loaded = false;
+
+  @override
+  Future<int> load({
+    required GGUFModelConfig config,
+    ModelLoadProgressCallback? onProgress,
+  }) async {
+    loadCalled = true;
+    if (throwOnLoad) {
+      throw Exception('Native FFI initialization failed: out of memory');
+    }
+    onProgress?.call(0.5, 'Native loading weights');
+    onProgress?.call(1.0, 'Native context initialized');
+    _loaded = true;
+    return realAllocatedBytes;
+  }
+
+  @override
+  Future<void> unload() async {
+    unloadCalled = true;
+    _loaded = false;
+  }
+
+  @override
+  bool get isLoaded => _loaded;
+
+  @override
+  int? get allocatedMemoryBytes => _loaded ? realAllocatedBytes : null;
 }
