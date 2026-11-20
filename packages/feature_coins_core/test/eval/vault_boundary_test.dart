@@ -11,7 +11,7 @@ import 'package:test/test.dart';
 /// pipeline exists: a prompt-injection attempt via a merchant string can't
 /// reach a vault repository if the code path that reads that string never
 /// imports one.
-const _scannedDirs = ['lib/src/services', 'lib/src/eval'];
+const _scannedDirs = ['lib/src/services', 'lib/src/eval', 'lib/src/intelligence'];
 
 const _forbiddenPatterns = [
   'platform_coin_vault',
