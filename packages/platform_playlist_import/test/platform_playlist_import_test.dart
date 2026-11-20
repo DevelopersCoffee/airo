@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_playlist_import/platform_playlist_import.dart';
 import 'package:platform_worker_jobs/platform_worker_jobs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -497,6 +498,26 @@ https://cdn.example.com/temporary-download-news.m3u8
       expect(requestCount, 1);
       expect(downloadDir.existsSync(), isTrue);
       expect(downloadDir.listSync(), isEmpty);
+    });
+
+    test('streams large channel cache (10,000 channels) without OOM (#2077)', () async {
+      final largeList = List.generate(
+        10000,
+        (i) => IPTVChannel.fromM3U(
+          name: 'Channel $i',
+          url: 'https://cdn.example.com/stream_$i.m3u8',
+          group: 'Group ${i % 20}',
+        ),
+      );
+
+      final cacheFile = File('${cacheDir.path}/iptv_large_cache.json');
+      await writeChannelCacheFileForTesting(cacheFile.path, largeList);
+      expect(cacheFile.existsSync(), isTrue);
+
+      final readBack = await readChannelCacheFileForTesting(cacheFile.path);
+      expect(readBack.length, 10000);
+      expect(readBack[0].name, 'Channel 0');
+      expect(readBack[9999].name, 'Channel 9999');
     });
 
     test('uses HTTP validators and cached playlist on 304 refresh', () async {

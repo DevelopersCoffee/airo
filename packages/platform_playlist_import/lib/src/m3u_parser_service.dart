@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:core_data/core_data.dart';
 import 'package:core_native/core_native.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_worker_jobs/platform_worker_jobs.dart';
@@ -584,12 +584,11 @@ class M3UParserService {
       final now = DateTime.now().millisecondsSinceEpoch;
       final file = await _cacheFile();
       await file.parent.create(recursive: true);
-      final payload = await workerExecutor.run<String>(
+      await workerExecutor.run<void>(
         debugName: 'm3u_playlist_cache_encode',
         kind: AiroWorkerJobKind.playlistImport,
-        computation: () => _encodeChannelCache(channels),
+        computation: () => _writeChannelCacheFile(file.path, channels),
       );
-      await file.writeAsString(payload);
       await _store.setInt(_cacheTimestampKey, now);
       await _store.remove(_legacyCacheKey);
     } catch (error, stackTrace) {
@@ -687,17 +686,81 @@ class M3UParseStats {
   final int elapsedMillis;
 }
 
-String _encodeChannelCache(List<IPTVChannel> channels) {
-  return jsonEncode({
-    'channels': channels.map((channel) => channel.toJson()).toList(),
-  });
+Future<void> _writeChannelCacheFile(
+  String path,
+  List<IPTVChannel> channels,
+) async {
+  final file = File(path);
+  final sink = file.openWrite();
+  sink.write('{"channels":[\n');
+  for (var i = 0; i < channels.length; i++) {
+    sink.write(jsonEncode(channels[i].toJson()));
+    if (i < channels.length - 1) {
+      sink.write(',\n');
+    } else {
+      sink.write('\n');
+    }
+  }
+  sink.write(']}');
+  await sink.flush();
+  await sink.close();
 }
 
+@visibleForTesting
+Future<void> writeChannelCacheFileForTesting(
+  String path,
+  List<IPTVChannel> channels,
+) => _writeChannelCacheFile(path, channels);
+
+@visibleForTesting
+Future<List<IPTVChannel>> readChannelCacheFileForTesting(String path) =>
+    _readChannelCacheFile(path);
+
 Future<List<IPTVChannel>> _readChannelCacheFile(String path) async {
-  final raw = await File(path).readAsString();
+  final file = File(path);
+  if (!file.existsSync()) return const [];
+
+  final channels = <IPTVChannel>[];
+  var isStreamingFormat = false;
+
+  final stream = file
+      .openRead()
+      .transform(utf8.decoder)
+      .transform(const LineSplitter());
+
+  await for (final line in stream) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty || trimmed == '{"channels":[' || trimmed == ']}') {
+      if (trimmed == '{"channels":[' || trimmed == ']}') {
+        isStreamingFormat = true;
+      }
+      continue;
+    }
+    var jsonText = trimmed;
+    if (jsonText.endsWith(',')) {
+      jsonText = jsonText.substring(0, jsonText.length - 1).trim();
+    }
+    if (jsonText.startsWith('{') && jsonText.endsWith('}')) {
+      try {
+        final map = jsonDecode(jsonText) as Map<String, dynamic>;
+        channels.add(IPTVChannel.fromJson(map));
+        isStreamingFormat = true;
+      } catch (_) {}
+    } else {
+      isStreamingFormat = false;
+      break;
+    }
+  }
+
+  if (isStreamingFormat && channels.isNotEmpty) {
+    return channels;
+  }
+
+  // Fallback for legacy single-line JSON format
+  final raw = await file.readAsString();
   final payload = jsonDecode(raw) as Map<String, dynamic>;
-  final channels = payload['channels'] as List<dynamic>? ?? const [];
-  return channels
+  final legacyChannels = payload['channels'] as List<dynamic>? ?? const [];
+  return legacyChannels
       .map((channel) => IPTVChannel.fromJson(channel as Map<String, dynamic>))
       .toList();
 }

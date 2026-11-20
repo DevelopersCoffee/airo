@@ -15,17 +15,26 @@ final class ChannelVariantClassifier {
   static final BigInt _fnv64Prime = BigInt.parse('100000001b3', radix: 16);
   static final BigInt _uint64Mask = (BigInt.one << 64) - BigInt.one;
 
+  static final _trailingQualityParen = RegExp(
+    r'\(\s*(?:\d{3,4}p|hd|fhd|uhd|4k|sd)\s*\)\s*$',
+    caseSensitive: false,
+  );
+  static final _trailingQualityDelimiter = RegExp(
+    r'[\s._-]+(?:\d{3,4}p|hd|fhd|uhd|4k|sd)$',
+    caseSensitive: false,
+  );
+  static final _nonAlphanumeric = RegExp(r'[^a-z0-9]+');
+  static final _qualityHeightPattern = RegExp(
+    r'(\d{3,4})p',
+    caseSensitive: false,
+  );
+  static final _whitespacePattern = RegExp(r'\s+');
+
   String canonicalName(String value) {
     var normalized = value.trim().toLowerCase();
-    normalized = normalized.replaceAll(
-      RegExp(r'\(\s*(?:\d{3,4}p|hd|fhd|uhd|4k|sd)\s*\)\s*$'),
-      '',
-    );
-    normalized = normalized.replaceAll(
-      RegExp(r'[\s._-]+(?:\d{3,4}p|hd|fhd|uhd|4k|sd)$'),
-      '',
-    );
-    normalized = normalized.replaceAll(RegExp(r'[^a-z0-9]+'), '');
+    normalized = normalized.replaceAll(_trailingQualityParen, '');
+    normalized = normalized.replaceAll(_trailingQualityDelimiter, '');
+    normalized = normalized.replaceAll(_nonAlphanumeric, '');
     return normalized;
   }
 
@@ -212,7 +221,7 @@ final class ChannelVariantClassifier {
   }
 
   int? _qualityHeight(String name) {
-    final match = RegExp(r'(\d{3,4})p', caseSensitive: false).firstMatch(name);
+    final match = _qualityHeightPattern.firstMatch(name);
     return int.tryParse(match?.group(1) ?? '');
   }
 
@@ -231,7 +240,7 @@ final class ChannelVariantClassifier {
   String _formatChannelName(String name) {
     return name
         .trim()
-        .split(RegExp(r'\s+'))
+        .split(_whitespacePattern)
         .where((word) => word.isNotEmpty)
         .map((word) {
           if (word.length <= 4 && word == word.toUpperCase()) return word;
