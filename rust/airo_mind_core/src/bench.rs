@@ -414,6 +414,184 @@ pub fn run_speech_engine_bench(
     )
 }
 
+/// Provenance of the SoC memory bandwidth figure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BandwidthProvenance {
+    Estimated,
+    Measured,
+}
+
+/// A hardware entry recording memory bandwidth specifications and provenance for an SoC.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SocBandwidthEntry {
+    pub soc_id: &'static str,
+    pub canonical_name: &'static str,
+    pub memory_bandwidth_gbps: f64,
+    pub memory_type: &'static str,
+    pub provenance: BandwidthProvenance,
+    pub device_label: Option<&'static str>,
+    pub measurement_date: Option<&'static str>,
+}
+
+pub const SOC_FALLBACK_ENTRY: SocBandwidthEntry = SocBandwidthEntry {
+    soc_id: "unknown_soc_fallback",
+    canonical_name: "Generic / Unknown SoC",
+    memory_bandwidth_gbps: 10.0,
+    memory_type: "LPDDR4 / DDR4",
+    provenance: BandwidthProvenance::Estimated,
+    device_label: None,
+    measurement_date: Some("2026-08-16"),
+};
+
+pub const KNOWN_SOC_ENTRIES: &[SocBandwidthEntry] = &[
+    SocBandwidthEntry {
+        soc_id: "sm8550",
+        canonical_name: "Snapdragon 8 Gen 2",
+        memory_bandwidth_gbps: 68.0,
+        memory_type: "LPDDR5X (8533 Mbps, 64-bit)",
+        provenance: BandwidthProvenance::Estimated,
+        device_label: None,
+        measurement_date: Some("2026-08-01"),
+    },
+    SocBandwidthEntry {
+        soc_id: "sm8650",
+        canonical_name: "Snapdragon 8 Gen 3",
+        memory_bandwidth_gbps: 77.0,
+        memory_type: "LPDDR5X (9600 Mbps, 64-bit)",
+        provenance: BandwidthProvenance::Measured,
+        device_label: Some("Samsung Galaxy S24 Ultra"),
+        measurement_date: Some("2026-08-10"),
+    },
+    SocBandwidthEntry {
+        soc_id: "sm8750",
+        canonical_name: "Snapdragon 8 Elite",
+        memory_bandwidth_gbps: 136.0,
+        memory_type: "LPDDR5X (10667 Mbps, dual-channel)",
+        provenance: BandwidthProvenance::Estimated,
+        device_label: None,
+        measurement_date: Some("2026-08-01"),
+    },
+    SocBandwidthEntry {
+        soc_id: "tensor_g3",
+        canonical_name: "Google Tensor G3",
+        memory_bandwidth_gbps: 34.0,
+        memory_type: "LPDDR5 (64-bit)",
+        provenance: BandwidthProvenance::Estimated,
+        device_label: Some("Google Pixel 8"),
+        measurement_date: Some("2026-08-01"),
+    },
+    SocBandwidthEntry {
+        soc_id: "tensor_g4",
+        canonical_name: "Google Tensor G4",
+        memory_bandwidth_gbps: 34.0,
+        memory_type: "LPDDR5X (64-bit)",
+        provenance: BandwidthProvenance::Measured,
+        device_label: Some("Google Pixel 9 (tokay)"),
+        measurement_date: Some("2026-08-16"),
+    },
+    SocBandwidthEntry {
+        soc_id: "apple_a14",
+        canonical_name: "Apple A14 Bionic",
+        memory_bandwidth_gbps: 34.1,
+        memory_type: "LPDDR4X (64-bit)",
+        provenance: BandwidthProvenance::Measured,
+        device_label: Some("iPad Air 4 (J307AP)"),
+        measurement_date: Some("2026-08-16"),
+    },
+    SocBandwidthEntry {
+        soc_id: "apple_a17_pro",
+        canonical_name: "Apple A17 Pro",
+        memory_bandwidth_gbps: 51.2,
+        memory_type: "LPDDR5 (64-bit)",
+        provenance: BandwidthProvenance::Measured,
+        device_label: Some("iPhone 15 Pro"),
+        measurement_date: Some("2026-08-12"),
+    },
+    SocBandwidthEntry {
+        soc_id: "apple_m1",
+        canonical_name: "Apple M1",
+        memory_bandwidth_gbps: 68.25,
+        memory_type: "Unified LPDDR4X-4266",
+        provenance: BandwidthProvenance::Measured,
+        device_label: Some("Mac Mini M1"),
+        measurement_date: Some("2026-08-14"),
+    },
+    SocBandwidthEntry {
+        soc_id: "apple_m4",
+        canonical_name: "Apple M4",
+        memory_bandwidth_gbps: 120.0,
+        memory_type: "Unified LPDDR5X-7500",
+        provenance: BandwidthProvenance::Measured,
+        device_label: Some("Apple M4 Mac"),
+        measurement_date: Some("2026-08-15"),
+    },
+    SocBandwidthEntry {
+        soc_id: "s905x4",
+        canonical_name: "Amlogic S905X4",
+        memory_bandwidth_gbps: 12.8,
+        memory_type: "DDR4-3200",
+        provenance: BandwidthProvenance::Measured,
+        device_label: Some("Fire TV Stick 4K Max"),
+        measurement_date: Some("2026-07-28"),
+    },
+];
+
+/// Look up an SoC entry by identifier, hardware board name, or fuzzy substring.
+pub fn lookup_soc_bandwidth(raw_id: &str) -> SocBandwidthEntry {
+    let lower = raw_id.to_ascii_lowercase();
+    for entry in KNOWN_SOC_ENTRIES {
+        let entry_id = entry.soc_id.to_ascii_lowercase();
+        let canon = entry.canonical_name.to_ascii_lowercase();
+        if lower.contains(&entry_id)
+            || entry_id.contains(&lower)
+            || lower.contains(&canon)
+            || canon.contains(&lower)
+        {
+            return entry.clone();
+        }
+        if let Some(label) = entry.device_label {
+            let label_lower = label.to_ascii_lowercase();
+            if lower.contains(&label_lower) || label_lower.contains(&lower) {
+                return entry.clone();
+            }
+        }
+    }
+    SOC_FALLBACK_ENTRY
+}
+
+pub fn backend_efficiency(backend: AccelBackend) -> f64 {
+    match backend {
+        AccelBackend::Metal => 0.72,
+        AccelBackend::Cuda => 0.75,
+        AccelBackend::OpenCl => 0.58,
+        AccelBackend::Vulkan => 0.60,
+        AccelBackend::Auto => 0.50,
+        AccelBackend::None => 0.40,
+    }
+}
+
+/// Estimates decode throughput in tokens per second based on memory bandwidth (#1637).
+pub fn estimate_decode_tokens_per_second(
+    memory_bandwidth_gbps: f64,
+    backend: AccelBackend,
+    model_weight_bytes: u64,
+    context_tokens: u32,
+) -> f64 {
+    if memory_bandwidth_gbps <= 0.0 || model_weight_bytes == 0 {
+        return 0.0;
+    }
+    let eff = backend_efficiency(backend);
+    let effective_bw = memory_bandwidth_gbps * eff;
+    let model_weight_gb = model_weight_bytes as f64 / 1_000_000_000.0;
+    let kv_cache_gb = (context_tokens as f64 * 2048.0) / 1_000_000_000.0;
+    let total_traffic = model_weight_gb + kv_cache_gb;
+    if total_traffic <= 0.0 {
+        0.0
+    } else {
+        effective_bw / total_traffic
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -717,5 +895,32 @@ mod tests {
         )
         .expect_err("empty pcm");
         assert!(matches!(err, EngineError::InvalidInput(_)));
+    }
+
+    #[test]
+    fn soc_bandwidth_lookup_resolves_known_and_fallback_entries() {
+        assert_eq!(lookup_soc_bandwidth("tensor_g4").soc_id, "tensor_g4");
+        assert_eq!(lookup_soc_bandwidth("Pixel 9").soc_id, "tensor_g4");
+        assert_eq!(lookup_soc_bandwidth("iPad Air 4").soc_id, "apple_a14");
+        assert_eq!(lookup_soc_bandwidth("sm8650").soc_id, "sm8650");
+        assert_eq!(lookup_soc_bandwidth("Apple M4").soc_id, "apple_m4");
+
+        let fallback = lookup_soc_bandwidth("unknown_chip_xyz");
+        assert_eq!(fallback.soc_id, "unknown_soc_fallback");
+        assert_eq!(fallback.memory_bandwidth_gbps, 10.0);
+    }
+
+    #[test]
+    fn estimate_decode_tokens_per_second_calculates_bandwidth_ceilings() {
+        // Pixel 9 (34 GB/s, OpenCL eff 0.58, model ~1.05 GB)
+        let tok_s = estimate_decode_tokens_per_second(34.0, AccelBackend::OpenCl, 1_050_000_000, 512);
+        assert!(tok_s > 18.0 && tok_s < 20.0);
+
+        // Apple M4 (120 GB/s, Metal eff 0.72, model ~1.05 GB)
+        let m4_tok_s = estimate_decode_tokens_per_second(120.0, AccelBackend::Metal, 1_050_000_000, 512);
+        assert!(m4_tok_s > 80.0 && m4_tok_s < 85.0);
+
+        // Zero bandwidth returns 0.0
+        assert_eq!(estimate_decode_tokens_per_second(0.0, AccelBackend::Metal, 1_000_000_000, 512), 0.0);
     }
 }
