@@ -4,6 +4,7 @@
 /// `tasks/ssot_airo_airo_tv_architecture_blueprint.md`.
 library;
 
+export 'src/changelog_manifest.dart';
 export 'src/favorite_reimport_coordinator.dart';
 export 'src/iptv_navigation_manifest.dart';
 export 'src/iptv_settings_manifest.dart';

@@ -13,13 +13,14 @@ import '../widgets/tv_playlist_qr_dialog.dart';
 import 'tv_local_media_browser.dart';
 import 'tv_playlist_import_success_dialog.dart';
 import 'tv_playlist_url_dialog.dart';
+import 'tv_whats_new_dialog.dart';
 
 const _liveTvRailLimit = 12;
 
 /// 10-foot Home: QR-primary landing when there is no playlist, silent
 /// dashboard rails once channels exist. Play and Guide navigation are
 /// callbacks so the app router can wire [TvRouteNames].
-class TvHomeScreen extends ConsumerWidget {
+class TvHomeScreen extends ConsumerStatefulWidget {
   const TvHomeScreen({super.key, this.onPlayChannel, this.onSeeAllLiveTv});
 
   /// OK on a rail card. The host typically `go`s to Watch after playback
@@ -30,7 +31,22 @@ class TvHomeScreen extends ConsumerWidget {
   final VoidCallback? onSeeAllLiveTv;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TvHomeScreen> createState() => _TvHomeScreenState();
+}
+
+class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        TvWhatsNewDialog.maybeShow(context, ref);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final channelsAsync = ref.watch(iptvChannelsProvider);
     final recentsAsync = ref.watch(recentlyWatchedChannelsProvider);
     final favoritesAsync = ref.watch(favoriteChannelsProvider);
@@ -48,7 +64,7 @@ class TvHomeScreen extends ConsumerWidget {
         ),
         data: (channels) {
           if (channels.isEmpty) {
-            return _TvHomeEmptyLanding(onPlayChannel: onPlayChannel);
+            return _TvHomeEmptyLanding(onPlayChannel: widget.onPlayChannel);
           }
           if (recentsAsync.isLoading || favoritesAsync.isLoading) {
             return const Center(child: CircularProgressIndicator());
@@ -57,8 +73,8 @@ class TvHomeScreen extends ConsumerWidget {
             channels: channels,
             recents: recentsAsync.value ?? const [],
             favorites: favoritesAsync.value ?? const [],
-            onPlayChannel: onPlayChannel,
-            onSeeAllLiveTv: onSeeAllLiveTv,
+            onPlayChannel: widget.onPlayChannel,
+            onSeeAllLiveTv: widget.onSeeAllLiveTv,
           );
         },
       ),

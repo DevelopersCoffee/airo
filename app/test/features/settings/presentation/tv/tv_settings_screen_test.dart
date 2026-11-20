@@ -40,6 +40,7 @@ void main() {
       expect(find.text('Country'), findsOneWidget);
       expect(find.text('Sources'), findsOneWidget);
       expect(find.text('Privacy'), findsOneWidget);
+      expect(find.text("What's New"), findsOneWidget);
       expect(find.text('About'), findsOneWidget);
 
       final railOrder = [
@@ -49,6 +50,7 @@ void main() {
         'Country',
         'Sources',
         'Privacy',
+        "What's New",
         'About',
       ];
       for (var i = 0; i < railOrder.length - 1; i++) {
@@ -79,6 +81,24 @@ void main() {
     // the real content; this test only proves the shell's navigation).
     expect(
       find.byKey(const ValueKey('tv_settings_section_sources')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('tv_settings_section_theme')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('tapping What\'s New switches to the changelog pane', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+
+    await tester.tap(find.text("What's New"));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('tv_settings_section_changelog')),
       findsOneWidget,
     );
     expect(
@@ -145,6 +165,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(AppInfoTile), findsOneWidget);
+      expect(find.text('License'), findsOneWidget);
+      expect(find.textContaining('Free / Open Source'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('tv_settings_section_theme')),
         findsNothing,

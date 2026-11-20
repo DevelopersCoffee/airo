@@ -8,7 +8,7 @@ void main() {
         iptvSettingsSections.where((s) => s.isVisibleFor(shell)).toList();
 
     test('mobile sees theme, accessibility, playback, playlistSource, '
-        'epgGuideSource, country, audio — and not privacy', () {
+        'epgGuideSource, country, audio, changelog — and not privacy', () {
       expect(visibleOn(ShellId.mobile).map((s) => s.id).toSet(), {
         IptvSettingsSectionId.theme,
         IptvSettingsSectionId.accessibility,
@@ -17,6 +17,7 @@ void main() {
         IptvSettingsSectionId.epgGuideSource,
         IptvSettingsSectionId.country,
         IptvSettingsSectionId.audio,
+        IptvSettingsSectionId.changelog,
       });
       expect(
         visibleOn(ShellId.mobile).map((s) => s.id),
@@ -25,7 +26,7 @@ void main() {
     });
 
     test('TV visible order is Theme, Accessibility, Playback, Country, '
-        'Sources, Privacy', () {
+        'Sources, Privacy, Changelog', () {
       expect(visibleOn(ShellId.tv).map((s) => s.id).toList(), const [
         IptvSettingsSectionId.theme,
         IptvSettingsSectionId.accessibility,
@@ -33,6 +34,7 @@ void main() {
         IptvSettingsSectionId.country,
         IptvSettingsSectionId.sources,
         IptvSettingsSectionId.privacy,
+        IptvSettingsSectionId.changelog,
       ]);
     });
 

@@ -269,6 +269,25 @@ class SettingsHubScreen extends ConsumerWidget {
 
             const SizedBox(height: 24),
 
+            ListTile(
+              leading: Icon(
+                _section(IptvSettingsSectionId.changelog).iconFor(shellId),
+              ),
+              title: Text(
+                _section(IptvSettingsSectionId.changelog).labelFor(shellId),
+              ),
+              subtitle: const Text('Recent updates, fixes, and release notes'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) => const ChangelogScreen(),
+                  ),
+                );
+              },
+            ),
+
+            ref.watch(licenseSettingsSectionBuilderProvider)(),
             const AppInfoTile(),
           ],
         ),

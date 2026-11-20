@@ -200,7 +200,8 @@ class _TvSettingsScreenState extends ConsumerState<TvSettingsScreen> {
         key: const ValueKey('tv_settings_section_airo_apps'),
         children: [
           for (final app in _publishedSiblings) SiblingAppCard(app: app),
-          const SizedBox(height: 24),
+          ref.watch(licenseSettingsSectionBuilderProvider)(),
+          const SizedBox(height: 8),
           const AppInfoTile(),
         ],
       );
@@ -230,6 +231,10 @@ class _TvSettingsScreenState extends ConsumerState<TvSettingsScreen> {
       case IptvSettingsSectionId.privacy:
         return const TvPrivacySection(
           key: ValueKey('tv_settings_section_privacy'),
+        );
+      case IptvSettingsSectionId.changelog:
+        return const TvChangelogSection(
+          key: ValueKey('tv_settings_section_changelog'),
         );
       case IptvSettingsSectionId.playlistSource:
       case IptvSettingsSectionId.epgGuideSource:

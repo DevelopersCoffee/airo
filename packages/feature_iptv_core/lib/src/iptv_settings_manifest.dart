@@ -33,6 +33,7 @@ enum IptvSettingsSectionId {
   country,
   audio,
   privacy,
+  changelog,
 }
 
 /// One IPTV settings-section descriptor, shared across shells.
@@ -137,5 +138,15 @@ final List<IptvSettingsSectionDescriptor> iptvSettingsSections = [
     label: 'Privacy',
     icon: Icons.privacy_tip_outlined,
     visibleForShells: {ShellId.tv},
+  ),
+  IptvSettingsSectionDescriptor(
+    id: IptvSettingsSectionId.changelog,
+    label: "What's New",
+    icon: Icons.new_releases_outlined,
+    visibleForShells: {ShellId.mobile, ShellId.tv},
+    shellLabelOverrides: {
+      ShellId.tv: "What's New",
+      ShellId.mobile: "What's New",
+    },
   ),
 ];
