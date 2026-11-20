@@ -4,6 +4,8 @@ import 'package:airo_app/core/coins/coins_standalone_home.dart';
 import 'package:airo_app/features/coins/application/providers/expense_providers.dart';
 import 'package:airo_app/features/coins/domain/entities/transaction.dart';
 import 'package:airo_app/main_coins.dart';
+import 'package:airo_pro_bootstrap/airo_pro_bootstrap.dart';
+import 'package:core_entitlements/core_entitlements.dart';
 import 'package:core_product_shell/core_product_shell.dart';
 import 'package:feature_coin/feature_coin.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -102,5 +104,13 @@ void main() {
     await tester.pump();
 
     expect(find.byType(CoinsStandaloneHome), findsOneWidget);
+  });
+
+  test('coins shell entitlement policy gates coinsIntelligence feature', () {
+    final entitlements = createEntitlements();
+    expect(entitlements.isEnabled(ProFeature.coinsIntelligence), isTrue);
+
+    const noEntitlements = NoEntitlements();
+    expect(noEntitlements.isEnabled(ProFeature.coinsIntelligence), isFalse);
   });
 }

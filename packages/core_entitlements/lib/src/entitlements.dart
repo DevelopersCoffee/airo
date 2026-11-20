@@ -33,7 +33,11 @@ enum ProFeature {
   /// On-device Indic meeting intelligence: optional Sarvam-1 generation and
   /// future Sarvam Edge ASR when public weights exist. Gated in pro overlay;
   /// public repo widens the entitlement seam only.
-  mindIndicIntelligence('mind_indic_intelligence');
+  mindIndicIntelligence('mind_indic_intelligence'),
+
+  /// On-device Coins finance intelligence: smart auto-categorization,
+  /// bill-splitting, recurring anomaly detection, and natural language expense search.
+  coinsIntelligence('coins_intelligence');
 
   const ProFeature(this.stableId);
 
