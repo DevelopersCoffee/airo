@@ -147,7 +147,7 @@ class MindService {
   }) : _recorderOverride = recorder,
        _models = modelProvider ?? const ModelInstaller(),
        _speech = speechBridge ?? const RustMindSpeechBridge(),
-       _generation = generationBridge ?? RustMindGenerationBridge(),
+       _generation = generationBridge ?? MindGenerationBridge.create(),
        _operationLog = operationLog,
        _meetingContextId = meetingContextId,
        _defaultSpeechLanguage = defaultSpeechLanguage,

@@ -362,7 +362,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           loadAssistantModelLibrary: () =>
               ref.read(assistantModelLibraryProvider.future),
         );
-    _generationBridge = widget.generationBridge ?? RustMindGenerationBridge();
+    _generationBridge = widget.generationBridge ?? MindGenerationBridge.create();
     _localRuntimePreloader =
         widget.localRuntimePreloader ??
         LocalRuntimePreloaderService(

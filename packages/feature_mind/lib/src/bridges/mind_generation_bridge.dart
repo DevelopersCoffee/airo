@@ -1,3 +1,4 @@
+import 'package:core_ai/core_ai.dart';
 import 'package:flutter/foundation.dart';
 
 import '../bridges/mind_speech_bridge.dart';
@@ -7,6 +8,9 @@ import '../llama/api/minutes.dart' as llama;
 import '../llama/api/reasoning.dart' as llama_reason;
 import '../reasoning/reasoning_models.dart';
 import '../whisper/api/meetings.dart' as rust;
+import 'apple_foundation_mind_generation_bridge.dart';
+
+export 'apple_foundation_mind_generation_bridge.dart';
 
 /// Timing and memory from the most recently completed generation call.
 @immutable
@@ -177,6 +181,22 @@ abstract interface class MindGenerationBridge {
   void unload();
 
   void cancel();
+
+  /// Creates a platform-appropriate generation bridge.
+  /// Uses [AppleFoundationMindGenerationBridge] on iOS / iPadOS / macOS
+  /// when available, falling back to [RustMindGenerationBridge] (#1640, #1828).
+  static MindGenerationBridge create({
+    AppleFoundationClient? appleFoundationClient,
+  }) {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      return AppleFoundationMindGenerationBridge(
+        client: appleFoundationClient,
+      );
+    }
+    return RustMindGenerationBridge();
+  }
 }
 
 class RustMindGenerationBridge implements MindGenerationBridge {
