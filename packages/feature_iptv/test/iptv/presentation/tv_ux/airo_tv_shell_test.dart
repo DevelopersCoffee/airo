@@ -359,6 +359,25 @@ void main() {
     );
   });
 
+  testWidgets(
+    'wide layout explorer panel does not overflow when vertical height is tightly constrained (#1721)',
+    (tester) async {
+      await pumpAt(
+        tester,
+        923,
+        height: 340,
+        currentChannel: channels.first,
+        showVideoStage: true,
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('airo-tv-explorer-panel')),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('grid-first TV layout reclaims the small preview area', (
     tester,
   ) async {

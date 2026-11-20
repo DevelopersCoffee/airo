@@ -540,12 +540,42 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
                       // the sidebar case), and these rows previously had no
                       // shared scope at all.
                       child: FocusTraversalGroup(
-                        child: Column(
-                          children: [
-                            ...chrome,
-                            if (showPlaylist)
-                              Expanded(child: libraryGrid(compact: false)),
-                          ],
+                        child: LayoutBuilder(
+                          builder: (context, panelConstraints) {
+                            final chromeHeight =
+                                (showInfoBar ? 60.0 : 0.0) +
+                                (showStats ? 48.0 : 0.0) +
+                                (showHotbar ? 56.0 : 0.0) +
+                                (showFilter ? 48.0 : 0.0) +
+                                4.0;
+                            final requiredHeight = showPlaylist
+                                ? chromeHeight + 60.0
+                                : chromeHeight;
+                            final hasOverflow =
+                                panelConstraints.maxHeight < requiredHeight;
+                            if (hasOverflow) {
+                              return SingleChildScrollView(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ...chrome,
+                                    if (showPlaylist)
+                                      SizedBox(
+                                        height: 320,
+                                        child: libraryGrid(compact: false),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            }
+                            return Column(
+                              children: [
+                                ...chrome,
+                                if (showPlaylist)
+                                  Expanded(child: libraryGrid(compact: false)),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
