@@ -1,6 +1,7 @@
 import 'dart:async';
 
-const int kAiroMultiviewHardCap = 4;
+const int kAiroMultiviewStandardCap = 4;
+const int kAiroMultiviewHardCap = 9;
 
 /// One independently owned playback session in a bounded multiview pool.
 ///

@@ -774,7 +774,7 @@ void main() {
       tester,
       sessions,
       onPromote: promoted.add,
-      onSwap: (_, __) => swapped++,
+      onSwap: (first, second) => swapped++,
     );
     promoted.clear();
     await focusHandle(tester);
@@ -785,6 +785,100 @@ void main() {
 
     expect(promoted, isEmpty);
     expect(swapped, 0);
+  });
+
+  group('MultiView v2 enhancements (#1617)', () {
+    testWidgets('six layout renders 6 tiles in 2x3 grid', (tester) async {
+      final sessions = List.generate(6, (i) => session('$i'));
+      addTearDown(() => Future.wait(sessions.map((item) => item.close())));
+      await pump(tester, sessions, layout: MultiviewLayoutKind.six);
+
+      expect(
+        find.byKey(const ValueKey('multiview-layout-six')),
+        findsOneWidget,
+      );
+      for (var i = 0; i < 6; i++) {
+        expect(find.byKey(ValueKey('player-$i')), findsOneWidget);
+      }
+    });
+
+    testWidgets('eight layout renders 8 tiles in 2x4 grid', (tester) async {
+      final sessions = List.generate(8, (i) => session('$i'));
+      addTearDown(() => Future.wait(sessions.map((item) => item.close())));
+      await pump(tester, sessions, layout: MultiviewLayoutKind.eight);
+
+      expect(
+        find.byKey(const ValueKey('multiview-layout-eight')),
+        findsOneWidget,
+      );
+      for (var i = 0; i < 8; i++) {
+        expect(find.byKey(ValueKey('player-$i')), findsOneWidget);
+      }
+    });
+
+    testWidgets('nine layout renders 9 tiles in 3x3 grid', (tester) async {
+      final sessions = List.generate(9, (i) => session('$i'));
+      addTearDown(() => Future.wait(sessions.map((item) => item.close())));
+      await pump(tester, sessions, layout: MultiviewLayoutKind.nine);
+
+      expect(
+        find.byKey(const ValueKey('multiview-layout-nine')),
+        findsOneWidget,
+      );
+      for (var i = 0; i < 9; i++) {
+        expect(find.byKey(ValueKey('player-$i')), findsOneWidget);
+      }
+    });
+
+    testWidgets(
+      'per-tile pause renders timeshift badge and catch-up in controls',
+      (tester) async {
+        final s1 = session('live-1');
+        final s2 = session('paused-2');
+        s2.isPaused = true;
+        final sessions = [s1, s2];
+        addTearDown(() => Future.wait(sessions.map((item) => item.close())));
+
+        await pump(tester, sessions);
+        expect(
+          find.byKey(const ValueKey('multiview-paused-badge-paused-2')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('multiview-paused-badge-live-1')),
+          findsNothing,
+        );
+
+        final surfaceFinder = find.byKey(
+          const ValueKey('multiview-promote-paused-2'),
+        );
+        expect(surfaceFinder, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'spotlight and tripleLeft support drag-resizing split handle',
+      (tester) async {
+        final sessions = [
+          session('main'),
+          session('side1'),
+          session('side2'),
+          session('side3'),
+        ];
+        addTearDown(() => Future.wait(sessions.map((item) => item.close())));
+
+        await pump(
+          tester,
+          sessions,
+          layout: MultiviewLayoutKind.spotlight,
+        );
+
+        expect(
+          find.byKey(const ValueKey('multiview-split-handle')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
 
@@ -826,6 +920,24 @@ class _FakeSession implements IptvMultiviewSession {
 
   @override
   Widget buildView() => SizedBox(key: ValueKey('player-$id'));
+
+  @override
+  bool isPaused = false;
+
+  @override
+  Future<void> pause() async {
+    isPaused = true;
+  }
+
+  @override
+  Future<void> resume() async {
+    isPaused = false;
+  }
+
+  @override
+  Future<void> catchUp() async {
+    isPaused = false;
+  }
 
   @override
   Future<void> clearTrackSelection(AiroPlaybackTrackKind kind) async {

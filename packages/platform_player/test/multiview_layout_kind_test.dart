@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_player/platform_player.dart';
 
 void main() {
-  test('exposes exactly eight layout kinds', () {
-    expect(MultiviewLayoutKind.values, hasLength(8));
+  test('exposes all eleven layout kinds', () {
+    expect(MultiviewLayoutKind.values, hasLength(11));
   });
 
-  test('tile counts stay within the four-session hard cap', () {
+  test('tile counts stay within the hard cap', () {
     for (final kind in MultiviewLayoutKind.values) {
       expect(kind.tileCount, inInclusiveRange(1, kAiroMultiviewHardCap));
     }
@@ -28,6 +28,9 @@ void main() {
         MultiviewLayoutKind.tripleBottom,
       );
       expect(MultiviewLayoutKind.defaultForCount(4), MultiviewLayoutKind.quad);
+      expect(MultiviewLayoutKind.defaultForCount(6), MultiviewLayoutKind.six);
+      expect(MultiviewLayoutKind.defaultForCount(8), MultiviewLayoutKind.eight);
+      expect(MultiviewLayoutKind.defaultForCount(9), MultiviewLayoutKind.nine);
     },
   );
 

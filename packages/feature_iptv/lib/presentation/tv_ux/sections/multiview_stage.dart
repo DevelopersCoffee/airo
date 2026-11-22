@@ -128,19 +128,21 @@ class MultiviewStage extends StatelessWidget {
           Expanded(child: cell(2)),
         ],
       ),
-      MultiviewLayoutKind.tripleLeft => Row(
+      MultiviewLayoutKind.tripleLeft => KeyedSubtree(
         key: const ValueKey('multiview-layout-triple-left'),
-        children: [
-          Expanded(flex: 2, child: cell(0)),
-          Expanded(
-            child: Column(
-              children: [
-                Expanded(child: cell(1)),
-                Expanded(child: cell(2)),
-              ],
-            ),
+        child: MultiviewTwoPaneSplit(
+          axis: Axis.horizontal,
+          ratio: splitRatio,
+          onSplitRatioChanged: onSplitRatioChanged,
+          onSplitMixPreview: onSplitMixPreview,
+          first: cell(0),
+          second: Column(
+            children: [
+              Expanded(child: cell(1)),
+              Expanded(child: cell(2)),
+            ],
           ),
-        ],
+        ),
       ),
       MultiviewLayoutKind.quad => Column(
         key: ValueKey('multiview-layout-quad-${activeSessions.length}'),
@@ -163,16 +165,98 @@ class MultiviewStage extends StatelessWidget {
           ),
         ],
       ),
-      MultiviewLayoutKind.spotlight => Row(
+      MultiviewLayoutKind.spotlight => KeyedSubtree(
         key: const ValueKey('multiview-layout-spotlight'),
+        child: MultiviewTwoPaneSplit(
+          axis: Axis.horizontal,
+          ratio: splitRatio,
+          onSplitRatioChanged: onSplitRatioChanged,
+          onSplitMixPreview: onSplitMixPreview,
+          first: cell(0),
+          second: Column(
+            children: [
+              Expanded(child: cell(1)),
+              Expanded(child: cell(2)),
+              Expanded(child: cell(3)),
+            ],
+          ),
+        ),
+      ),
+      MultiviewLayoutKind.six => Column(
+        key: const ValueKey('multiview-layout-six'),
         children: [
-          Expanded(flex: 2, child: cell(0)),
           Expanded(
-            child: Column(
+            child: Row(
               children: [
+                Expanded(child: cell(0)),
+                Expanded(child: cell(1)),
+                Expanded(child: cell(2)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(3)),
+                Expanded(child: cell(4)),
+                Expanded(child: cell(5)),
+              ],
+            ),
+          ),
+        ],
+      ),
+      MultiviewLayoutKind.eight => Column(
+        key: const ValueKey('multiview-layout-eight'),
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(0)),
                 Expanded(child: cell(1)),
                 Expanded(child: cell(2)),
                 Expanded(child: cell(3)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(4)),
+                Expanded(child: cell(5)),
+                Expanded(child: cell(6)),
+                Expanded(child: cell(7)),
+              ],
+            ),
+          ),
+        ],
+      ),
+      MultiviewLayoutKind.nine => Column(
+        key: const ValueKey('multiview-layout-nine'),
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(0)),
+                Expanded(child: cell(1)),
+                Expanded(child: cell(2)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(3)),
+                Expanded(child: cell(4)),
+                Expanded(child: cell(5)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: cell(6)),
+                Expanded(child: cell(7)),
+                Expanded(child: cell(8)),
               ],
             ),
           ),
@@ -359,6 +443,43 @@ Future<void> _showTileControls(
           key: ValueKey('multiview-controls-${session.id}'),
           title: Text('${session.channel.name} controls'),
           children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 4, 24, 4),
+              child: Text('Playback'),
+            ),
+            SimpleDialogOption(
+              key: ValueKey('multiview-pause-toggle-${session.id}'),
+              onPressed: () {
+                Navigator.of(context).pop();
+                if (session.isPaused) {
+                  session.resume();
+                } else {
+                  session.pause();
+                }
+              },
+              child: Row(
+                children: [
+                  Icon(session.isPaused ? Icons.play_arrow : Icons.pause),
+                  const SizedBox(width: 8),
+                  Text(session.isPaused ? 'Resume live' : 'Pause (Timeshift)'),
+                ],
+              ),
+            ),
+            if (session.isPaused)
+              SimpleDialogOption(
+                key: ValueKey('multiview-catchup-${session.id}'),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  session.catchUp();
+                },
+                child: const Row(
+                  children: [
+                    Icon(Icons.fast_forward),
+                    SizedBox(width: 8),
+                    Text('Catch Up to Live'),
+                  ],
+                ),
+              ),
             if (allowVolumeSlider) ...[
               const Padding(
                 padding: EdgeInsets.fromLTRB(24, 4, 24, 4),
@@ -485,6 +606,35 @@ class _SessionSurface extends StatelessWidget {
                   const Center(
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
+              if (session.isPaused)
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: Container(
+                    key: ValueKey('multiview-paused-badge-${session.id}'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade900.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.pause, size: 12, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text(
+                          'TIMESHIFT',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               Positioned(
                 left: 8,
                 bottom: 6,

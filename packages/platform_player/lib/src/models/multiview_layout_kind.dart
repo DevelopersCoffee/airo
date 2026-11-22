@@ -10,7 +10,10 @@ enum MultiviewLayoutKind {
   tripleBottom(3),
   tripleLeft(3),
   quad(4),
-  spotlight(4);
+  spotlight(4),
+  six(6),
+  eight(8),
+  nine(9);
 
   const MultiviewLayoutKind(this.tileCount);
 
@@ -44,7 +47,10 @@ enum MultiviewLayoutKind {
       1 => single,
       2 => splitHorizontal,
       3 => tripleBottom,
-      _ => quad,
+      4 => quad,
+      5 || 6 => six,
+      7 || 8 => eight,
+      _ => nine,
     };
   }
 }

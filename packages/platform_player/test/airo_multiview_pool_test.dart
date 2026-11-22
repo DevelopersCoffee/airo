@@ -2,9 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_player/platform_player.dart';
 
 void main() {
-  test('hard cap rejects a fifth session without opening it', () async {
+  test('standard cap rejects a fifth session without opening it', () async {
     final opened = <_FakeSession>[];
-    final pool = AiroMultiviewPool(decoderBudget: 99);
+    final pool = AiroMultiviewPool(decoderBudget: kAiroMultiviewStandardCap);
 
     for (var index = 0; index < 4; index++) {
       final id = 'channel-$index';
@@ -32,10 +32,39 @@ void main() {
       AiroMultiviewAddResult.capacityReached,
     );
 
-    expect(pool.capacity, kAiroMultiviewHardCap);
+    expect(pool.capacity, kAiroMultiviewStandardCap);
     expect(pool.state.count, 4);
     expect(fifthFactoryCalled, isFalse);
     expect(opened.where((session) => session.audible), [opened.first]);
+    await pool.close();
+  });
+
+  test('high tier allows up to 9 sessions and rejects the tenth', () async {
+    final pool = AiroMultiviewPool(decoderBudget: 99);
+    expect(pool.capacity, kAiroMultiviewHardCap);
+    for (var index = 0; index < 9; index++) {
+      final id = 'channel-$index';
+      expect(
+        await pool.add(
+          id: id,
+          openSession: () async => _FakeSession(id),
+        ),
+        AiroMultiviewAddResult.added,
+      );
+    }
+    expect(pool.state.count, 9);
+    var tenthCalled = false;
+    expect(
+      await pool.add(
+        id: 'channel-9',
+        openSession: () async {
+          tenthCalled = true;
+          return _FakeSession('channel-9');
+        },
+      ),
+      AiroMultiviewAddResult.capacityReached,
+    );
+    expect(tenthCalled, isFalse);
     await pool.close();
   });
 

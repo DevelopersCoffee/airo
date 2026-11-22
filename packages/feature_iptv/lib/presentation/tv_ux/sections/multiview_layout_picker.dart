@@ -107,6 +107,9 @@ extension MultiviewLayoutKindLabel on MultiviewLayoutKind {
     MultiviewLayoutKind.tripleLeft => '1 + 2',
     MultiviewLayoutKind.quad => '2×2',
     MultiviewLayoutKind.spotlight => '1 + 3',
+    MultiviewLayoutKind.six => '6 grid',
+    MultiviewLayoutKind.eight => '8 grid',
+    MultiviewLayoutKind.nine => '3×3',
   };
 }
 
@@ -177,6 +180,35 @@ List<Rect> _cells(MultiviewLayoutKind kind) {
       const Rect.fromLTWH(0.62, 0, 0.38, 1 / 3),
       const Rect.fromLTWH(0.62, 1 / 3, 0.38, 1 / 3),
       const Rect.fromLTWH(0.62, 2 / 3, 0.38, 1 / 3),
+    ],
+    MultiviewLayoutKind.six => [
+      const Rect.fromLTWH(0, 0, 1 / 3, 0.5),
+      const Rect.fromLTWH(1 / 3, 0, 1 / 3, 0.5),
+      const Rect.fromLTWH(2 / 3, 0, 1 / 3, 0.5),
+      const Rect.fromLTWH(0, 0.5, 1 / 3, 0.5),
+      const Rect.fromLTWH(1 / 3, 0.5, 1 / 3, 0.5),
+      const Rect.fromLTWH(2 / 3, 0.5, 1 / 3, 0.5),
+    ],
+    MultiviewLayoutKind.eight => [
+      const Rect.fromLTWH(0, 0, 0.25, 0.5),
+      const Rect.fromLTWH(0.25, 0, 0.25, 0.5),
+      const Rect.fromLTWH(0.5, 0, 0.25, 0.5),
+      const Rect.fromLTWH(0.75, 0, 0.25, 0.5),
+      const Rect.fromLTWH(0, 0.5, 0.25, 0.5),
+      const Rect.fromLTWH(0.25, 0.5, 0.25, 0.5),
+      const Rect.fromLTWH(0.5, 0.5, 0.25, 0.5),
+      const Rect.fromLTWH(0.75, 0.5, 0.25, 0.5),
+    ],
+    MultiviewLayoutKind.nine => [
+      const Rect.fromLTWH(0, 0, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(1 / 3, 0, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(2 / 3, 0, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(0, 1 / 3, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(1 / 3, 1 / 3, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(2 / 3, 1 / 3, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(0, 2 / 3, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(1 / 3, 2 / 3, 1 / 3, 1 / 3),
+      const Rect.fromLTWH(2 / 3, 2 / 3, 1 / 3, 1 / 3),
     ],
   };
 }

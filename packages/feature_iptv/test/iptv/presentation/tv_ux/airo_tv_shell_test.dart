@@ -941,6 +941,73 @@ void main() {
     expect(find.text('One is unavailable. Skipping.'), findsOneWidget);
   });
 
+  testWidgets(
+    'PiP overlay mode renders floating tile over guide and can be closed',
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      final controller = MultiviewController(
+        decoderBudget: 4,
+        primaryService: _FakeMultiviewPrimaryService(),
+        sessionFactory: (item) async => _FakeMultiviewSession(item),
+      );
+      controller.setPipOverlay(true);
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          streamProbeTransportProvider.overrideWithValue(_FakeProbeTransport()),
+          isOnlineProvider.overrideWith((ref) => Stream.value(true)),
+          multiviewProvider.overrideWith((ref) => controller),
+        ],
+      );
+      addTearDown(() async {
+        await controller.close();
+        container.dispose();
+      });
+
+      final testChannel = IPTVChannel(
+        id: 'c1',
+        name: 'Floating Channel',
+        streamUrl: 'https://example.com/c1.m3u8',
+        group: 'General',
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 1280,
+                height: 720,
+                child: AiroTvShell(
+                  channels: [testChannel],
+                  currentChannel: testChannel,
+                  showVideoStage: false,
+                  videoStage: const SizedBox(key: ValueKey('video-stage')),
+                  onChannelSelected: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('multiview-pip-overlay')), findsOneWidget);
+      expect(find.text('Floating Channel'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('multiview-pip-close-button')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('multiview-pip-close-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('multiview-pip-overlay')), findsNothing);
+    },
+  );
+
   // issues/04-recovery-states.md acceptance criterion 4: Retry must be a
   // real, D-pad reachable action that reports success or failure.
   testWidgets('offline banner Retry re-checks connectivity and reports the '
@@ -1148,6 +1215,24 @@ class _FakeMultiviewSession implements IptvMultiviewSession {
 
   @override
   Widget buildView() => const SizedBox();
+
+  @override
+  bool isPaused = false;
+
+  @override
+  Future<void> pause() async {
+    isPaused = true;
+  }
+
+  @override
+  Future<void> resume() async {
+    isPaused = false;
+  }
+
+  @override
+  Future<void> catchUp() async {
+    isPaused = false;
+  }
 
   @override
   Future<void> clearTrackSelection(AiroPlaybackTrackKind kind) async {}

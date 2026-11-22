@@ -492,7 +492,7 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
             ? (constraints.maxWidth * 0.88).clamp(720.0, 1120.0).toDouble()
             : constraints.maxWidth;
 
-        return Container(
+        final wideLayout = Container(
           key: const ValueKey('airo-tv-explorer-wide-shell'),
           color: Colors.black,
           child: Column(
@@ -584,6 +584,35 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
               ),
             ],
           ),
+        );
+
+        final pipSession = multiview.sessions.isNotEmpty
+            ? multiview.sessions.firstWhere(
+                (s) => s.id == multiview.featuredChannelId,
+                orElse: () => multiview.sessions.first,
+              )
+            : null;
+        final pipActive = multiview.isPipOverlayActive &&
+            (pipSession != null || widget.currentChannel != null);
+        if (!pipActive) return wideLayout;
+
+        return Stack(
+          children: [
+            wideLayout,
+            Positioned(
+              key: const ValueKey('multiview-pip-overlay'),
+              right: 24,
+              bottom: 24,
+              width: 240,
+              height: 135,
+              child: _MultiviewPipOverlayTile(
+                session: pipSession,
+                channel: widget.currentChannel,
+                onClose: () =>
+                    ref.read(multiviewProvider.notifier).setPipOverlay(false),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -1205,6 +1234,83 @@ class _OfflineBannerState extends ConsumerState<_OfflineBanner> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _MultiviewPipOverlayTile extends StatelessWidget {
+  const _MultiviewPipOverlayTile({
+    required this.session,
+    required this.channel,
+    required this.onClose,
+  });
+
+  final IptvMultiviewSession? session;
+  final IPTVChannel? channel;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final channelName = session?.channel.name ?? channel?.name ?? 'Live Stream';
+    return TvFocusable(
+      semanticLabel: '$channelName, floating picture in picture',
+      child: Material(
+        color: Colors.black,
+        elevation: 12,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.white38, width: 1.5),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (session != null)
+                session!.buildView() ??
+                    const Center(child: CircularProgressIndicator())
+              else
+                Center(
+                  child: Text(
+                    channelName,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ),
+              Positioned(
+                left: 6,
+                bottom: 4,
+                right: 32,
+                child: Text(
+                  channelName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 2,
+                right: 2,
+                child: TvFocusable(
+                  semanticLabel: 'Close floating picture in picture',
+                  onSelect: onClose,
+                  child: IconButton(
+                    key: const ValueKey('multiview-pip-close-button'),
+                    icon: const Icon(Icons.close, size: 14, color: Colors.white),
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(),
+                    onPressed: onClose,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

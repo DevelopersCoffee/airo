@@ -23,6 +23,14 @@ abstract interface class IptvMultiviewSession implements AiroMultiviewSession {
 
   Widget? buildView();
 
+  bool get isPaused;
+
+  Future<void> pause();
+
+  Future<void> resume();
+
+  Future<void> catchUp();
+
   Future<void> selectTrack({
     required AiroPlaybackTrackKind kind,
     required String trackId,
@@ -42,6 +50,7 @@ class MultiviewState {
     required this.capacity,
     this.layout,
     this.splitRatio = MultiviewSplitRatio.fifty,
+    this.isPipOverlayActive = false,
   });
 
   final List<IptvMultiviewSession> sessions;
@@ -49,6 +58,7 @@ class MultiviewState {
   final int capacity;
   final MultiviewLayoutKind? layout;
   final MultiviewSplitRatio splitRatio;
+  final bool isPipOverlayActive;
 
   bool contains(String channelId) =>
       sessions.any((session) => session.id == channelId);
@@ -193,6 +203,7 @@ class MultiviewController extends StateNotifier<MultiviewState> {
         sessionCount: state.sessions.length,
         current: state.splitRatio,
       ),
+      isPipOverlayActive: state.isPipOverlayActive,
     );
     if (_isTwoPane) {
       _scheduleTwoPaneMix();
@@ -211,8 +222,33 @@ class MultiviewController extends StateNotifier<MultiviewState> {
       capacity: state.capacity,
       layout: state.layout,
       splitRatio: ratio,
+      isPipOverlayActive: state.isPipOverlayActive,
     );
     unawaited(_applyTwoPaneMix(ratio.firstFraction, extent: _lastSplitExtent));
+  }
+
+  void togglePipOverlay() {
+    if (_disposed) return;
+    state = MultiviewState(
+      sessions: state.sessions,
+      featuredChannelId: state.featuredChannelId,
+      capacity: state.capacity,
+      layout: state.layout,
+      splitRatio: state.splitRatio,
+      isPipOverlayActive: !state.isPipOverlayActive,
+    );
+  }
+
+  void setPipOverlay(bool active) {
+    if (_disposed || state.isPipOverlayActive == active) return;
+    state = MultiviewState(
+      sessions: state.sessions,
+      featuredChannelId: state.featuredChannelId,
+      capacity: state.capacity,
+      layout: state.layout,
+      splitRatio: state.splitRatio,
+      isPipOverlayActive: active,
+    );
   }
 
   /// Live equal-power mix for a dragged split fraction.
@@ -319,6 +355,7 @@ class MultiviewController extends StateNotifier<MultiviewState> {
         sessionCount: poolState.sessions.length,
         current: state.splitRatio,
       ),
+      isPipOverlayActive: state.isPipOverlayActive,
     );
     if (_isTwoPane) {
       _scheduleTwoPaneMix();
@@ -379,11 +416,27 @@ class MultiviewController extends StateNotifier<MultiviewState> {
   }
 }
 
+enum MultiviewDeviceTier {
+  low(2),
+  standard(4),
+  high(9);
+
+  const MultiviewDeviceTier(this.maxTiles);
+  final int maxTiles;
+}
+
+final multiviewDeviceTierProvider =
+    StateProvider<MultiviewDeviceTier?>((ref) => null);
+
 final multiviewDecoderBudgetProvider = Provider<int>((ref) {
+  final overrideTier = ref.watch(multiviewDeviceTierProvider);
+  if (overrideTier != null) return overrideTier.maxTiles;
   if (kIsWeb) return 2;
   return switch (defaultTargetPlatform) {
-    TargetPlatform.android || TargetPlatform.iOS => 2,
-    TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => 4,
+    // Fire TV Stick and Android/iOS mobile capped at 4 per perf gate
+    TargetPlatform.android || TargetPlatform.iOS => 4,
+    // Workstations and Desktop OS support up to 9 tiles
+    TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => 9,
     TargetPlatform.fuchsia => 1,
   };
 });
@@ -452,6 +505,34 @@ class _VideoPlayerMultiviewSession implements IptvMultiviewSession {
 
   @override
   Widget? buildView() => _service.buildVideoView();
+
+  bool _paused = false;
+
+  @override
+  bool get isPaused => _paused;
+
+  @override
+  Future<void> pause() async {
+    _paused = true;
+    await _service.pause();
+  }
+
+  @override
+  Future<void> resume() async {
+    _paused = false;
+    await _service.resume();
+  }
+
+  @override
+  Future<void> catchUp() async {
+    _paused = false;
+    if (_service.currentState.duration > Duration.zero) {
+      await _service.seek(_service.currentState.duration);
+    } else {
+      await _service.playChannel(channel);
+    }
+    await _service.resume();
+  }
 
   @override
   Future<void> selectTrack({

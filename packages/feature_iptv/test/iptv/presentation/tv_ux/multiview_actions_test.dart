@@ -192,6 +192,24 @@ class _FakeSession implements IptvMultiviewSession {
   Widget buildView() => const SizedBox();
 
   @override
+  bool isPaused = false;
+
+  @override
+  Future<void> pause() async {
+    isPaused = true;
+  }
+
+  @override
+  Future<void> resume() async {
+    isPaused = false;
+  }
+
+  @override
+  Future<void> catchUp() async {
+    isPaused = false;
+  }
+
+  @override
   Future<void> clearTrackSelection(AiroPlaybackTrackKind kind) async {}
 
   @override

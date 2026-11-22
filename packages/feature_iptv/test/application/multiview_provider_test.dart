@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:feature_iptv/application/multiview_split_ratio.dart';
 import 'package:feature_iptv/application/providers/multiview_provider.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_player/platform_player.dart';
@@ -462,6 +463,58 @@ void main() {
     expect(sessions['one']!.volume, closeTo(half, 0.01));
     expect(sessions['two']!.volume, closeTo(half, 0.01));
   });
+
+  group('MultiView v2 controller enhancements (#1617)', () {
+    test('togglePipOverlay and setPipOverlay update state', () {
+      final controller = MultiviewController(
+        decoderBudget: 4,
+        primaryService: _FakePrimaryService(),
+        sessionFactory: (item) async => _FakeMultiviewSession(item),
+      );
+      addTearDown(controller.close);
+
+      expect(controller.state.isPipOverlayActive, isFalse);
+      controller.togglePipOverlay();
+      expect(controller.state.isPipOverlayActive, isTrue);
+      controller.setPipOverlay(false);
+      expect(controller.state.isPipOverlayActive, isFalse);
+    });
+
+    test('device tier provider respects standard (4) and high (9) budgets', () {
+      final container = ProviderContainer(
+        overrides: [
+          multiviewDeviceTierProvider.overrideWith(
+            (ref) => MultiviewDeviceTier.standard,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Fire TV Stick / standard tier is strictly capped at 4
+      expect(container.read(multiviewDecoderBudgetProvider), 4);
+
+      final highContainer = ProviderContainer(
+        overrides: [
+          multiviewDeviceTierProvider.overrideWith(
+            (ref) => MultiviewDeviceTier.high,
+          ),
+        ],
+      );
+      addTearDown(highContainer.dispose);
+
+      // High-tier profile expands to 9 tiles
+      expect(highContainer.read(multiviewDecoderBudgetProvider), 9);
+    });
+
+    test('session pause and catchUp update timeshift state', () async {
+      final session = _FakeMultiviewSession(channel('test-channel'));
+      expect(session.isPaused, isFalse);
+      await session.pause();
+      expect(session.isPaused, isTrue);
+      await session.catchUp();
+      expect(session.isPaused, isFalse);
+    });
+  });
 }
 
 class _FakeMultiviewSession implements IptvMultiviewSession {
@@ -488,6 +541,24 @@ class _FakeMultiviewSession implements IptvMultiviewSession {
 
   @override
   Widget buildView() => const SizedBox();
+
+  @override
+  bool isPaused = false;
+
+  @override
+  Future<void> pause() async {
+    isPaused = true;
+  }
+
+  @override
+  Future<void> resume() async {
+    isPaused = false;
+  }
+
+  @override
+  Future<void> catchUp() async {
+    isPaused = false;
+  }
 
   @override
   Future<void> clearTrackSelection(AiroPlaybackTrackKind kind) async {}
