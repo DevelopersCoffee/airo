@@ -20,12 +20,14 @@ import '../../application/providers/hotbar_channels_provider.dart';
 import '../../application/providers/iptv_ad_placements.dart';
 import '../../application/providers/iptv_providers.dart';
 import '../../application/providers/multiview_provider.dart';
+import '../../application/providers/zapping_provider.dart';
 import '../../application/channel_metadata_enrichment.dart';
 import '../../application/channel_warmup_policy.dart';
 import 'sections/bottom_nav_bar.dart';
 import 'sections/channel_info_bar.dart';
 import 'sections/channel_library_grid.dart';
 import 'sections/channel_name_overlay.dart';
+import 'sections/channel_number_entry_overlay.dart';
 import 'sections/filter_dialogs.dart';
 import 'sections/filter_row.dart';
 import 'sections/hotbar.dart';
@@ -131,6 +133,7 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
   Timer? _visibleScanDebounce;
   String _visibleScanSignature = '';
   final _videoCaptureKey = GlobalKey();
+  final _channelNumberOverlayKey = GlobalKey<ChannelNumberEntryOverlayState>();
 
   /// True while one of the stage action row's sheets (Settings / Help /
   /// MultiView layout) owns the screen. Feeds [ChannelNameOverlay]'s
@@ -143,6 +146,17 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
     sheet.whenComplete(() {
       if (mounted) setState(() => _sheetOpen = false);
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant AiroTvShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentChannel != null &&
+        widget.currentChannel?.id != oldWidget.currentChannel?.id) {
+      ref
+          .read(zappingProvider.notifier)
+          .recordFirstFrame(widget.currentChannel!.id);
+    }
   }
 
   @override
@@ -471,19 +485,7 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
           if (showHotbar) hotbar,
           if (showFilter) filterRowFor(true),
         ];
-        if (constraints.maxWidth < 600) {
-          return FocusTraversalGroup(
-            child: Column(
-              children: [
-                if (widget.showVideoStage)
-                  Flexible(flex: 3, child: _HeroVideoFrame(child: videoStage)),
-                ...compactChrome,
-                if (showPlaylist)
-                  Expanded(flex: 4, child: libraryGrid(compact: true)),
-              ],
-            ),
-          );
-        }
+        final isPhone = constraints.maxWidth < 600;
         final previewWidth = (constraints.maxWidth * 0.34)
             .clamp(320.0, 480.0)
             .toDouble();
@@ -492,99 +494,121 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
             ? (constraints.maxWidth * 0.88).clamp(720.0, 1120.0).toDouble()
             : constraints.maxWidth;
 
-        final wideLayout = Container(
-          key: const ValueKey('airo-tv-explorer-wide-shell'),
-          color: Colors.black,
-          child: Column(
-            children: [
-              if (widget.showVideoStage)
-                Flexible(
-                  flex: 3,
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.contain,
-                      child: SizedBox(
-                        key: const ValueKey('airo-tv-explorer-video-stage'),
-                        width: previewWidth,
-                        height: previewHeight,
-                        child: ClipRect(
+        final baseLayout = isPhone
+            ? FocusTraversalGroup(
+                child: Column(
+                  children: [
+                    if (widget.showVideoStage)
+                      Flexible(
+                        flex: 3,
+                        child: _HeroVideoFrame(child: videoStage),
+                      ),
+                    ...compactChrome,
+                    if (showPlaylist)
+                      Expanded(flex: 4, child: libraryGrid(compact: true)),
+                  ],
+                ),
+              )
+            : Container(
+                key: const ValueKey('airo-tv-explorer-wide-shell'),
+                color: Colors.black,
+                child: Column(
+                  children: [
+                    if (widget.showVideoStage)
+                      Flexible(
+                        flex: 3,
+                        child: Center(
                           child: FittedBox(
                             fit: BoxFit.contain,
                             child: SizedBox(
-                              width: 640,
-                              height: 360,
-                              child: videoStage,
+                              key: const ValueKey(
+                                'airo-tv-explorer-video-stage',
+                              ),
+                              width: previewWidth,
+                              height: previewHeight,
+                              child: ClipRect(
+                                child: FittedBox(
+                                  fit: BoxFit.contain,
+                                  child: SizedBox(
+                                    width: 640,
+                                    height: 360,
+                                    child: videoStage,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      flex: widget.showVideoStage ? 5 : 1,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          key: const ValueKey('airo-tv-explorer-panel'),
+                          constraints: BoxConstraints(maxWidth: panelWidth),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF020419),
+                              border: Border.all(color: Colors.white12),
+                            ),
+                            // One traversal group across LIVE bar / stats / hotbar
+                            // / filter chips / grid: Flutter's directional focus
+                            // search is unreliable across separately-scoped
+                            // siblings (see tv_shell.dart's LEFT-edge bridge for
+                            // the sidebar case), and these rows previously had no
+                            // shared scope at all.
+                            child: FocusTraversalGroup(
+                              child: LayoutBuilder(
+                                builder: (context, panelConstraints) {
+                                  final chromeHeight =
+                                      (showInfoBar ? 60.0 : 0.0) +
+                                      (showStats ? 48.0 : 0.0) +
+                                      (showHotbar ? 56.0 : 0.0) +
+                                      (showFilter ? 48.0 : 0.0) +
+                                      4.0;
+                                  final requiredHeight = showPlaylist
+                                      ? chromeHeight + 60.0
+                                      : chromeHeight;
+                                  final hasOverflow =
+                                      panelConstraints.maxHeight <
+                                      requiredHeight;
+                                  if (hasOverflow) {
+                                    return SingleChildScrollView(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          ...chrome,
+                                          if (showPlaylist)
+                                            SizedBox(
+                                              height: 320,
+                                              child: libraryGrid(
+                                                compact: false,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    );
+                                  }
+                                  return Column(
+                                    children: [
+                                      ...chrome,
+                                      if (showPlaylist)
+                                        Expanded(
+                                          child: libraryGrid(compact: false),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              Expanded(
-                flex: widget.showVideoStage ? 5 : 1,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    key: const ValueKey('airo-tv-explorer-panel'),
-                    constraints: BoxConstraints(maxWidth: panelWidth),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF020419),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      // One traversal group across LIVE bar / stats / hotbar
-                      // / filter chips / grid: Flutter's directional focus
-                      // search is unreliable across separately-scoped
-                      // siblings (see tv_shell.dart's LEFT-edge bridge for
-                      // the sidebar case), and these rows previously had no
-                      // shared scope at all.
-                      child: FocusTraversalGroup(
-                        child: LayoutBuilder(
-                          builder: (context, panelConstraints) {
-                            final chromeHeight =
-                                (showInfoBar ? 60.0 : 0.0) +
-                                (showStats ? 48.0 : 0.0) +
-                                (showHotbar ? 56.0 : 0.0) +
-                                (showFilter ? 48.0 : 0.0) +
-                                4.0;
-                            final requiredHeight = showPlaylist
-                                ? chromeHeight + 60.0
-                                : chromeHeight;
-                            final hasOverflow =
-                                panelConstraints.maxHeight < requiredHeight;
-                            if (hasOverflow) {
-                              return SingleChildScrollView(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ...chrome,
-                                    if (showPlaylist)
-                                      SizedBox(
-                                        height: 320,
-                                        child: libraryGrid(compact: false),
-                                      ),
-                                  ],
-                                ),
-                              );
-                            }
-                            return Column(
-                              children: [
-                                ...chrome,
-                                if (showPlaylist)
-                                  Expanded(child: libraryGrid(compact: false)),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
+              );
 
         final pipSession = multiview.sessions.isNotEmpty
             ? multiview.sessions.firstWhere(
@@ -592,26 +616,58 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
                 orElse: () => multiview.sessions.first,
               )
             : null;
-        final pipActive = multiview.isPipOverlayActive &&
+        final pipActive = !isPhone &&
+            multiview.isPipOverlayActive &&
             (pipSession != null || widget.currentChannel != null);
-        if (!pipActive) return wideLayout;
+
+        final content = TvInputHandler(
+          onInput: (key) {
+            if (key.isDigitKey && key.digitValue != null) {
+              _channelNumberOverlayKey.currentState?.addDigit(key.digitValue!);
+              return TvInputResult.handled;
+            }
+            if (_channelNumberOverlayKey.currentState?.isActive ?? false) {
+              if (key == TvInputKey.select) {
+                _channelNumberOverlayKey.currentState?.submit();
+                return TvInputResult.handled;
+              }
+              if (key == TvInputKey.back) {
+                _channelNumberOverlayKey.currentState?.dismiss();
+                return TvInputResult.handled;
+              }
+            }
+            return TvInputResult.notHandled;
+          },
+          child: baseLayout,
+        );
 
         return Stack(
           children: [
-            wideLayout,
-            Positioned(
-              key: const ValueKey('multiview-pip-overlay'),
-              right: 24,
-              bottom: 24,
-              width: 240,
-              height: 135,
-              child: _MultiviewPipOverlayTile(
-                session: pipSession,
-                channel: widget.currentChannel,
-                onClose: () =>
-                    ref.read(multiviewProvider.notifier).setPipOverlay(false),
+            content,
+            ChannelNumberEntryOverlay(
+              key: _channelNumberOverlayKey,
+              channels: snapshot.visibleChannels,
+              onChannelSelected: (channel) => _selectChannel(
+                context,
+                channel,
+                snapshot.visibleChannels,
+                availabilityByChannelId,
               ),
             ),
+            if (pipActive)
+              Positioned(
+                key: const ValueKey('multiview-pip-overlay'),
+                right: 24,
+                bottom: 24,
+                width: 240,
+                height: 135,
+                child: _MultiviewPipOverlayTile(
+                  session: pipSession,
+                  channel: widget.currentChannel,
+                  onClose: () =>
+                      ref.read(multiviewProvider.notifier).setPipOverlay(false),
+                ),
+              ),
           ],
         );
       },
@@ -788,6 +844,9 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
     Map<String, StreamAvailability> availabilityByChannelId,
   ) {
     if (!isChannelConfirmedUnavailable(availabilityByChannelId[channel.id])) {
+      ref
+          .read(zappingProvider.notifier)
+          .recordSwitchStart(channel.id, channelName: channel.name);
       widget.onChannelSelected(channel);
       return;
     }
@@ -807,6 +866,9 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
         ..showSnackBar(
           SnackBar(content: Text('${channel.name} is unavailable. Skipping.')),
         );
+      ref
+          .read(zappingProvider.notifier)
+          .recordSwitchStart(fallback.id, channelName: fallback.name);
       widget.onChannelSelected(fallback);
       return;
     }

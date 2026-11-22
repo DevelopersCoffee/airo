@@ -181,5 +181,36 @@ void main() {
 
       expect(channel.group, 'Horror & Sci-Fi');
     });
+
+    test('channelNumber and catchup attributes round-trip and support fallback', () {
+      final channel = IPTVChannel.fromJson(const {
+        'id': '10',
+        'name': 'Sports 1',
+        'streamUrl': 'https://stream.example/live',
+        'tvg-chno': '42',
+        'catchup-days': '7',
+        'catchup-source': 'https://stream.example/catchup?utc={utc}',
+      });
+
+      expect(channel.channelNumber, 42);
+      expect(channel.catchupDays, 7);
+      expect(channel.catchupSource, 'https://stream.example/catchup?utc={utc}');
+      expect(channel.hasCatchup, isTrue);
+      expect(channel.effectiveChannelNumber(1), 42);
+
+      final serialized = channel.toJson();
+      final roundTripped = IPTVChannel.fromJson(serialized);
+      expect(roundTripped.channelNumber, 42);
+      expect(roundTripped.catchupDays, 7);
+      expect(roundTripped.catchupSource, 'https://stream.example/catchup?utc={utc}');
+
+      const noCatchup = IPTVChannel(
+        id: '11',
+        name: 'Basic TV',
+        streamUrl: 'https://stream.example/basic',
+      );
+      expect(noCatchup.hasCatchup, isFalse);
+      expect(noCatchup.effectiveChannelNumber(5), 5);
+    });
   });
 }

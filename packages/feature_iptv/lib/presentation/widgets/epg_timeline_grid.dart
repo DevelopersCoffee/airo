@@ -171,6 +171,22 @@ class _EpgTimelineGridState extends ConsumerState<EpgTimelineGrid> {
                           ? null
                           : () => widget.onMatchEpg!(channel),
                       onProgramSelect: (program) {
+                        final now =
+                            ref.read(nowTickerProvider).value ??
+                            DateTime.now().toUtc();
+                        final isPast = program.endsAt.isBefore(now);
+                        if (isPast && !channel.hasCatchup) {
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Catch-up is not supported for ${channel.name} by this provider.',
+                                ),
+                              ),
+                            );
+                          return;
+                        }
                         final callback = widget.onProgramSelect;
                         if (callback != null) {
                           callback(channel, program);
@@ -316,6 +332,7 @@ class _EpgChannelRow extends StatelessWidget {
                           'epg_program_${channel.id}_${program.programId}',
                         ),
                         program: program,
+                        hasCatchup: channel.hasCatchup,
                         windowStart: windowStart,
                         windowDuration: windowDuration,
                         onFocus: onProgramFocus,
@@ -395,6 +412,7 @@ class _ProgramBlock extends ConsumerWidget {
   const _ProgramBlock({
     super.key,
     required this.program,
+    this.hasCatchup = false,
     required this.windowStart,
     required this.windowDuration,
     required this.onFocus,
@@ -402,6 +420,7 @@ class _ProgramBlock extends ConsumerWidget {
   });
 
   final CompactEpgProgram program;
+  final bool hasCatchup;
   final DateTime windowStart;
   final Duration windowDuration;
   final void Function(double offset) onFocus;
@@ -428,6 +447,7 @@ class _ProgramBlock extends ConsumerWidget {
       endsAt: program.endsAt,
       now: now,
     );
+    final isPast = program.endsAt.isBefore(now);
 
     return Positioned(
       left: left,
@@ -473,6 +493,25 @@ class _ProgramBlock extends ConsumerWidget {
                         now: now,
                       ),
                     ),
+                  ),
+                ] else if (isPast && hasCatchup) ...[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.history,
+                        size: 11,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        'Catch-up',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontSize: 10,
+                            ),
+                      ),
+                    ],
                   ),
                 ],
               ],

@@ -129,6 +129,9 @@ class IPTVChannel extends Equatable {
   final List<String> categories;
   final ChannelImportProvenance provenance;
   final List<ChannelStreamSource> streamSources;
+  final int? channelNumber;
+  final int? catchupDays;
+  final String? catchupSource;
 
   const IPTVChannel({
     required this.id,
@@ -153,6 +156,9 @@ class IPTVChannel extends Equatable {
     this.categories = const [],
     this.provenance = ChannelImportProvenance.unknown,
     this.streamSources = const [],
+    this.channelNumber,
+    this.catchupDays,
+    this.catchupSource,
   });
 
   /// Create from preprocessed JSON (from IPTV Sanity Agent)
@@ -195,6 +201,18 @@ class IPTVChannel extends Equatable {
               )
               .toList(growable: false) ??
           const [],
+      channelNumber: json['channelNumber'] as int? ??
+          (json['tvgChno'] as int? ??
+              (json['tvg-chno'] != null
+                  ? int.tryParse(json['tvg-chno'].toString())
+                  : null)),
+      catchupDays: json['catchupDays'] as int? ??
+          (json['catchup-days'] != null
+              ? int.tryParse(json['catchup-days'].toString())
+              : null),
+      catchupSource: json['catchupSource'] as String? ??
+          (json['catchup-source'] as String? ??
+              json['catchup'] as String?),
     );
   }
 
@@ -224,6 +242,9 @@ class IPTVChannel extends Equatable {
       'streamSources': streamSources
           .map((source) => source.toJson())
           .toList(growable: false),
+    if (channelNumber != null) 'channelNumber': channelNumber,
+    if (catchupDays != null) 'catchupDays': catchupDays,
+    if (catchupSource != null) 'catchupSource': catchupSource,
   };
 
   /// Check if channel supports multiple quality levels
@@ -258,6 +279,9 @@ class IPTVChannel extends Equatable {
     String? tvgId,
     String? tvgName,
     String? language,
+    int? channelNumber,
+    int? catchupDays,
+    String? catchupSource,
   }) {
     final normalizedGroup = _normalizeGroup(group);
     final trimmedXmltvId = tvgId?.trim();
@@ -276,8 +300,20 @@ class IPTVChannel extends Equatable {
       languages: language != null ? [language] : const [],
       tvgId: tvgId != null ? int.tryParse(tvgId) : null,
       tvgName: tvgName,
+      channelNumber: channelNumber,
+      catchupDays: catchupDays,
+      catchupSource: catchupSource,
     );
   }
+
+  /// Whether catch-up / timeshift stream is supported for this channel.
+  bool get hasCatchup =>
+      (catchupDays != null && catchupDays! > 0) ||
+      (catchupSource != null && catchupSource!.isNotEmpty);
+
+  /// Channel number display/tuning value, falling back to [fallbackOrdinal].
+  int effectiveChannelNumber(int fallbackOrdinal) =>
+      channelNumber ?? fallbackOrdinal;
 
   /// XMLTV channel id to query a guide with. Prefers the original playlist
   /// `tvg-id` (which may be a non-numeric iptv-org id like `MTV.in@SD`) over
@@ -472,6 +508,9 @@ class IPTVChannel extends Equatable {
     List<String>? categories,
     ChannelImportProvenance? provenance,
     List<ChannelStreamSource>? streamSources,
+    int? channelNumber,
+    int? catchupDays,
+    String? catchupSource,
   }) {
     return IPTVChannel(
       id: id ?? this.id,
@@ -496,6 +535,9 @@ class IPTVChannel extends Equatable {
       categories: categories ?? this.categories,
       provenance: provenance ?? this.provenance,
       streamSources: streamSources ?? this.streamSources,
+      channelNumber: channelNumber ?? this.channelNumber,
+      catchupDays: catchupDays ?? this.catchupDays,
+      catchupSource: catchupSource ?? this.catchupSource,
     );
   }
 
@@ -508,5 +550,8 @@ class IPTVChannel extends Equatable {
     category,
     flavor,
     country,
+    channelNumber,
+    catchupDays,
+    catchupSource,
   ];
 }

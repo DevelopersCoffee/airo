@@ -28,6 +28,16 @@ enum TvInputKey {
   info,
   guide,
   captions,
+  num0,
+  num1,
+  num2,
+  num3,
+  num4,
+  num5,
+  num6,
+  num7,
+  num8,
+  num9,
 }
 
 enum TvInputResult { handled, notHandled }
@@ -63,7 +73,49 @@ extension TvInputKeyExtension on TvInputKey {
       this == TvInputKey.back || this == TvInputKey.home;
 
   /// Whether this key can be safely remapped by user preferences (#1620).
-  bool get isRemappable => !isSystemReservedKey && !isNavigationKey;
+  bool get isRemappable =>
+      !isSystemReservedKey && !isNavigationKey && !isDigitKey;
+
+  /// Whether this key is a numeric digit (0-9).
+  bool get isDigitKey =>
+      this == TvInputKey.num0 ||
+      this == TvInputKey.num1 ||
+      this == TvInputKey.num2 ||
+      this == TvInputKey.num3 ||
+      this == TvInputKey.num4 ||
+      this == TvInputKey.num5 ||
+      this == TvInputKey.num6 ||
+      this == TvInputKey.num7 ||
+      this == TvInputKey.num8 ||
+      this == TvInputKey.num9;
+
+  /// Numeric value of this key (0-9), or null if not a digit.
+  int? get digitValue {
+    switch (this) {
+      case TvInputKey.num0:
+        return 0;
+      case TvInputKey.num1:
+        return 1;
+      case TvInputKey.num2:
+        return 2;
+      case TvInputKey.num3:
+        return 3;
+      case TvInputKey.num4:
+        return 4;
+      case TvInputKey.num5:
+        return 5;
+      case TvInputKey.num6:
+        return 6;
+      case TvInputKey.num7:
+        return 7;
+      case TvInputKey.num8:
+        return 8;
+      case TvInputKey.num9:
+        return 9;
+      default:
+        return null;
+    }
+  }
 
   /// Whether this key is Fire TV specific.
   bool get isFireTvKey =>
@@ -158,6 +210,46 @@ class TvInputHandler extends StatefulWidget {
     if (key == LogicalKeyboardKey.closedCaptionToggle ||
         key == LogicalKeyboardKey.f8) {
       return TvInputKey.captions;
+    }
+    if (key == LogicalKeyboardKey.digit0 ||
+        key == LogicalKeyboardKey.numpad0) {
+      return TvInputKey.num0;
+    }
+    if (key == LogicalKeyboardKey.digit1 ||
+        key == LogicalKeyboardKey.numpad1) {
+      return TvInputKey.num1;
+    }
+    if (key == LogicalKeyboardKey.digit2 ||
+        key == LogicalKeyboardKey.numpad2) {
+      return TvInputKey.num2;
+    }
+    if (key == LogicalKeyboardKey.digit3 ||
+        key == LogicalKeyboardKey.numpad3) {
+      return TvInputKey.num3;
+    }
+    if (key == LogicalKeyboardKey.digit4 ||
+        key == LogicalKeyboardKey.numpad4) {
+      return TvInputKey.num4;
+    }
+    if (key == LogicalKeyboardKey.digit5 ||
+        key == LogicalKeyboardKey.numpad5) {
+      return TvInputKey.num5;
+    }
+    if (key == LogicalKeyboardKey.digit6 ||
+        key == LogicalKeyboardKey.numpad6) {
+      return TvInputKey.num6;
+    }
+    if (key == LogicalKeyboardKey.digit7 ||
+        key == LogicalKeyboardKey.numpad7) {
+      return TvInputKey.num7;
+    }
+    if (key == LogicalKeyboardKey.digit8 ||
+        key == LogicalKeyboardKey.numpad8) {
+      return TvInputKey.num8;
+    }
+    if (key == LogicalKeyboardKey.digit9 ||
+        key == LogicalKeyboardKey.numpad9) {
+      return TvInputKey.num9;
     }
     return null;
   }

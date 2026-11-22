@@ -6,6 +6,7 @@ import 'package:feature_iptv/application/providers/control_row_visibility_provid
 import 'package:feature_iptv/application/providers/hotbar_channels_provider.dart';
 import 'package:feature_iptv/application/providers/iptv_providers.dart';
 import 'package:feature_iptv/application/providers/multiview_provider.dart';
+import 'package:feature_iptv/application/providers/zapping_provider.dart';
 import 'package:feature_iptv/application/services/wifi_settings_launcher.dart';
 import 'package:feature_iptv/presentation/tv_ux/airo_tv_shell.dart';
 import 'package:feature_iptv/presentation/tv_ux/sections/channel_library_grid.dart';
@@ -50,10 +51,11 @@ void main() {
     });
   });
 
-  Future<ProviderContainer> pumpAt(
-    WidgetTester tester,
-    double width, {
-    double height = 720,
+  Future<ProviderContainer> pumpShell(
+    WidgetTester tester, {
+    required List<IPTVChannel> channels,
+    required double width,
+    required double height,
     bool showVideoStage = true,
     bool isOnline = true,
     IPTVChannel? currentChannel,
@@ -61,6 +63,7 @@ void main() {
     Future<void> Function(Uint8List)? onShareVideoFrame,
     Future<Uint8List> Function(RenderRepaintBoundary)? videoFrameEncoder,
     Future<void> Function()? onWaysToWatchTap,
+    ValueChanged<IPTVChannel>? onChannelSelected,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
@@ -88,7 +91,7 @@ void main() {
                 currentChannel: currentChannel,
                 showVideoStage: showVideoStage,
                 videoStage: const SizedBox(key: ValueKey('video-stage')),
-                onChannelSelected: (_) {},
+                onChannelSelected: onChannelSelected ?? (_) {},
                 onShareVideoFrame: onShareVideoFrame,
                 videoFrameEncoder: videoFrameEncoder,
                 onWaysToWatchTap: onWaysToWatchTap,
@@ -99,6 +102,35 @@ void main() {
       ),
     );
     return container;
+  }
+
+  Future<ProviderContainer> pumpAt(
+    WidgetTester tester,
+    double width, {
+    double height = 720,
+    bool showVideoStage = true,
+    bool isOnline = true,
+    IPTVChannel? currentChannel,
+    StreamingState? streamingState,
+    Future<void> Function(Uint8List)? onShareVideoFrame,
+    Future<Uint8List> Function(RenderRepaintBoundary)? videoFrameEncoder,
+    Future<void> Function()? onWaysToWatchTap,
+    ValueChanged<IPTVChannel>? onChannelSelected,
+  }) async {
+    return pumpShell(
+      tester,
+      channels: channels,
+      width: width,
+      height: height,
+      showVideoStage: showVideoStage,
+      isOnline: isOnline,
+      currentChannel: currentChannel,
+      onShareVideoFrame: onShareVideoFrame,
+      videoFrameEncoder: videoFrameEncoder,
+      onWaysToWatchTap: onWaysToWatchTap,
+      streamingState: streamingState,
+      onChannelSelected: onChannelSelected,
+    );
   }
 
   Future<ProviderContainer> pumpWithCountryPrompt(WidgetTester tester) async {
@@ -1150,6 +1182,43 @@ void main() {
         find.byKey(const ValueKey('offline-banner-wifi-settings')),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'numeric remote keypad direct-entry activates overlay and tunes channel',
+    (tester) async {
+      IPTVChannel? selected;
+      final container = await pumpAt(
+        tester,
+        1280,
+        onChannelSelected: (ch) => selected = ch,
+      );
+      await tester.pumpAndSettle();
+
+      // Send digit 2 key event (channel index 1 in test is 'two')
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('channel-number-entry-overlay')),
+        findsOneWidget,
+      );
+      expect(find.text('Ch 2'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('channel-number-match-name')))
+            .data,
+        'Two',
+      );
+
+      // Auto-submit after debounce timeout (1.5s)
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
+
+      expect(selected?.id, 'two');
+      final zapping = container.read(zappingProvider);
+      expect(zapping, isNotNull);
     },
   );
 }

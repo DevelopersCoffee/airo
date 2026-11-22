@@ -698,6 +698,26 @@ void main() {
 
       await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
     });
+
+    test('TvInputKey digit keys map correctly and expose digitValue', () {
+      expect(TvInputKey.num0.isDigitKey, isTrue);
+      expect(TvInputKey.num0.digitValue, 0);
+      expect(TvInputKey.num5.isDigitKey, isTrue);
+      expect(TvInputKey.num5.digitValue, 5);
+      expect(TvInputKey.num9.isDigitKey, isTrue);
+      expect(TvInputKey.num9.digitValue, 9);
+      expect(TvInputKey.select.isDigitKey, isFalse);
+      expect(TvInputKey.select.digitValue, isNull);
+
+      expect(
+        TvInputHandler.mapLogicalKeyToTvInput(LogicalKeyboardKey.digit3),
+        TvInputKey.num3,
+      );
+      expect(
+        TvInputHandler.mapLogicalKeyToTvInput(LogicalKeyboardKey.numpad7),
+        TvInputKey.num7,
+      );
+    });
   });
 }
 

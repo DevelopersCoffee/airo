@@ -640,6 +640,75 @@ void main() {
       expect(find.text(utcLabel), findsNothing);
     }
   });
+
+  testWidgets(
+    'catch-up gap check: past programme shows honest message when not supported',
+    (tester) async {
+      final now = DateTime.utc(2026, 7, 17, 12);
+      final pastStart = now.subtract(const Duration(hours: 2));
+      final pastEnd = now.subtract(const Duration(hours: 1));
+
+      final window = CompactEpgWindow(
+        entries: [
+          CompactEpgWindowEntry(
+            channelId: 'channel-1',
+            channelName: 'Example Channel',
+            programs: [
+              CompactEpgProgram(
+                programId: 'past-p1',
+                title: 'Yesterday News',
+                startsAt: pastStart,
+                endsAt: pastEnd,
+              ),
+            ],
+          ),
+        ],
+        windowStart: pastStart,
+        windowEnd: now.add(const Duration(hours: 2)),
+        generatedAt: now,
+        expiresAt: now.add(const Duration(hours: 1)),
+        source: CompactEpgSliceSource.localCache,
+      );
+
+      final container = await buildContainer(window, now: now);
+      addTearDown(container.dispose);
+
+      var programSelected = false;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 1280,
+                height: 720,
+                child: EpgTimelineGrid(
+                  onProgramSelect: (ch, p) {
+                    programSelected = true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Tap on the past program
+      await tester.tap(find.text('Yesterday News'));
+      await tester.pump();
+
+      // SnackBar with honest error must appear, and onProgramSelect must NOT be called
+      expect(
+        find.text(
+          'Catch-up is not supported for Example Channel by this provider.',
+        ),
+        findsOneWidget,
+      );
+      expect(programSelected, isFalse);
+    },
+  );
 }
 
 GuidePagedWindowState _pagedStateFor(CompactEpgWindow window) {
