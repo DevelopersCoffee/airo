@@ -11,11 +11,22 @@ environment:
   sdk: ^3.12.2
   flutter: ">=3.44.4"
 
+# Link the system/bundled SQLite (sqlite3_flutter_libs in apps) instead of
+# downloading a binary in the sqlite3 build hook; matches app/pubspec.yaml.
+hooks:
+  user_defines:
+    sqlite3:
+      source: system
+      name: sqlite3
+
 dependencies:
+  core_workers:
+    path: ../core_workers
   crypto: ^3.0.7
   cryptography: ^2.7.0
   flutter:
     sdk: flutter
+  sqlite3: ">=3.4.0 <4.0.0"
 
 dev_dependencies:
   flutter_lints: ^6.0.0

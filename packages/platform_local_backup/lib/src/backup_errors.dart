@@ -58,3 +58,15 @@ final class BackupTooLargeException extends LocalBackupException {
   final int sizeBytes;
   final int hardCapBytes;
 }
+
+/// A snapshot failed SQLite's `integrity_check` or is not a database.
+final class SnapshotCorruptException extends LocalBackupException {
+  const SnapshotCorruptException()
+    : super('The backup data is damaged and cannot be used.');
+}
+
+/// Swapping a restored snapshot in failed. The previous data was put back.
+final class RestoreRolledBackException extends LocalBackupException {
+  const RestoreRolledBackException()
+    : super('Restore failed. Your previous data was kept.');
+}

@@ -20,7 +20,7 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 | `BackupCipher` (AES-256-GCM, PBKDF2-HMAC-SHA256 600k floor, manifest bound as AAD) | done |
 | `checkUpload` single-active-device conflict rule | done |
 | `SnapshotSource` / `BackupTarget` contracts | done |
-| `SqliteSnapshotSource` (online backup API / `VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback) | next |
+| `SqliteSnapshotSource` (`VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback, crash recovery) | done |
 | `LocalFileTarget`, `ShareSheetTarget` | next |
 | `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload) | phase 2 |
 | SQLCipher re-key export | phase 2 |
@@ -28,6 +28,32 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 A **Security & Trust review** of the crypto choices, KDF parameters, key
 handling, OAuth scope, manifest fields and logging is required before the
 first release.
+
+## SQLite snapshots (native only)
+
+Import `package:platform_local_backup/sqlite_snapshot_source.dart` from
+native code paths only; the core library stays web-safe.
+
+```dart
+final source = SqliteSnapshotSource(
+  databaseFile: File(dbPath),
+  schemaVersion: db.schemaVersion,
+  closeDatabase: () => db.close(),
+  reopenDatabase: () async => db = openAppDatabase(),
+);
+// At app start, before opening the database:
+await source.recoverInterruptedRestore();
+```
+
+- Snapshots use `VACUUM INTO` on a separate read-only connection, so rows
+  still in the WAL are included and the live file is never copied while open.
+- Every snapshot passes `PRAGMA integrity_check` when made and again before
+  restore. A snapshot whose `user_version` is newer than `schemaVersion` is
+  refused.
+- Restore moves the live file and its `-wal`/`-shm`/`-journal` sidecars to
+  `*.pre-restore`, moves the snapshot in, and checks it. Any failure puts the
+  old files back and throws `RestoreRolledBackException`.
+- SQLite work runs through `runOffMain` (`core_workers`).
 
 ## Encryption
 
