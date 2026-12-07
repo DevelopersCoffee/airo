@@ -23,11 +23,42 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 | `SqliteSnapshotSource` (`VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback, crash recovery) | done |
 | `LocalDirectoryTarget`, `DocumentBackupTarget` (share sheet / save dialog / picker), single-file `.airobackup` format | done |
 | `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload, upload-then-delete) | done |
-| SQLCipher re-key export | phase 2 |
+| `LocalBackupService` (end-to-end pipeline, size limits, conflict confirmation, migration flag) | done |
+| SQLCipher re-key export | next |
 
 A **Security & Trust review** of the crypto choices, KDF parameters, key
 handling, OAuth scope, manifest fields and logging is required before the
 first release.
+
+## Backing up and restoring
+
+```dart
+final backups = LocalBackupService(
+  appId: 'com.developerscoffee.airo',
+  deviceId: installId, // random per install, never a hardware id
+  source: sqliteSource,
+  cipher: BackupCipher(),
+  workDirectory: appPrivateTempDir, // excluded from OS backup
+  lastSync: prefsLastSyncStore,
+  limits: const BackupSizeLimits(), // 25 MB soft warning, 256 MB hard cap
+);
+
+switch (await backups.backUp(target: target, passphrase: passphrase)) {
+  case BackupCompleted(:final overSoftLimit): ...
+  case BackupNeedsConfirmation(:final remote, :final local):
+    // Show both timestamps; on confirm call backUp(..., overwriteNewerRemote: true).
+}
+
+switch (await backups.restore(target: target, passphrase: passphrase)) {
+  case RestoreNothingFound(): ...
+  case RestoreCompleted(:final match): // needsMigration -> app's migration hook
+}
+```
+
+Wrong passphrases, altered files, other apps' backups, newer schemas and
+over-cap sizes all fail before local data is touched. Plaintext exists only
+in `workDirectory` and is deleted when each call ends. Both calls take a
+`BackupCancelToken` and report `BackupProgress` stages.
 
 ## SQLite snapshots (native only)
 
