@@ -1249,10 +1249,31 @@ AiroPlaybackStats? playbackStatsFromEngineState(AiroPlaybackState engineState) {
     audioCodec: engineState.diagnostics?.audioCodecName,
     audioBitrateKbps: engineState.diagnostics?.audioBitrateKbps,
     audioChannels: engineState.diagnostics?.audioChannels,
-    cacheDuration: engineState.diagnostics?.bufferedPosition,
+    cacheDuration:
+        engineState.diagnostics?.bufferedPosition ??
+        bufferedAheadOf(engineState.position, engineState.bufferedRanges),
     failoverSuggested: engineState.diagnostics?.failoverSuggested ?? false,
   );
   return stats.hasValues ? stats : null;
+}
+
+/// How much media is buffered past [position], from the engine's buffered
+/// ranges. ExoPlayer (the video_player backend) reports ranges but no
+/// buffer duration, so this is the shipped Play build's buffer level (#2162).
+/// Null when no range covers [position].
+Duration? bufferedAheadOf(
+  Duration position,
+  List<AiroPlaybackBufferedRange> ranges,
+) {
+  // A little slack: ranges can start a few ms after the reported position.
+  const tolerance = Duration(milliseconds: 500);
+  for (final range in ranges) {
+    if (range.start - tolerance <= position && position <= range.end) {
+      final ahead = range.end - position;
+      return ahead.isNegative ? Duration.zero : ahead;
+    }
+  }
+  return null;
 }
 
 class _EngineOpenError implements Exception {
