@@ -54,6 +54,77 @@ void main() {
 
     expect(window.entries.single.programs.single.programId, 'working');
   });
+
+  test('time offset shifts the query and every returned programme', () async {
+    final source = _RecordingRepository(
+      _window(start, end, [_program('show', 'Show', start, 60)]),
+    );
+    final repository = MutableXmltvCompactEpgRepository()
+      ..updateNamedSource(
+        sourceId: 'xmltv-user',
+        priority: 0,
+        repository: source,
+      )
+      ..timeOffset = const Duration(minutes: 30);
+
+    final window = await repository.loadWindow(query);
+
+    // The source is asked for the unshifted guide time...
+    expect(
+      source.lastQuery!.windowStart,
+      start.subtract(const Duration(minutes: 30)),
+    );
+    expect(source.lastQuery!.now, start.subtract(const Duration(minutes: 30)));
+    // ...and its programmes come back moved 30 minutes later.
+    final program = window.entries.single.programs.single;
+    expect(program.startsAt, start.add(const Duration(minutes: 30)));
+    expect(program.endsAt, start.add(const Duration(minutes: 90)));
+    expect(program.title, 'Show');
+  });
+
+  test('current/next honours the time offset', () async {
+    final repository = MutableXmltvCompactEpgRepository()
+      ..updateNamedSource(
+        sourceId: 'xmltv-user',
+        priority: 0,
+        repository: _RecordingRepository(
+          _window(start, end, [
+            _program('first', 'First', start, 60),
+            _program('second', 'Second', start, 60, offset: 60),
+          ]),
+        ),
+      )
+      ..timeOffset = const Duration(hours: -1);
+
+    // Guide says "Second" airs at start+60; with a -1 h offset it is on now.
+    final slice = await repository.loadCurrentNext(
+      channelIds: const ['news'],
+      now: start.add(const Duration(minutes: 10)),
+    );
+
+    expect(slice.entryForChannel('news')?.current?.programId, 'second');
+  });
+}
+
+class _RecordingRepository implements CompactEpgRepository {
+  _RecordingRepository(this.window);
+
+  final CompactEpgWindow window;
+  GuideWindowQuery? lastQuery;
+
+  @override
+  Future<CompactEpgSlice> loadCurrentNext({
+    required Iterable<String> channelIds,
+    required DateTime now,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<CompactEpgWindow> loadWindow(GuideWindowQuery query) async {
+    lastQuery = query;
+    return window;
+  }
 }
 
 CompactEpgWindow _window(

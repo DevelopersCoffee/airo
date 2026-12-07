@@ -95,6 +95,9 @@ write_breakdown() {
     return
   fi
 
+  # Sort on the tab-separated size column: area names such as "native
+  # libraries" contain spaces, and a whitespace-split sort key put the
+  # largest area at the bottom of the table (#1364).
   {
     echo ""
     echo "| Area | Size |"
@@ -127,7 +130,7 @@ write_breakdown() {
           printf "%s\t%d\n", area, sizes[area]
         }
       }
-    ' | sort -k2,2nr | awk -F '\t' '{ printf "| %s | %.2f MB |\n", $1, $2 / 1048576 }'
+    ' | sort -t "$(printf '\t')" -k2,2nr | awk -F '\t' '{ printf "| %s | %.2f MB |\n", $1, $2 / 1048576 }'
   } >>"$REPORT_FILE"
 
   {

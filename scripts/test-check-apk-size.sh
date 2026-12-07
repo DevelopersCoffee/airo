@@ -152,6 +152,16 @@ EOF
       "$SCRIPT"
   grep -q "Largest APK entries" "$TMP_DIR/zip-report.md"
   grep -q "liblitertlm_jni.so" "$TMP_DIR/zip-report.md"
+  # The largest area leads the breakdown even though its name has a space.
+  first_area="$(grep -A3 '^| Area | Size |' "$TMP_DIR/zip-report.md" | sed -n 3p)"
+  case "$first_area" in
+    "| native libraries |"*) ;;
+    *)
+      echo "FAIL: breakdown should lead with native libraries, got: $first_area"
+      cat "$TMP_DIR/zip-report.md"
+      exit 1
+      ;;
+  esac
 fi
 
 echo "check-apk-size tests passed"
