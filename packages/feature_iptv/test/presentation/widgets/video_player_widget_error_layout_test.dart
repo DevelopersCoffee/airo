@@ -21,6 +21,7 @@ void main() {
     WidgetTester tester, {
     int retryCount = 0,
     List<IPTVChannel>? channels,
+    String? errorMessage,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -57,6 +58,7 @@ void main() {
               playbackState: PlaybackState.error,
               isLiveStream: true,
               diagnostic: diagnostic,
+              errorMessage: errorMessage,
               retryCount: retryCount,
               currentChannel: currentChannel,
             ),
@@ -89,24 +91,21 @@ void main() {
       'bottom transport controls', (tester) async {
     await pumpErrorPlayer(tester);
 
+    const plainMessage = 'This playlist or stream URL could not be played.';
+    expect(find.text(plainMessage), findsOneWidget);
     expect(
-      find.text(
-        'Your provider rejected this stream. Check your playlist credentials.',
-      ),
+      find.textContaining('Likely cause: playlist/source'),
       findsOneWidget,
     );
+    expect(find.textContaining('provider'), findsNothing);
 
-    final messageTop = tester
-        .getTopLeft(
-          find.text(
-            'Your provider rejected this stream. Check your playlist credentials.',
-          ),
-        )
-        .dy;
+    final messageTop = tester.getTopLeft(find.text(plainMessage)).dy;
 
     // Upper-band placement: the message must start well above vertical
     // center, leaving the whole bottom half clear for transport controls.
-    expect(messageTop, lessThan(viewportHeight * 0.3));
+    // Allow a little headroom for the #2160 "Likely cause" label above the
+    // plain message (still clearly in the upper half of a 540px player).
+    expect(messageTop, lessThan(viewportHeight * 0.4));
   });
 
   testWidgets(
@@ -281,28 +280,58 @@ void main() {
     },
   );
 
-  // issues/04-recovery-states.md acceptance criterion 1: three distinct
+  // issues/04-recovery-states.md acceptance criterion 1: distinct recovery
   // outcomes, all D-pad reachable (the old ElevatedButton had no
-  // TvFocusable at all).
-  testWidgets('offers Try Again, Skip channel, and Report dead link, each a '
-      'D-pad-reachable TvFocusable', (tester) async {
-    await pumpErrorPlayer(tester);
+  // TvFocusable at all). #2160 adds Details for the raw player error.
+  testWidgets('Details action reveals the raw player error string', (
+    tester,
+  ) async {
+    const raw =
+        'HttpDataSourceException: Unable to connect to https://example.invalid/live.ts';
+    await pumpErrorPlayer(tester, errorMessage: 'Playback failed: $raw');
 
-    for (final key in [
-      'diagnostic-error-retry',
-      'diagnostic-error-skip',
-      'diagnostic-error-report',
-    ]) {
-      expect(
-        find.descendant(
-          of: find.byKey(ValueKey(key)),
-          matching: find.byType(TvFocusable),
-        ),
-        findsOneWidget,
-        reason: '$key must be a TvFocusable so a remote can reach it',
-      );
-    }
+    expect(find.textContaining('HttpDataSourceException'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('playback-error-raw-detail')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('diagnostic-error-details')));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('playback-error-raw-detail')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('HttpDataSourceException'), findsOneWidget);
+    expect(find.textContaining('https://example.invalid/…'), findsOneWidget);
+    expect(find.textContaining('live.ts'), findsNothing);
+    expect(find.textContaining('provider'), findsNothing);
   });
+
+  testWidgets(
+    'offers Try Again, Skip channel, Report dead link, and Details, each a '
+    'D-pad-reachable TvFocusable',
+    (tester) async {
+      await pumpErrorPlayer(tester);
+
+      for (final key in [
+        'diagnostic-error-retry',
+        'diagnostic-error-skip',
+        'diagnostic-error-report',
+        'diagnostic-error-details',
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(TvFocusable),
+          ),
+          findsOneWidget,
+          reason: '$key must be a TvFocusable so a remote can reach it',
+        );
+      }
+    },
+  );
 
   testWidgets(
     'diagnostic recovery visibly owns focus and traverses every action',
@@ -328,10 +357,24 @@ void main() {
         'player recovery Report dead link',
       );
 
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'player recovery Details',
+      );
+
       // Fire TV must not let the recovery row's edge escape to an unrelated
       // player control. On-device this also catches a single RIGHT press
       // being interpreted as two geometric traversal steps.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'player recovery Details',
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pump();
       expect(
         FocusManager.instance.primaryFocus?.debugLabel,
