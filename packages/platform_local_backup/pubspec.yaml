@@ -1,0 +1,23 @@
+name: platform_local_backup
+description: >-
+  Offline-first, user-owned backup and restore for DevelopersCoffee apps:
+  consistent SQLite snapshots, client-side AES-256-GCM encryption with a
+  user-held passphrase, and pluggable targets (local file, share sheet,
+  the user's own Google Drive appDataFolder).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.44.4"
+
+dependencies:
+  crypto: ^3.0.7
+  cryptography: ^2.7.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

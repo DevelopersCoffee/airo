@@ -1,0 +1,60 @@
+/// Base type for every failure this library reports.
+///
+/// Messages are fixed, user-safe strings: they never carry file contents,
+/// keys, tokens, paths or remote file ids.
+sealed class LocalBackupException implements Exception {
+  const LocalBackupException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => '$runtimeType: $message';
+}
+
+/// The passphrase or recovery key did not open the backup, or the backup or
+/// its manifest was modified. Local data is untouched.
+final class BackupKeyRejectedException extends LocalBackupException {
+  const BackupKeyRejectedException()
+    : super('The passphrase is wrong or the backup was modified.');
+}
+
+/// The passphrase does not meet the minimum the library accepts.
+final class WeakPassphraseException extends LocalBackupException {
+  const WeakPassphraseException(int minimumLength)
+    : super('Use a passphrase with at least $minimumLength characters.');
+}
+
+/// The manifest is missing fields, has the wrong types, or uses an unknown
+/// format or algorithm.
+final class InvalidManifestException extends LocalBackupException {
+  const InvalidManifestException(super.message);
+}
+
+/// The ciphertext does not match the manifest's size or SHA-256.
+final class BackupIntegrityException extends LocalBackupException {
+  const BackupIntegrityException(super.message);
+}
+
+/// The backup belongs to a different app.
+final class ForeignBackupException extends LocalBackupException {
+  const ForeignBackupException()
+    : super('This backup was made by a different app.');
+}
+
+/// The backup was written by a newer schema than this app supports.
+final class NewerSchemaBackupException extends LocalBackupException {
+  const NewerSchemaBackupException(this.backupSchema, this.supportedSchema)
+    : super('This backup needs a newer version of the app.');
+
+  final int backupSchema;
+  final int supportedSchema;
+}
+
+/// The backup exceeds the app's hard size cap.
+final class BackupTooLargeException extends LocalBackupException {
+  const BackupTooLargeException(this.sizeBytes, this.hardCapBytes)
+    : super('This backup is larger than the app allows.');
+
+  final int sizeBytes;
+  final int hardCapBytes;
+}
