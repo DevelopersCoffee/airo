@@ -8,6 +8,12 @@ import 'package:platform_worker_jobs/platform_worker_jobs.dart';
 import 'mutable_xmltv_compact_epg_repository.dart';
 import 'xmltv_source_store.dart';
 
+/// Whether [config] is the system guide's manifest row rather than an XMLTV
+/// file URL.
+bool isSystemManifestSource(XmltvSourceConfig config) =>
+    config.kind == XmltvSourceKind.system &&
+    (Uri.tryParse(config.url)?.path.toLowerCase().endsWith('.json') ?? false);
+
 /// Downloads and parses a user-configured XMLTV URL, then swaps the result
 /// into [MutableXmltvCompactEpgRepository] — the user-triggerable
 /// counterpart to `main_tv.dart`'s existing debug-only
@@ -154,6 +160,10 @@ class XmltvSourceRefreshService {
 
   Future<void> refreshConfiguredSources() async {
     for (final config in await sourceStore.loadAll()) {
+      // A system row recorded by [refreshSystemGuidesForCountries] holds the
+      // manifest URL, not an XMLTV file. Refreshing it as XMLTV always fails
+      // and would mark a healthy guide as broken; the manifest path owns it.
+      if (isSystemManifestSource(config)) continue;
       try {
         await refresh(
           config.url,
@@ -211,6 +221,8 @@ class XmltvSourceRefreshService {
     final manifest = await _loadManifest(manifestUri);
 
     var anySucceeded = false;
+    var anyAttempted = false;
+    Object? lastFailure;
     for (final country in countries) {
       final normalizedCountry = country.trim().toUpperCase();
       if (normalizedCountry.isEmpty) continue;
@@ -221,6 +233,7 @@ class XmltvSourceRefreshService {
       );
       if (guideUri == null) continue;
       final checksum = _checksumFor(manifest, country: normalizedCountry)!;
+      anyAttempted = true;
       try {
         final parsed = await _downloadAndParse(
           guideUri.toString(),
@@ -232,7 +245,8 @@ class XmltvSourceRefreshService {
           repository: parsed,
         );
         anySucceeded = true;
-      } on Object {
+      } on Object catch (error) {
+        lastFailure = error;
         // One country's bad shard must not drop guides already merged for
         // other countries, or block the caller's other playlist countries.
       }
@@ -245,6 +259,14 @@ class XmltvSourceRefreshService {
           kind: XmltvSourceKind.system,
           lastRefreshedAt: DateTime.now().toUtc(),
         ),
+      );
+    } else if (anyAttempted) {
+      // Every shard failed: keep the guides already merged and the last
+      // success time, but record that the source failed (#2163).
+      await _recordFailureKeepingExistingUrl(
+        manifestUri.toString(),
+        lastFailure.toString(),
+        kind: XmltvSourceKind.system,
       );
     }
   }

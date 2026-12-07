@@ -68,4 +68,73 @@ void main() {
       expect(playbackStatsFromEngineState(state), isNull);
     }
   });
+
+  group('buffer ahead (#2162)', () {
+    test('projects buffer ahead from ExoPlayer buffered ranges', () {
+      final state = AiroPlaybackState(
+        backendKind: AiroPlaybackBackendKind.videoPlayer,
+        phase: AiroPlaybackEnginePhase.playing,
+        position: const Duration(seconds: 30),
+        bufferedRanges: const [
+          AiroPlaybackBufferedRange(
+            start: Duration(seconds: 20),
+            end: Duration(seconds: 42, milliseconds: 500),
+          ),
+        ],
+      );
+
+      expect(
+        playbackStatsFromEngineState(state)?.cacheDuration,
+        const Duration(seconds: 12, milliseconds: 500),
+      );
+    });
+
+    test('an engine-reported buffer wins over buffered ranges', () {
+      final state = AiroPlaybackState(
+        backendKind: AiroPlaybackBackendKind.mpv,
+        phase: AiroPlaybackEnginePhase.playing,
+        position: const Duration(seconds: 30),
+        diagnostics: AiroPlaybackDiagnostics(
+          backendId: 'mpv',
+          bufferedPosition: Duration(seconds: 4),
+        ),
+        bufferedRanges: const [
+          AiroPlaybackBufferedRange(
+            start: Duration(seconds: 20),
+            end: Duration(seconds: 60),
+          ),
+        ],
+      );
+
+      expect(
+        playbackStatsFromEngineState(state)?.cacheDuration,
+        const Duration(seconds: 4),
+      );
+    });
+
+    test('no range covering the position reports no buffer', () {
+      expect(
+        bufferedAheadOf(const Duration(seconds: 30), const [
+          AiroPlaybackBufferedRange(
+            start: Duration(seconds: 40),
+            end: Duration(seconds: 50),
+          ),
+        ]),
+        isNull,
+      );
+      expect(bufferedAheadOf(Duration.zero, const []), isNull);
+    });
+
+    test('a range starting just after the position still counts', () {
+      expect(
+        bufferedAheadOf(const Duration(milliseconds: 9800), const [
+          AiroPlaybackBufferedRange(
+            start: Duration(seconds: 10),
+            end: Duration(seconds: 15),
+          ),
+        ]),
+        const Duration(milliseconds: 5200),
+      );
+    });
+  });
 }
