@@ -224,8 +224,14 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
   final FocusNode _diagnosticReportFocusNode = FocusNode(
     debugLabel: 'player recovery Report dead link',
   );
+  final FocusNode _diagnosticDetailsFocusNode = FocusNode(
+    debugLabel: 'player recovery Details',
+  );
   final FocusNode _genericRetryFocusNode = FocusNode(
     debugLabel: 'player recovery Try Again',
+  );
+  final FocusNode _genericDetailsFocusNode = FocusNode(
+    debugLabel: 'player recovery Details',
   );
   Timer? _tvPlaybackFocusTimer;
   String? _lastTvPlaybackFocusChannelId;
@@ -233,6 +239,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
   FocusNode? _contextMenuRestoreFocusNode;
   bool _playerModalOpen = false;
   String? _lastRecoveryFocusToken;
+  bool _showPlaybackErrorDetails = false;
   Set<Key> _overflowedTvTransportKeys = {};
 
   // Channel change overlay state. Name is always shown; group is shown only
@@ -333,7 +340,9 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     _diagnosticRetryFocusNode.dispose();
     _diagnosticSkipFocusNode.dispose();
     _diagnosticReportFocusNode.dispose();
+    _diagnosticDetailsFocusNode.dispose();
     _genericRetryFocusNode.dispose();
+    _genericDetailsFocusNode.dispose();
     unawaited(_haptics.detachLocalPlayback());
     unawaited(_resetBrightnessSafely());
     super.dispose();
@@ -1626,6 +1635,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
   /// Bounded auto-reconnect in flight — same copy as the error overlay but
   /// keeps the surface in [PlaybackState.loading] so the app stays responsive.
   Widget _buildReconnecting(StreamingState state) {
+    final explanation = _classifyPlaybackError(state);
     return Container(
       color: Colors.black,
       child: Center(
@@ -1638,6 +1648,9 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
               const SizedBox(height: 20),
               PlaybackDiagnosticOverlay(
                 diagnostic: state.diagnostic!,
+                plainMessage: explanation.message,
+                causeLabel: explanation.causeLabel,
+                rawError: explanation.rawError,
                 retryAttempt: state.retryCount,
                 maxRetryAttempts: 3,
               ),
@@ -1654,6 +1667,30 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     return '${state.currentChannel?.id}|${diagnostic.code}|${state.retryCount}';
   }
 
+  /// Strips the legacy `Playback failed: ` prefix so Details / classifier
+  /// see the underlying platform string when the streaming service still
+  /// embeds it in [StreamingState.errorMessage].
+  String _rawPlaybackError(StreamingState state) {
+    final message = state.errorMessage?.trim() ?? '';
+    const prefix = 'Playback failed: ';
+    if (message.startsWith(prefix)) {
+      return message.substring(prefix.length).trim();
+    }
+    return message;
+  }
+
+  AiroPlaybackErrorExplanation _classifyPlaybackError(StreamingState state) {
+    return const AiroPlaybackErrorClassifier().classify(
+      rawError: _rawPlaybackError(state),
+      diagnosticCode: state.diagnostic?.code,
+      engineError: null,
+    );
+  }
+
+  void _togglePlaybackErrorDetails() {
+    setState(() => _showPlaybackErrorDetails = !_showPlaybackErrorDetails);
+  }
+
   FocusNode? _diagnosticRecoveryFocusNode(StreamingState state) {
     final diagnostic = state.diagnostic;
     if (!state.hasError || diagnostic == null) return null;
@@ -1667,6 +1704,9 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     if (token == null) {
       final wasShowingRecovery = _lastRecoveryFocusToken != null;
       _lastRecoveryFocusToken = null;
+      if (_showPlaybackErrorDetails) {
+        _showPlaybackErrorDetails = false;
+      }
       if (wasShowingRecovery && _hideControlsTimer == null) {
         _startHideControlsTimer();
       }
@@ -1675,6 +1715,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     _cancelHideControlsTimer();
     if (_lastRecoveryFocusToken == token) return;
     _lastRecoveryFocusToken = token;
+    _showPlaybackErrorDetails = false;
     final target = _diagnosticRecoveryFocusNode(state)!;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _lastRecoveryFocusToken != token) return;
@@ -1756,6 +1797,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     final token = 'generic|$message';
     if (_lastRecoveryFocusToken == token) return;
     _lastRecoveryFocusToken = token;
+    _showPlaybackErrorDetails = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _lastRecoveryFocusToken != token) return;
       if (_genericRetryFocusNode.canRequestFocus) {
@@ -1782,6 +1824,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
       if (showRetry) _diagnosticRetryFocusNode,
       _diagnosticSkipFocusNode,
       _diagnosticReportFocusNode,
+      _diagnosticDetailsFocusNode,
     ];
     final currentIndex = actions.indexWhere((candidate) => candidate.hasFocus);
     if (currentIndex < 0) return KeyEventResult.handled;
@@ -1791,11 +1834,34 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     return KeyEventResult.handled;
   }
 
-  /// CV-001 structured failure state: user-safe copy plus bounded-retry
-  /// progress from [StreamingState.diagnostic], with the legacy retry button.
+  KeyEventResult _handleGenericRecoveryKey(FocusNode node, KeyEvent event) {
+    final moveRight = event.logicalKey == LogicalKeyboardKey.arrowRight;
+    final moveLeft = event.logicalKey == LogicalKeyboardKey.arrowLeft;
+    if (!moveRight && !moveLeft) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.handled;
+
+    final actions = <FocusNode>[
+      _genericRetryFocusNode,
+      _genericDetailsFocusNode,
+    ];
+    final currentIndex = actions.indexWhere((candidate) => candidate.hasFocus);
+    if (currentIndex < 0) return KeyEventResult.handled;
+    final offset = moveRight ? 1 : -1;
+    final targetIndex = (currentIndex + offset).clamp(0, actions.length - 1);
+    actions[targetIndex].requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// CV-001 structured failure state: plain-language cause copy (#2160) plus
+  /// bounded-retry progress from [StreamingState.diagnostic], with recovery
+  /// actions including a D-pad-reachable Details reveal for the raw error.
   Widget _buildDiagnosticError(StreamingState state) {
     final diagnostic = state.diagnostic!;
+    final explanation = _classifyPlaybackError(state);
     final showRetry = !diagnostic.retryEligible || state.retryCount == 0;
+    final rawForDetails = explanation.rawError.isNotEmpty
+        ? explanation.rawError
+        : (diagnostic.technicalDetail ?? '');
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -1812,7 +1878,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
       //
       // Scrollable rather than a bare Align: on the compact embedded player
       // (phone-width, non-fullscreen -- a fraction of screen height), this
-      // content (diagnostic overlay + up to 3 recovery buttons) can exceed
+      // content (diagnostic overlay + recovery buttons) can exceed
       // the available height and hard-overflow at the bottom (confirmed
       // on-device, "BOTTOM OVERFLOWED BY 47 PIXELS"). Scrolling degrades
       // gracefully instead; the ample-space (fullscreen) case is unaffected
@@ -1825,14 +1891,19 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
             children: [
               PlaybackDiagnosticOverlay(
                 diagnostic: diagnostic,
+                plainMessage: explanation.message,
+                causeLabel: explanation.causeLabel,
+                rawError: rawForDetails,
                 retryAttempt: state.retryCount > 0 ? state.retryCount : null,
                 maxRetryAttempts: 3,
+                showDetail: _showPlaybackErrorDetails,
               ),
               const SizedBox(height: 16),
               // issues/04-recovery-states.md acceptance criterion 1: three
               // distinct outcomes, not just retry -- and every one of them
               // must be D-pad reachable (the old ElevatedButton had no
               // TvFocusable, so a remote-only viewer could never reach it).
+              // #2160 adds Details so the raw player error stays searchable.
               Focus(
                 canRequestFocus: false,
                 skipTraversal: true,
@@ -1872,6 +1943,18 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
                       label: 'Report dead link',
                       onSelect: () => _saveDeadLinkReport(state, diagnostic),
                     ),
+                    if (rawForDetails.isNotEmpty)
+                      _RecoveryActionButton(
+                        key: const ValueKey('diagnostic-error-details'),
+                        focusNode: _diagnosticDetailsFocusNode,
+                        icon: _showPlaybackErrorDetails
+                            ? Icons.expand_less_rounded
+                            : Icons.info_outline_rounded,
+                        label: _showPlaybackErrorDetails
+                            ? 'Hide details'
+                            : 'Details',
+                        onSelect: _togglePlaybackErrorDetails,
+                      ),
                   ],
                 ),
               ),
@@ -1909,6 +1992,9 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
 
   Widget _buildError(String message) {
     _scheduleGenericRecoveryFocus(message);
+    final explanation = const AiroPlaybackErrorClassifier().classify(
+      rawError: message,
+    );
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -1918,70 +2004,96 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         ),
       ),
       child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Error icon with subtle animation effect
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.error_outline_rounded,
+                    color: Colors.redAccent,
+                    size: 56,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.redAccent,
-                  size: 56,
+                const SizedBox(height: 20),
+                Text(
+                  'Likely cause: ${explanation.causeLabel}',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: 20),
-              // Primary error message
-              const Text(
-                'Unable to play this channel',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
+                const SizedBox(height: 8),
+                Text(
+                  explanation.message,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              // Secondary message (technical details)
-              Text(
-                message,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
-                  fontSize: 13,
+                if (_showPlaybackErrorDetails) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    explanation.rawError,
+                    key: const ValueKey('playback-error-raw-detail'),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 6,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                const SizedBox(height: 24),
+                Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: _handleGenericRecoveryKey,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      _RecoveryActionButton(
+                        key: const ValueKey('iptv-player-error-retry'),
+                        focusNode: _genericRetryFocusNode,
+                        icon: Icons.refresh_rounded,
+                        label: 'Try Again',
+                        autofocus: true,
+                        onSelect: () =>
+                            ref.read(iptvStreamingServiceProvider).retry(),
+                      ),
+                      _RecoveryActionButton(
+                        key: const ValueKey('iptv-player-error-details'),
+                        focusNode: _genericDetailsFocusNode,
+                        icon: _showPlaybackErrorDetails
+                            ? Icons.expand_less_rounded
+                            : Icons.info_outline_rounded,
+                        label: _showPlaybackErrorDetails
+                            ? 'Hide details'
+                            : 'Details',
+                        onSelect: _togglePlaybackErrorDetails,
+                      ),
+                    ],
+                  ),
                 ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 24),
-              // TvFocusable-wrapped so a remote-only viewer can reach it --
-              // the bare ElevatedButton this replaced was the same class of
-              // bug already fixed for the diagnostic error screen below.
-              _RecoveryActionButton(
-                key: const ValueKey('iptv-player-error-retry'),
-                focusNode: _genericRetryFocusNode,
-                icon: Icons.refresh_rounded,
-                label: 'Try Again',
-                autofocus: true,
-                onSelect: () => ref.read(iptvStreamingServiceProvider).retry(),
-              ),
-              const SizedBox(height: 12),
-              // Hint text
-              Text(
-                'The stream may be temporarily unavailable',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
-                  fontSize: 12,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
