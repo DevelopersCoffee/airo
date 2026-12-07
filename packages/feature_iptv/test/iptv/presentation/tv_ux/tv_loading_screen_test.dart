@@ -33,6 +33,31 @@ void main() {
     expect(find.byType(ChannelLogo), findsNothing);
   });
 
+  testWidgets('shows progress text when the load state already knows it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrap(
+        const TvLoadingScreen(
+          message: 'Loading playlist...',
+          progressText: '2,300 / 10,000 channels',
+          progress: 0.23,
+        ),
+      ),
+    );
+
+    expect(find.text('Loading playlist...'), findsOneWidget);
+    expect(find.text('2,300 / 10,000 channels'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('tv-loading-screen-progress')),
+      findsOneWidget,
+    );
+    final indicator = tester.widget<CircularProgressIndicator>(
+      find.byType(CircularProgressIndicator),
+    );
+    expect(indicator.value, closeTo(0.23, 0.001));
+  });
+
   testWidgets('zoom-out sequence runs to completion when ready flips true', (
     tester,
   ) async {

@@ -13,6 +13,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../widgets/epg_touch_timeline_grid.dart';
 import '../widgets/epg_timeline_grid.dart';
 import '../widgets/epg_match_override_sheet.dart';
+import '../widgets/labeled_loading_indicator.dart';
 import '../widgets/richer_context_prototype.dart';
 import '../widgets/channel_load_error_view.dart';
 
@@ -53,7 +54,8 @@ class _IptvGuideScreenState extends ConsumerState<IptvGuideScreen> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: channelsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () =>
+              const LabeledLoadingIndicator(label: 'Loading guide...'),
           error: (error, _) => ChannelLoadErrorView(
             message: 'Could not load the guide: $error',
             onRetry: () => invalidateChannelLibraries(ref),

@@ -13,11 +13,20 @@ class TvLoadingScreen extends StatefulWidget {
   const TvLoadingScreen({
     super.key,
     this.message = 'Loading...',
+    this.progressText,
+    this.progress,
     this.channel,
     this.ready = false,
   });
 
+  /// What is loading (playlist, stream, …). Always shown.
   final String message;
+
+  /// Optional count/percent copy when the existing load state already knows it.
+  final String? progressText;
+
+  /// Optional determinate fraction in `0..1` when known; otherwise indefinite.
+  final double? progress;
 
   /// The channel this loading screen is loading, if known. Null shows a
   /// spinner-only state (e.g. the channel list itself is still loading).
@@ -133,10 +142,18 @@ class _TvLoadingScreenState extends State<TvLoadingScreen>
                   ),
                 ),
               ),
-            const SizedBox(
+            SizedBox(
               width: 40,
               height: 40,
-              child: CircularProgressIndicator(strokeWidth: 3),
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                value:
+                    widget.progress != null &&
+                        widget.progress! >= 0 &&
+                        widget.progress! <= 1
+                    ? widget.progress
+                    : null,
+              ),
             ),
             const SizedBox(height: 24),
             Text(
@@ -145,6 +162,17 @@ class _TvLoadingScreenState extends State<TvLoadingScreen>
                 context,
               ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
             ),
+            if (widget.progressText != null &&
+                widget.progressText!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                widget.progressText!,
+                key: const ValueKey('tv-loading-screen-progress'),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: Colors.white54),
+              ),
+            ],
           ],
         ),
       ),
