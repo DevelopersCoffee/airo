@@ -123,6 +123,7 @@ void main() {
     addTearDown(() {
       imageCache.maximumSize = originalMaximumSize;
       imageCache.maximumSizeBytes = originalMaximumSizeBytes;
+      AiroNetworkImageLoadLimiter.instance.maxConcurrent = null;
     });
 
     AiroImageCacheBudget.configureAndroidTv(
@@ -141,6 +142,7 @@ void main() {
     addTearDown(() {
       imageCache.maximumSize = originalMaximumSize;
       imageCache.maximumSizeBytes = originalMaximumSizeBytes;
+      AiroNetworkImageLoadLimiter.instance.maxConcurrent = null;
     });
 
     AiroImageCacheBudget.configureAndroidTv(
