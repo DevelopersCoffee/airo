@@ -9,8 +9,10 @@ reviewers:
 contracts:
   - local-backup-manifest/v1
 allowed_dependencies:
+  - core_workers
   - crypto
   - cryptography
+  - sqlite3
 forbidden_dependencies:
   - app
   - core_cloud_orchestration
