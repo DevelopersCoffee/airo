@@ -22,6 +22,7 @@ import '../mutable_xmltv_compact_epg_repository.dart';
 import '../../domain/favorite_reimport_coordinator.dart';
 import '../../domain/channel_region_availability.dart';
 import '../../domain/vod_resume_coordinator.dart';
+import 'guide_providers.dart' show guideTimeOffsetProvider;
 import 'content_source_providers.dart';
 import 'provider_health_providers.dart';
 import 'channel_library_merger_extension_point.dart';
@@ -793,6 +794,7 @@ final compactEpgSliceForChannelsProvider =
       ref,
       query,
     ) async {
+      ref.watch(guideTimeOffsetProvider);
       final repository = ref.watch(compactEpgRepositoryProvider);
       return repository.loadCurrentNext(
         channelIds: query.channelIds,
@@ -807,6 +809,7 @@ final compactEpgWindowProvider =
       ref,
       query,
     ) async {
+      ref.watch(guideTimeOffsetProvider);
       final repository = ref.watch(compactEpgRepositoryProvider);
       return repository.loadWindow(query);
     });

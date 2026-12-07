@@ -214,6 +214,60 @@ void main() {
     expect(source.kind, XmltvSourceKind.system);
   });
 
+  test('refreshSystemGuidesForCountries records a failure against the system '
+      'source and keeps its last success when every shard fails', () async {
+    final lastGood = DateTime.utc(2026, 7, 16, 8);
+    await sourceStore.save(
+      XmltvSourceConfig(
+        url: 'https://data.example/current/manifest.json',
+        kind: XmltvSourceKind.system,
+        lastRefreshedAt: lastGood,
+      ),
+    );
+    final manifestService = XmltvSourceRefreshService(
+      dio: Dio()..httpClientAdapter = _ChecksumMismatchManifestAdapter(),
+      sourceStore: sourceStore,
+      repository: repository,
+      downloadDirectoryProvider: () async => tempDir,
+    );
+
+    await manifestService.refreshSystemGuidesForCountries(
+      manifestUrl: 'https://data.example/current/manifest.json',
+      countries: {'IN'},
+    );
+
+    final source = (await sourceStore.loadAll()).single;
+    expect(source.kind, XmltvSourceKind.system);
+    expect(source.lastRefreshedAt, lastGood);
+    expect(source.lastError, contains('checksum'));
+  });
+
+  test('refreshConfiguredSources leaves the system manifest row to the '
+      'manifest path instead of parsing it as XMLTV', () async {
+    final lastGood = DateTime.utc(2026, 7, 16, 8);
+    await sourceStore.save(
+      XmltvSourceConfig(
+        url: 'https://data.example/current/manifest.json',
+        kind: XmltvSourceKind.system,
+        lastRefreshedAt: lastGood,
+      ),
+    );
+    final adapter = _MultiCountryManifestAdapter(const {});
+    final configuredService = XmltvSourceRefreshService(
+      dio: Dio()..httpClientAdapter = adapter,
+      sourceStore: sourceStore,
+      repository: repository,
+      downloadDirectoryProvider: () async => tempDir,
+    );
+
+    await configuredService.refreshConfiguredSources();
+
+    expect(adapter.requestedPaths, isEmpty);
+    final source = (await sourceStore.loadAll()).single;
+    expect(source.lastError, isNull);
+    expect(source.lastRefreshedAt, lastGood);
+  });
+
   test('refreshSystemGuidesForCountries skips a country missing from the '
       'manifest without failing the others', () async {
     final adapter = _MultiCountryManifestAdapter({
@@ -534,6 +588,35 @@ class _MultiCountryManifestAdapter implements HttpClientAdapter {
       }
     }
     return ResponseBody.fromBytes(const [], 404);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+/// Serves a manifest for `guide_IN` whose checksum never matches the shard.
+class _ChecksumMismatchManifestAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.path.endsWith('manifest.json')) {
+      return ResponseBody.fromBytes(
+        utf8.encode(
+          jsonEncode({
+            'files': {'guide_IN': 'guide_IN.xml.gz'},
+            'fileChecksums': {'guide_IN': 'a' * 64},
+          }),
+        ),
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
+      );
+    }
+    return ResponseBody.fromBytes(gzip.encode(utf8.encode(_minimalXmltv)), 200);
   }
 
   @override

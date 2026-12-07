@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
@@ -5,7 +6,7 @@ import 'dart:io';
 import 'package:core_data/core_data.dart';
 import 'package:core_native/core_native.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_worker_jobs/platform_worker_jobs.dart';
@@ -59,6 +60,18 @@ class M3UParserService {
   static const String _downloadDirectoryName = 'playlist_downloads';
   static const Duration _cacheValidity = Duration(hours: 24);
 
+  /// Default cap on how long [fetchPlaylistOutcome] waits for a download and
+  /// parse before giving up and reporting the source as unavailable (#2157).
+  static const Duration defaultLoadTimeout = Duration(seconds: 30);
+
+  /// Downloads still running per cache namespace, shared across instances.
+  ///
+  /// Providers build a fresh service per load, so a Retry after a timeout
+  /// would otherwise start a second download of the same playlist while the
+  /// first is still running. Joining the running one keeps memory bounded and
+  /// lets a slow first import finish and fill the cache behind a Retry state.
+  static final Map<String, Future<_PlaylistFetchResult>> _inFlightFetches = {};
+
   final Dio _dio;
   final SharedPreferences _prefs;
   final KeyValueStore _store;
@@ -66,6 +79,10 @@ class M3UParserService {
   final Future<Directory> Function() _downloadDirectoryProvider;
   final String? _sourceId;
   final bool _isWeb;
+
+  /// How long [fetchPlaylistOutcome] waits on a download before reporting
+  /// the source unavailable. The download itself keeps running.
+  final Duration loadTimeout;
   final AiroWorkerExecutor workerExecutor;
 
   M3UParserService({
@@ -80,6 +97,7 @@ class M3UParserService {
     // time, so this is the only way to exercise the web fetch path (no
     // filesystem) on the VM test runner.
     bool? isWeb,
+    this.loadTimeout = defaultLoadTimeout,
     this.workerExecutor = const AiroWorkerExecutor(),
     // Keep the public constructor API as `dio`/`prefs` instead of exposing
     // private field names to callers.
@@ -128,6 +146,13 @@ class M3UParserService {
   /// [PlaylistFetchOutcome.sourceUnavailable] is true only when the fetch
   /// failed and no cached copy could stand in for it, so a caller can
   /// distinguish "this source is down" from "this source is empty".
+  ///
+  /// A cached copy is returned at once, even past its 24-hour validity: a
+  /// stale copy starts a background refresh instead of holding startup on a
+  /// full download and parse (#2157). A download that has not finished within
+  /// the load timeout is reported as unavailable so the caller can leave its
+  /// spinner and offer Retry; the download keeps running and fills the cache,
+  /// so that Retry is served from it.
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
   }) async {
@@ -137,21 +162,28 @@ class M3UParserService {
     }
 
     if (!forceRefresh) {
-      final cached = await _loadFromCache();
-      if (cached != null && cached.isNotEmpty) {
-        return PlaylistFetchOutcome.loaded(cached);
+      final cached = await _readCache();
+      if (cached != null && cached.channels.isNotEmpty) {
+        if (cached.isStale) {
+          _refreshInBackground(playlistUrl);
+        }
+        return PlaylistFetchOutcome.loaded(cached.channels);
       }
     }
 
     var fetchFailed = false;
     try {
-      final result = await _fetchAndParse(playlistUrl);
+      final result = await _sharedFetch(playlistUrl).timeout(loadTimeout);
       if (result.channels.isNotEmpty) {
-        if (!result.fromCache) {
-          await _saveToCache(result.channels);
-        }
         return PlaylistFetchOutcome.loaded(result.channels);
       }
+    } on TimeoutException {
+      fetchFailed = true;
+      developer.log(
+        'User playlist load exceeded ${loadTimeout.inSeconds}s; '
+        'continuing in the background.',
+        name: 'platform_playlist_import',
+      );
     } catch (_) {
       fetchFailed = true;
       developer.log(
@@ -160,7 +192,8 @@ class M3UParserService {
       );
     }
 
-    final cached = await _loadFromCache();
+    // Any cached copy, however old, beats an error state.
+    final cached = await _loadFromCache(ignoreExpiry: true);
     if (cached != null && cached.isNotEmpty) {
       return PlaylistFetchOutcome.loaded(cached);
     }
@@ -168,6 +201,60 @@ class M3UParserService {
     return fetchFailed
         ? const PlaylistFetchOutcome.unavailable()
         : const PlaylistFetchOutcome.empty();
+  }
+
+  /// Wait for every download still running in the background. Tests only.
+  @visibleForTesting
+  static Future<void> debugWaitForInFlightFetches() async {
+    while (_inFlightFetches.isNotEmpty) {
+      await Future.wait(
+        _inFlightFetches.values.map(
+          (fetch) => fetch.then<void>((_) {}, onError: (Object _) {}),
+        ),
+      );
+    }
+  }
+
+  void _refreshInBackground(String url) {
+    _sharedFetch(url).then<void>(
+      (_) {},
+      onError: (Object _) {
+        developer.log(
+          'Background playlist refresh failed; keeping the cached copy.',
+          name: 'platform_playlist_import',
+        );
+      },
+    );
+  }
+
+  /// Download, parse, and persist [url], joining a run already in flight for
+  /// this cache namespace instead of starting a second one.
+  Future<_PlaylistFetchResult> _sharedFetch(String url) {
+    final key = '$_cacheFileName|$url';
+    final running = _inFlightFetches[key];
+    if (running != null) return running;
+
+    final fetch = _fetchParseAndPersist(url);
+    _inFlightFetches[key] = fetch;
+    fetch.whenComplete(() => _inFlightFetches.remove(key)).ignore();
+    return fetch;
+  }
+
+  Future<_PlaylistFetchResult> _fetchParseAndPersist(String url) async {
+    final result = await _fetchAndParse(url);
+    if (result.channels.isNotEmpty) {
+      if (result.fromCache) {
+        // 304: the cached copy is current again, so stop revalidating it on
+        // every launch for the next validity window.
+        await _store.setInt(
+          _cacheTimestampKey,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+      } else {
+        await _saveToCache(result.channels);
+      }
+    }
+    return result;
   }
 
   /// Return the configured user playlist URL, if any.
@@ -204,10 +291,12 @@ class M3UParserService {
   /// Shared by [_fetchAndParse] (used by [fetchPlaylist]) and
   /// [fetchPlaylistWithProgress] so both observe identical request behavior;
   /// neither the request semantics nor [fetchPlaylist]'s callers change.
-  Future<Options> _playlistRequestOptions() async {
+  Future<Options> _playlistRequestOptions({bool conditional = true}) async {
     final headers = <String, String>{'Accept-Encoding': 'gzip, deflate'};
-    final etag = await _store.getString(_cacheEtagKey);
-    final lastModified = await _store.getString(_cacheLastModifiedKey);
+    final etag = conditional ? await _store.getString(_cacheEtagKey) : null;
+    final lastModified = conditional
+        ? await _store.getString(_cacheLastModifiedKey)
+        : null;
     if (etag != null && etag.isNotEmpty) {
       headers[HttpHeaders.ifNoneMatchHeader] = etag;
     }
@@ -230,8 +319,11 @@ class M3UParserService {
   /// body as a Dart string first. Web has no filesystem — `dart:io`
   /// File/Directory calls throw `UnsupportedError` there — so web keeps the
   /// body in memory and parses it through the pure-Dart fallback path.
-  Future<_PlaylistSource> _fetchPlaylistSource(String url) async {
-    final options = await _playlistRequestOptions();
+  Future<_PlaylistSource> _fetchPlaylistSource(
+    String url, {
+    bool conditional = true,
+  }) async {
+    final options = await _playlistRequestOptions(conditional: conditional);
     if (_isWeb) {
       final response = await _dio.get<String>(
         url,
@@ -267,8 +359,16 @@ class M3UParserService {
   }
 
   /// Fetch and parse M3U from URL.
-  Future<_PlaylistFetchResult> _fetchAndParse(String url) async {
-    final source = await _fetchPlaylistSource(url);
+  ///
+  /// A 304 with no usable cached copy (deleted or corrupt) drops the stored
+  /// validators and fetches once more unconditionally. Without that, the
+  /// server keeps answering 304 to a copy the app no longer has and the
+  /// source fails on every launch until app data is cleared (#2157).
+  Future<_PlaylistFetchResult> _fetchAndParse(
+    String url, {
+    bool conditional = true,
+  }) async {
+    final source = await _fetchPlaylistSource(url, conditional: conditional);
     final response = source.response;
 
     try {
@@ -276,6 +376,10 @@ class M3UParserService {
         final cached = await _loadFromCache(ignoreExpiry: true);
         if (cached != null && cached.isNotEmpty) {
           return _PlaylistFetchResult(channels: cached, fromCache: true);
+        }
+        await _clearHttpValidators();
+        if (conditional) {
+          return _fetchAndParse(url, conditional: false);
         }
         throw Exception('Playlist not modified but no cache is available');
       }
@@ -341,6 +445,9 @@ class M3UParserService {
         if (response.statusCode == HttpStatus.notModified) {
           final cached = await _loadFromCache(ignoreExpiry: true);
           if (cached == null || cached.isEmpty) {
+            // Drop the validators so the next attempt is unconditional
+            // instead of failing on the same 304 again (#2157).
+            await _clearHttpValidators();
             throw Exception('Playlist not modified but no cache is available');
           }
           yield* _emitCacheHitThroughReady(cached);
@@ -547,33 +654,47 @@ class M3UParserService {
 
   /// Load channels from structured cache without reparsing the M3U payload.
   Future<List<IPTVChannel>?> _loadFromCache({bool ignoreExpiry = false}) async {
+    final cached = await _readCache();
+    if (cached == null) return null;
+    if (!ignoreExpiry && cached.isStale) return null;
+    return cached.channels;
+  }
+
+  /// Read the structured cache whatever its age.
+  ///
+  /// An unreadable or missing cache file is discarded together with its
+  /// timestamp and HTTP validators, so the next fetch downloads a fresh copy
+  /// rather than revalidating one that is gone (#2157).
+  Future<_CachedPlaylist?> _readCache() async {
     await _store.remove(_legacyCacheKey);
 
     final timestamp = await _store.getInt(_cacheTimestampKey);
     if (timestamp == null) return null;
 
     final cacheTime = DateTime.fromMillisecondsSinceEpoch(timestamp);
-    if (!ignoreExpiry &&
-        DateTime.now().difference(cacheTime) > _cacheValidity) {
-      return null;
-    }
+    final isStale = DateTime.now().difference(cacheTime) > _cacheValidity;
 
     try {
       final file = await _cacheFile();
-      if (!file.existsSync()) return null;
+      if (!file.existsSync()) {
+        await clearCache();
+        return null;
+      }
 
-      return workerExecutor.run<List<IPTVChannel>>(
+      final channels = await workerExecutor.run<List<IPTVChannel>>(
         debugName: 'm3u_playlist_cache_decode',
         kind: AiroWorkerJobKind.playlistImport,
         computation: () => _readChannelCacheFile(file.path),
       );
+      return _CachedPlaylist(channels: channels, isStale: isStale);
     } catch (error, stackTrace) {
       developer.log(
-        'Channel cache read failed.',
+        'Channel cache read failed; discarding it.',
         name: 'platform_playlist_import',
         error: error,
         stackTrace: stackTrace,
       );
+      await clearCache();
       return null;
     }
   }
@@ -619,6 +740,11 @@ class M3UParserService {
     }
   }
 
+  Future<void> _clearHttpValidators() async {
+    await _store.remove(_cacheEtagKey);
+    await _store.remove(_cacheLastModifiedKey);
+  }
+
   Future<void> _saveHttpValidators(Headers headers) async {
     await _setOrRemove(_cacheEtagKey, headers.value(HttpHeaders.etagHeader));
     await _setOrRemove(
@@ -645,6 +771,13 @@ class M3UParserService {
       );
     }
   }
+}
+
+class _CachedPlaylist {
+  const _CachedPlaylist({required this.channels, required this.isStale});
+
+  final List<IPTVChannel> channels;
+  final bool isStale;
 }
 
 class _PlaylistFetchResult {

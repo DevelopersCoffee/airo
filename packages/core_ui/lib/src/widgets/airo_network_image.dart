@@ -3,6 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:platform_device_profile/platform_device_profile.dart';
 
+import 'airo_network_image_load_limiter.dart';
+
+export 'airo_network_image_load_limiter.dart';
+
 typedef AiroImageFallbackBuilder =
     Widget Function(BuildContext context, Object error, StackTrace? stackTrace);
 
@@ -82,6 +86,43 @@ class AiroNetworkImage extends StatelessWidget {
           devicePixelRatio: devicePixelRatio,
         );
 
+        final limiter = AiroNetworkImageLoadLimiter.instance;
+        final resolvedWidth = _clampCacheDimension(cacheWidth);
+        final resolvedHeight = _clampCacheDimension(cacheHeight);
+        final loadingBuilder = placeholderBuilder == null
+            ? null
+            : (BuildContext context, Widget child, ImageChunkEvent? progress) {
+                if (progress == null) return child;
+                return placeholderBuilder!(context);
+              };
+        final imageErrorBuilder = errorBuilder == null
+            ? null
+            : (BuildContext context, Object error, StackTrace? stackTrace) {
+                return errorBuilder!(context, error, stackTrace);
+              };
+
+        if (limiter.maxConcurrent != null) {
+          return Image(
+            image: ResizeImage.resizeIfNeeded(
+              resolvedWidth,
+              resolvedHeight,
+              AiroThrottledNetworkImage(
+                normalizedUri.toString(),
+                limiter: limiter,
+              ),
+            ),
+            width: width,
+            height: height,
+            fit: fit,
+            alignment: alignment,
+            semanticLabel: semanticLabel,
+            excludeFromSemantics: excludeFromSemantics,
+            filterQuality: filterQuality,
+            loadingBuilder: loadingBuilder,
+            errorBuilder: imageErrorBuilder,
+          );
+        }
+
         return Image.network(
           normalizedUri.toString(),
           width: width,
@@ -91,19 +132,10 @@ class AiroNetworkImage extends StatelessWidget {
           semanticLabel: semanticLabel,
           excludeFromSemantics: excludeFromSemantics,
           filterQuality: filterQuality,
-          cacheWidth: _clampCacheDimension(cacheWidth),
-          cacheHeight: _clampCacheDimension(cacheHeight),
-          loadingBuilder: placeholderBuilder == null
-              ? null
-              : (context, child, progress) {
-                  if (progress == null) return child;
-                  return placeholderBuilder!(context);
-                },
-          errorBuilder: errorBuilder == null
-              ? null
-              : (context, error, stackTrace) {
-                  return errorBuilder!(context, error, stackTrace);
-                },
+          cacheWidth: resolvedWidth,
+          cacheHeight: resolvedHeight,
+          loadingBuilder: loadingBuilder,
+          errorBuilder: imageErrorBuilder,
         );
       },
     );
@@ -247,11 +279,16 @@ class AiroImageCacheBudget {
       AiroRuntimeMemoryBudgetPolicy.constrainedTvImageCacheMb *
       AiroRuntimeMemoryBudgetPolicy.bytesPerMb;
 
+  /// Concurrent network image loads allowed on constrained TV profiles.
+  static const int androidTvMaxConcurrentLoads = 4;
+
   static void configureAndroidTv({
     AiroRuntimeMemoryBudget? memoryBudget,
     int? maximumSize,
     int? maximumSizeBytes,
+    int maxConcurrentLoads = androidTvMaxConcurrentLoads,
   }) {
+    AiroNetworkImageLoadLimiter.instance.maxConcurrent = maxConcurrentLoads;
     final effectiveBudget =
         memoryBudget ??
         AiroRuntimeMemoryBudgetPolicy.androidTvConstrainedBudget;
