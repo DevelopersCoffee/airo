@@ -89,6 +89,107 @@ final xmltvSourceConfigProvider = FutureProvider<XmltvSourceConfig?>((
   return ref.watch(xmltvSourceStoreProvider).load();
 });
 
+/// Every configured guide source (system and user), for the guide health
+/// panel (#2163).
+final xmltvSourcesProvider = FutureProvider<List<XmltvSourceConfig>>((
+  ref,
+) async {
+  return ref.watch(xmltvSourceStoreProvider).loadAll();
+});
+
+/// Refreshes every configured guide source now: the user's XMLTV URL and,
+/// when the built-in guide comes from the published manifest, its shards
+/// for the countries in the loaded playlist. Failures stay recorded per
+/// source; the last good guide is kept (#2163).
+final guideManualRefreshProvider = Provider<Future<void> Function()>((ref) {
+  return () async {
+    final service = ref.read(xmltvSourceRefreshServiceProvider);
+    final sources = await ref.read(xmltvSourceStoreProvider).loadAll();
+    await service.refreshConfiguredSources();
+
+    final manifest = sources.where(isSystemManifestSource).firstOrNull;
+    if (manifest != null) {
+      final channels = await ref.read(iptvChannelsProvider.future);
+      final countries = {
+        for (final channel in channels)
+          if (channel.country != null && channel.country!.isNotEmpty)
+            channel.country!.toUpperCase(),
+      };
+      if (countries.isNotEmpty) {
+        try {
+          await service.refreshSystemGuidesForCountries(
+            manifestUrl: manifest.url,
+            countries: countries,
+          );
+        } on Object catch (error) {
+          await ref
+              .read(xmltvSourceStoreProvider)
+              .recordRefreshError(
+                error.toString(),
+                kind: XmltvSourceKind.system,
+              );
+        }
+      }
+    }
+    ref.invalidate(xmltvSourcesProvider);
+    ref.invalidate(xmltvSourceConfigProvider);
+    ref.invalidate(guidePagedWindowProvider);
+  };
+});
+
+/// Preference key for [guideTimeOffsetProvider], in whole minutes.
+const String guideTimeOffsetMinutesKey = 'iptv_guide_time_offset_minutes';
+
+/// Largest correction the guide time offset accepts in either direction.
+const Duration guideTimeOffsetLimit = Duration(hours: 12);
+
+/// User correction for a guide that runs ahead of or behind local time,
+/// applied to every XMLTV source through
+/// [MutableXmltvCompactEpgRepository.timeOffset] (#2163).
+final guideTimeOffsetProvider =
+    NotifierProvider<GuideTimeOffsetNotifier, Duration>(
+      GuideTimeOffsetNotifier.new,
+    );
+
+class GuideTimeOffsetNotifier extends Notifier<Duration> {
+  @override
+  Duration build() {
+    int minutes;
+    try {
+      minutes =
+          ref
+              .watch(sharedPreferencesProvider)
+              .getInt(guideTimeOffsetMinutesKey) ??
+          0;
+    } on Object {
+      // Shells and tests without preferences get an uncorrected guide rather
+      // than an EPG that fails to load.
+      minutes = 0;
+    }
+    final offset = _clamp(Duration(minutes: minutes));
+    ref.read(mutableXmltvCompactEpgRepositoryProvider).timeOffset = offset;
+    return offset;
+  }
+
+  Future<void> set(Duration offset) async {
+    final clamped = _clamp(offset);
+    ref.read(mutableXmltvCompactEpgRepositoryProvider).timeOffset = clamped;
+    state = clamped;
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (clamped == Duration.zero) {
+      await prefs.remove(guideTimeOffsetMinutesKey);
+    } else {
+      await prefs.setInt(guideTimeOffsetMinutesKey, clamped.inMinutes);
+    }
+  }
+
+  static Duration _clamp(Duration offset) {
+    if (offset > guideTimeOffsetLimit) return guideTimeOffsetLimit;
+    if (offset < -guideTimeOffsetLimit) return -guideTimeOffsetLimit;
+    return offset;
+  }
+}
+
 final guideWindowDurationProvider = StateProvider<Duration>(
   (ref) => const Duration(hours: 3),
 );
@@ -203,6 +304,7 @@ class GuidePagedWindowNotifier extends Notifier<GuidePagedWindowState> {
 
   @override
   GuidePagedWindowState build() {
+    ref.watch(guideTimeOffsetProvider);
     ref.watch(iptvChannelsProvider.future);
     ref.watch(guideEpgOverridesProvider.future);
     ref.watch(hiddenGroupIdsProvider.future);

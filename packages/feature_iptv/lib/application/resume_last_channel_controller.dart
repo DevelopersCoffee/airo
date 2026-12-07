@@ -11,6 +11,12 @@ final resumeLookupTimeoutProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 10),
 );
 
+/// Upper bound on the resume tune itself. A stream that never opens must not
+/// hold the TV resume splash, and with it the D-pad, indefinitely (#2157).
+final resumeTuneTimeoutProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 15),
+);
+
 final playChannelDelegateProvider =
     Provider<Future<void> Function(IPTVChannel)>((ref) {
       return (channel) =>
@@ -37,7 +43,9 @@ class ResumeLastChannelController extends StateNotifier<ResumeStatus> {
       }
 
       state = ResumeStatus.tuning;
-      await _ref.read(playChannelDelegateProvider)(target);
+      await _ref
+          .read(playChannelDelegateProvider)(target)
+          .timeout(_ref.read(resumeTuneTimeoutProvider));
       if (mounted) state = ResumeStatus.done;
     } catch (_) {
       if (mounted) state = ResumeStatus.failed;
