@@ -22,12 +22,43 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 | `SnapshotSource` / `BackupTarget` contracts | done |
 | `SqliteSnapshotSource` (`VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback, crash recovery) | done |
 | `LocalDirectoryTarget`, `DocumentBackupTarget` (share sheet / save dialog / picker), single-file `.airobackup` format | done |
-| `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload) | phase 2 |
-| SQLCipher re-key export | phase 2 |
+| `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload, upload-then-delete) | done |
+| `LocalBackupService` (end-to-end pipeline, size limits, conflict confirmation, migration flag) | done |
+| SQLCipher snapshots (one-off key via `sqlcipher_export`, re-keyed to the device key on restore) | done |
 
 A **Security & Trust review** of the crypto choices, KDF parameters, key
 handling, OAuth scope, manifest fields and logging is required before the
 first release.
+
+## Backing up and restoring
+
+```dart
+final backups = LocalBackupService(
+  appId: 'com.developerscoffee.airo',
+  deviceId: installId, // random per install, never a hardware id
+  source: sqliteSource,
+  cipher: BackupCipher(),
+  workDirectory: appPrivateTempDir, // excluded from OS backup
+  lastSync: prefsLastSyncStore,
+  limits: const BackupSizeLimits(), // 25 MB soft warning, 256 MB hard cap
+);
+
+switch (await backups.backUp(target: target, passphrase: passphrase)) {
+  case BackupCompleted(:final overSoftLimit): ...
+  case BackupNeedsConfirmation(:final remote, :final local):
+    // Show both timestamps; on confirm call backUp(..., overwriteNewerRemote: true).
+}
+
+switch (await backups.restore(target: target, passphrase: passphrase)) {
+  case RestoreNothingFound(): ...
+  case RestoreCompleted(:final match): // needsMigration -> app's migration hook
+}
+```
+
+Wrong passphrases, altered files, other apps' backups, newer schemas and
+over-cap sizes all fail before local data is touched. Plaintext exists only
+in `workDirectory` and is deleted when each call ends. Both calls take a
+`BackupCancelToken` and report `BackupProgress` stages.
 
 ## SQLite snapshots (native only)
 
@@ -55,6 +86,23 @@ await source.recoverInterruptedRestore();
   old files back and throws `RestoreRolledBackException`.
 - SQLite work runs through `runOffMain` (`core_workers`).
 
+### SQLCipher
+
+Pass `atRestKey` when the live database is encrypted. The snapshot is
+written with `ATTACH ... KEY` + `sqlcipher_export()` under a random one-off
+32-byte key, so no plaintext copy touches disk, not even in the cache. That
+key travels only inside the AES-GCM ciphertext (payload `AIROSKY` + `0x01`,
+key, file). The device's own at-rest key is never part of a backup. On
+restore the snapshot is re-exported under this device's key before the swap,
+so a backup restores onto a device with a different key. The app must link
+SQLCipher (`source: system, name: sqlcipher` in its sqlite3 hook options, or
+a bundled SQLCipher); with a key and plain SQLite the source throws
+`StateError` instead of writing plaintext.
+
+Running the SQLCipher tests: install libsqlcipher, set `name: sqlcipher`
+under `hooks.user_defines.sqlite3` in this package's `pubspec.yaml`, and run
+`flutter test`. CI links plain SQLite and skips them.
+
 ## Backup files and local targets
 
 A backup file (`.airobackup`, `application/octet-stream`) is self-contained:
@@ -73,6 +121,30 @@ the app slug and a UTC stamp, for example
   `feature_iptv`'s `PlatformBackupDocumentGateway` does), so this package
   adds no plugin to any flavor. A dismissed sheet or picker throws
   `BackupCancelledException`.
+
+## Google Drive appDataFolder
+
+```dart
+final target = GoogleDriveAppDataTarget(
+  // From the app's own sign-in, requesting kDriveAppDataScope only.
+  accessToken: () async => (await account.authHeaders)['Authorization']!
+      .substring('Bearer '.length),
+);
+```
+
+- Scope `https://www.googleapis.com/auth/drive.appdata` only: a hidden
+  per-app folder in the user's own Drive. No other Drive file is visible.
+- One `.airobackup` file per backup. `readLatestManifest` fetches only the
+  first bytes with a `Range` request, so the conflict check needs no
+  passphrase and no full download.
+- Resumable upload in 256 KiB-multiple chunks (default 2 MiB); a `308`
+  resumes from the confirmed offset; cancel is checked between chunks and
+  abandons the session. Older backups beyond `keep` are deleted only after
+  the new file is confirmed.
+- `401`/`403` -> `BackupAuthException` (sign in again); anything else ->
+  `BackupTransportException`. Neither message carries a file id or token.
+- HTTP goes through `DriveHttp`; the default `IoDriveHttp` uses `dart:io`,
+  so the package adds no HTTP dependency.
 
 ## Encryption
 

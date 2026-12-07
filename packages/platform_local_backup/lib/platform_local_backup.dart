@@ -12,3 +12,5 @@ export 'src/backup_manifest.dart';
 export 'src/conflict_guard.dart';
 export 'src/contracts.dart';
 export 'src/file_targets.dart';
+export 'src/google_drive_target.dart';
+export 'src/local_backup_service.dart';

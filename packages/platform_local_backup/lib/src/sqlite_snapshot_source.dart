@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:core_workers/core_workers.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -25,6 +27,16 @@ const List<String> _sidecarSuffixes = ['-wal', '-shm', '-journal'];
 /// [RestoreRolledBackException]. The caller owns the live connection and
 /// must close it in [closeDatabase] and reopen it in [reopenDatabase].
 ///
+/// SQLCipher: pass [atRestKey] when the live database is encrypted. The
+/// snapshot is then written with `ATTACH ... KEY` + `sqlcipher_export()`
+/// under a random one-off key ([BackupSnapshot.fileKey]), so no plaintext
+/// copy ever touches disk. On restore the snapshot is re-exported under the
+/// device's at-rest key before the swap. The at-rest key never leaves the
+/// device and is never part of a backup. The app must link SQLCipher (for
+/// example `source: system, name: sqlcipher` in its sqlite3 hook options);
+/// using a key without it throws [StateError] rather than silently writing
+/// plaintext.
+///
 /// Not available on web: this library needs `dart:ffi` SQLite and `dart:io`.
 /// Import it from `package:platform_local_backup/sqlite_snapshot_source.dart`
 /// only on native code paths.
@@ -35,7 +47,12 @@ class SqliteSnapshotSource implements SnapshotSource {
     this.closeDatabase,
     this.reopenDatabase,
     this.runOffMainIsolate = true,
+    this.atRestKey,
   });
+
+  /// Returns the live database's SQLCipher key (the `PRAGMA key` passphrase,
+  /// or `x'<hex>'` for a raw key). Null for a plain SQLite database.
+  final Future<String> Function()? atRestKey;
 
   /// The live database file.
   final File databaseFile;
@@ -63,14 +80,16 @@ class SqliteSnapshotSource implements SnapshotSource {
     );
     final source = databaseFile.path;
     final targetPath = target.path;
+    final liveKey = await atRestKey?.call();
     try {
-      final version = await _run(
-        () => _vacuumIntoAndVerify(source, targetPath),
+      final (version, fileKey) = await _run(
+        () => _snapshot(source, targetPath, liveKey),
         'local-backup-snapshot',
       );
       return BackupSnapshot(
         file: target,
         schemaVersion: version == 0 ? schemaVersion : version,
+        fileKey: fileKey,
       );
     } catch (_) {
       if (await target.exists()) await target.delete();
@@ -81,12 +100,32 @@ class SqliteSnapshotSource implements SnapshotSource {
   @override
   Future<void> restore(BackupSnapshot snapshot) async {
     final snapshotPath = snapshot.file.path;
+    final fileKey = snapshot.fileKey;
+    final snapshotKey = fileKey == null ? null : _rawKey(fileKey);
     final backupVersion = await _run(
-      () => _verify(snapshotPath),
+      () => _verify(snapshotPath, snapshotKey),
       'local-backup-verify',
     );
     if (backupVersion > schemaVersion) {
       throw NewerSchemaBackupException(backupVersion, schemaVersion);
+    }
+
+    // Re-encrypt for this device before anything is moved.
+    final liveKey = await atRestKey?.call();
+    var incoming = snapshot.file;
+    if (snapshotKey != null || liveKey != null) {
+      final prepared = '$snapshotPath.device';
+      try {
+        await _run(
+          () => _export(snapshotPath, snapshotKey, prepared, liveKey),
+          'local-backup-rekey',
+        );
+      } catch (_) {
+        await _deleteIfExists(prepared);
+        rethrow;
+      }
+      await snapshot.dispose();
+      incoming = File(prepared);
     }
 
     await closeDatabase?.call();
@@ -103,9 +142,10 @@ class SqliteSnapshotSource implements SnapshotSource {
           moved.add(suffix);
         }
       }
-      await _moveFile(snapshot.file, live);
-      await _run(() => _verify(live), 'local-backup-verify-live');
+      await _moveFile(incoming, live);
+      await _run(() => _verify(live, liveKey), 'local-backup-verify-live');
     } catch (_) {
+      await _deleteIfExists(incoming.path);
       await _rollBack(live, moved);
       await reopenDatabase?.call();
       throw const RestoreRolledBackException();
@@ -162,22 +202,84 @@ Future<void> _moveFile(File from, String to) async {
   }
 }
 
-int _vacuumIntoAndVerify(String source, String target) {
-  final db = sqlite3.open(source, mode: OpenMode.readOnly);
+/// Writes a consistent snapshot; returns its `user_version` and, for an
+/// encrypted database, the one-off key the snapshot is encrypted with.
+(int, Uint8List?) _snapshot(String source, String target, String? liveKey) {
+  if (liveKey == null) {
+    final db = sqlite3.open(source, mode: OpenMode.readOnly);
+    try {
+      db.execute('VACUUM INTO ?', [target]);
+    } finally {
+      db.close();
+    }
+    return (_verify(target, null), null);
+  }
+  final fileKey = _randomKey();
+  _export(source, liveKey, target, _rawKey(fileKey));
+  return (_verify(target, _rawKey(fileKey)), fileKey);
+}
+
+/// Copies [source] into a new [target] with `sqlcipher_export`, decrypting
+/// with [sourceKey] and encrypting with [targetKey] (null = plain), and
+/// carries `user_version` over.
+void _export(
+  String source,
+  String? sourceKey,
+  String target,
+  String? targetKey,
+) {
+  final db = sqlite3.open(source);
   try {
-    db.execute('VACUUM INTO ?', [target]);
+    _requireSqlCipher(db);
+    if (sourceKey != null) db.execute('PRAGMA key = ${_quote(sourceKey)}');
+    final version = db.select('PRAGMA user_version').first.values.first as int;
+    db.execute('ATTACH DATABASE ? AS backup_export KEY ?', [
+      target,
+      targetKey ?? '',
+    ]);
+    try {
+      db.select("SELECT sqlcipher_export('backup_export')");
+      db.execute('PRAGMA backup_export.user_version = $version');
+    } finally {
+      db.execute('DETACH DATABASE backup_export');
+    }
+  } on SqliteException {
+    throw const SnapshotCorruptException();
   } finally {
     db.close();
   }
-  return _verify(target);
 }
 
+void _requireSqlCipher(Database db) {
+  if (db.select('PRAGMA cipher_version').isEmpty) {
+    throw StateError(
+      'An encryption key was given but SQLCipher is not linked; refusing to '
+      'write an unencrypted copy.',
+    );
+  }
+}
+
+Uint8List _randomKey() {
+  final random = Random.secure();
+  return Uint8List.fromList(List.generate(32, (_) => random.nextInt(256)));
+}
+
+/// SQLCipher raw-key form: `x'<64 hex>'`, which skips the KDF.
+String _rawKey(Uint8List key) =>
+    "x'${key.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}'";
+
+String _quote(String value) => "'${value.replaceAll("'", "''")}'";
+
 /// Runs `integrity_check` and returns `user_version`.
-int _verify(String path) {
+int _verify(String path, String? key) {
   if (!File(path).existsSync()) throw const SnapshotCorruptException();
   Database? db;
   try {
     db = sqlite3.open(path, mode: OpenMode.readOnly);
+    if (key != null) {
+      _requireSqlCipher(db);
+      db.execute('PRAGMA key = ${_quote(key)}');
+    }
     final rows = db.select('PRAGMA integrity_check');
     final ok = rows.length == 1 && rows.first.values.first.toString() == 'ok';
     if (!ok) throw const SnapshotCorruptException();

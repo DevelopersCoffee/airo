@@ -81,3 +81,20 @@ final class BackupCancelledException extends LocalBackupException {
 final class NotABackupFileException extends LocalBackupException {
   const NotABackupFileException() : super('This file is not a backup.');
 }
+
+/// The cloud account sign-in expired or lacks the needed scope. Sign in
+/// again; local data is untouched.
+final class BackupAuthException extends LocalBackupException {
+  const BackupAuthException()
+    : super('Sign in again to reach your backup storage.');
+}
+
+/// The backup storage could not be reached or refused the request. Nothing
+/// was lost; try again later.
+final class BackupTransportException extends LocalBackupException {
+  const BackupTransportException(this.statusCode)
+    : super('Your backup storage could not be reached. Try again later.');
+
+  /// HTTP status, or null for a network failure.
+  final int? statusCode;
+}
