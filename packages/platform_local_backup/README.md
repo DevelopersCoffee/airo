@@ -1,0 +1,130 @@
+# platform_local_backup
+
+Offline-first, user-owned backup and restore for DevelopersCoffee apps (#2166).
+
+Data stays in a local SQLite database. If the user opts in, an encrypted
+snapshot goes somewhere **they** control: a file they save or share, or the
+hidden app-data folder of **their own** Google Drive. No DevelopersCoffee
+server is in the path, and the app works fully offline without signing in.
+
+```
+backup:  snapshot -> verify -> encrypt (client-side) -> manifest -> upload
+restore: download -> verify size/hash -> decrypt -> integrity check -> atomic swap
+```
+
+## Status
+
+| Piece | State |
+|---|---|
+| `BackupManifest` (versioned, PII-free, clear) | done |
+| `BackupCipher` (AES-256-GCM, PBKDF2-HMAC-SHA256 600k floor, manifest bound as AAD) | done |
+| `checkUpload` single-active-device conflict rule | done |
+| `SnapshotSource` / `BackupTarget` contracts | done |
+| `SqliteSnapshotSource` (online backup API / `VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback) | next |
+| `LocalFileTarget`, `ShareSheetTarget` | next |
+| `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload) | phase 2 |
+| SQLCipher re-key export | phase 2 |
+
+A **Security & Trust review** of the crypto choices, KDF parameters, key
+handling, OAuth scope, manifest fields and logging is required before the
+first release.
+
+## Encryption
+
+- AES-256-GCM. The key is derived from a passphrase only the user holds, using
+  PBKDF2-HMAC-SHA256 with at least 600,000 iterations (OWASP 2023). Key
+  derivation runs off the UI isolate.
+- The manifest's identity fields (`format_version`, `app_id`,
+  `schema_version`, `created_at`, `device_id`) are the cipher's associated
+  data. Editing them makes decryption fail.
+- Restores refuse a manifest below the iteration floor, so the clear manifest
+  cannot be edited to downgrade the work factor.
+- A wrong passphrase, an altered blob or an edited manifest fails closed with
+  `BackupKeyRejectedException` or `BackupIntegrityException`. Local data is not
+  touched.
+
+### Never put these in a snapshot
+
+Keystore/Keychain keys, `flutter_secure_storage` contents, auth tokens, store
+receipts (RevenueCat/Play), and SQLCipher at-rest keys. The app re-derives or
+re-creates them after a restore.
+
+## Manifest
+
+```json
+{
+  "format_version": 1,
+  "app_id": "com.developerscoffee.airo",
+  "schema_version": 7,
+  "created_at": "2026-12-07T05:00:00.000Z",
+  "device_id": "<random per-install id>",
+  "size_bytes": 123456,
+  "sha256": "<hex sha256 of the ciphertext>",
+  "kdf": {"algorithm": "pbkdf2-hmac-sha256", "iterations": 600000, "salt": "<b64>"},
+  "cipher": {"algorithm": "aes-256-gcm", "nonce": "<b64>"}
+}
+```
+
+`device_id` is a random per-install id, never a hardware id. The manifest
+carries no PII.
+
+## Conflicts
+
+Single active device. Before upload, read the remote manifest and call
+`checkUpload`. A remote snapshot newer than the last one this install wrote or
+restored returns `UploadNeedsConfirmation`. Show both timestamps and device
+labels and only overwrite after the user confirms. Multi-device merge is out
+of scope for v1.
+
+## Turn off Android auto-backup in every adopting app
+
+Otherwise Google's device backup becomes a second, unencrypted backup path the
+user never chose.
+
+`AndroidManifest.xml`:
+
+```xml
+<application
+    android:allowBackup="false"
+    android:fullBackupContent="@xml/full_backup_content"
+    android:dataExtractionRules="@xml/data_extraction_rules"
+    ...>
+```
+
+`res/xml/data_extraction_rules.xml` (Android 12+):
+
+```xml
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="root" />
+    <exclude domain="file" />
+    <exclude domain="database" />
+    <exclude domain="sharedpref" />
+    <exclude domain="external" />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="root" />
+    <exclude domain="file" />
+    <exclude domain="database" />
+    <exclude domain="sharedpref" />
+    <exclude domain="external" />
+  </device-transfer>
+</data-extraction-rules>
+```
+
+`res/xml/full_backup_content.xml` (Android 11 and lower):
+
+```xml
+<full-backup-content>
+  <exclude domain="root" />
+  <exclude domain="file" />
+  <exclude domain="database" />
+  <exclude domain="sharedpref" />
+  <exclude domain="external" />
+</full-backup-content>
+```
+
+## Logging
+
+Errors carry fixed, user-safe messages. Nothing in this library logs
+analytics events, PII, file contents, keys, tokens or Drive file ids.
