@@ -23,11 +23,42 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 | `SqliteSnapshotSource` (`VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback, crash recovery) | done |
 | `LocalDirectoryTarget`, `DocumentBackupTarget` (share sheet / save dialog / picker), single-file `.airobackup` format | done |
 | `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload, upload-then-delete) | done |
-| SQLCipher re-key export | phase 2 |
+| `LocalBackupService` (end-to-end pipeline, size limits, conflict confirmation, migration flag) | done |
+| SQLCipher snapshots (one-off key via `sqlcipher_export`, re-keyed to the device key on restore) | done |
 
 A **Security & Trust review** of the crypto choices, KDF parameters, key
 handling, OAuth scope, manifest fields and logging is required before the
 first release.
+
+## Backing up and restoring
+
+```dart
+final backups = LocalBackupService(
+  appId: 'com.developerscoffee.airo',
+  deviceId: installId, // random per install, never a hardware id
+  source: sqliteSource,
+  cipher: BackupCipher(),
+  workDirectory: appPrivateTempDir, // excluded from OS backup
+  lastSync: prefsLastSyncStore,
+  limits: const BackupSizeLimits(), // 25 MB soft warning, 256 MB hard cap
+);
+
+switch (await backups.backUp(target: target, passphrase: passphrase)) {
+  case BackupCompleted(:final overSoftLimit): ...
+  case BackupNeedsConfirmation(:final remote, :final local):
+    // Show both timestamps; on confirm call backUp(..., overwriteNewerRemote: true).
+}
+
+switch (await backups.restore(target: target, passphrase: passphrase)) {
+  case RestoreNothingFound(): ...
+  case RestoreCompleted(:final match): // needsMigration -> app's migration hook
+}
+```
+
+Wrong passphrases, altered files, other apps' backups, newer schemas and
+over-cap sizes all fail before local data is touched. Plaintext exists only
+in `workDirectory` and is deleted when each call ends. Both calls take a
+`BackupCancelToken` and report `BackupProgress` stages.
 
 ## SQLite snapshots (native only)
 
@@ -54,6 +85,23 @@ await source.recoverInterruptedRestore();
   `*.pre-restore`, moves the snapshot in, and checks it. Any failure puts the
   old files back and throws `RestoreRolledBackException`.
 - SQLite work runs through `runOffMain` (`core_workers`).
+
+### SQLCipher
+
+Pass `atRestKey` when the live database is encrypted. The snapshot is
+written with `ATTACH ... KEY` + `sqlcipher_export()` under a random one-off
+32-byte key, so no plaintext copy touches disk, not even in the cache. That
+key travels only inside the AES-GCM ciphertext (payload `AIROSKY` + `0x01`,
+key, file). The device's own at-rest key is never part of a backup. On
+restore the snapshot is re-exported under this device's key before the swap,
+so a backup restores onto a device with a different key. The app must link
+SQLCipher (`source: system, name: sqlcipher` in its sqlite3 hook options, or
+a bundled SQLCipher); with a key and plain SQLite the source throws
+`StateError` instead of writing plaintext.
+
+Running the SQLCipher tests: install libsqlcipher, set `name: sqlcipher`
+under `hooks.user_defines.sqlite3` in this package's `pubspec.yaml`, and run
+`flutter test`. CI links plain SQLite and skips them.
 
 ## Backup files and local targets
 
