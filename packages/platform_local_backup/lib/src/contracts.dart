@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'backup_cipher.dart';
 import 'backup_manifest.dart';
@@ -27,10 +28,19 @@ class BackupCancelToken {
 
 /// A consistent, self-contained snapshot file in app-private storage.
 class BackupSnapshot {
-  const BackupSnapshot({required this.file, required this.schemaVersion});
+  const BackupSnapshot({
+    required this.file,
+    required this.schemaVersion,
+    this.fileKey,
+  });
 
   final File file;
   final int schemaVersion;
+
+  /// For an encrypted (SQLCipher) snapshot: the random one-off 32-byte key
+  /// [file] is encrypted with. It travels only inside the sealed backup and
+  /// is never the device's at-rest key. Null for a plain snapshot.
+  final Uint8List? fileKey;
 
   Future<void> dispose() async {
     if (await file.exists()) await file.delete();

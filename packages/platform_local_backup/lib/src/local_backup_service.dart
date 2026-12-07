@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'backup_cipher.dart';
 import 'backup_errors.dart';
@@ -121,7 +122,10 @@ class LocalBackupService {
 
       onProgress?.call(const BackupProgress(BackupStage.encrypt));
       final sealed = await cipher.seal(
-        plaintext: await snapshot.file.readAsBytes(),
+        plaintext: encodeSnapshotPayload(
+          await snapshot.file.readAsBytes(),
+          fileKey: snapshot.fileKey,
+        ),
         passphrase: passphrase,
         identity: BackupIdentity(
           appId: appId,
@@ -187,7 +191,9 @@ class LocalBackupService {
     _check(cancelToken);
 
     onProgress?.call(const BackupProgress(BackupStage.decrypt));
-    final plaintext = await cipher.open(backup: sealed, passphrase: passphrase);
+    final (bytes, fileKey) = decodeSnapshotPayload(
+      await cipher.open(backup: sealed, passphrase: passphrase),
+    );
     _check(cancelToken);
 
     await workDirectory.create(recursive: true);
@@ -198,9 +204,10 @@ class LocalBackupService {
     final snapshot = BackupSnapshot(
       file: file,
       schemaVersion: manifest.schemaVersion,
+      fileKey: fileKey,
     );
     try {
-      await file.writeAsBytes(plaintext, flush: true);
+      await file.writeAsBytes(bytes, flush: true);
       onProgress?.call(const BackupProgress(BackupStage.verify));
       _check(cancelToken);
       onProgress?.call(const BackupProgress(BackupStage.swap));
@@ -215,4 +222,46 @@ class LocalBackupService {
   static void _check(BackupCancelToken? token) {
     if (token?.isCancelled ?? false) throw const BackupCancelledException();
   }
+}
+
+const List<int> _keyedPayloadMagic = [
+  0x41,
+  0x49,
+  0x52,
+  0x4F,
+  0x53,
+  0x4B,
+  0x59,
+  1,
+];
+const int _fileKeyLength = 32;
+
+/// What gets encrypted: the snapshot file as is, or for an encrypted
+/// (SQLCipher) snapshot the magic `AIROSKY` + `0x01`, its 32-byte one-off
+/// key, then the file. The key is therefore only ever inside the AES-GCM
+/// ciphertext. A plain SQLite file starts with `SQLite format 3`, so the two
+/// cannot be confused.
+Uint8List encodeSnapshotPayload(Uint8List file, {Uint8List? fileKey}) {
+  if (fileKey == null) return file;
+  if (fileKey.length != _fileKeyLength) {
+    throw ArgumentError.value(fileKey.length, 'fileKey', 'must be 32 bytes');
+  }
+  return (BytesBuilder(copy: false)
+        ..add(_keyedPayloadMagic)
+        ..add(fileKey)
+        ..add(file))
+      .takeBytes();
+}
+
+/// Inverse of [encodeSnapshotPayload].
+(Uint8List file, Uint8List? fileKey) decodeSnapshotPayload(Uint8List payload) {
+  final header = _keyedPayloadMagic.length;
+  if (payload.length < header + _fileKeyLength) return (payload, null);
+  for (var i = 0; i < header; i++) {
+    if (payload[i] != _keyedPayloadMagic[i]) return (payload, null);
+  }
+  return (
+    Uint8List.sublistView(payload, header + _fileKeyLength),
+    Uint8List.fromList(payload.sublist(header, header + _fileKeyLength)),
+  );
 }
