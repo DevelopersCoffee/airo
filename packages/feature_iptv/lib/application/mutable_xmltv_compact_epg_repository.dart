@@ -16,6 +16,11 @@ class MutableXmltvCompactEpgRepository implements CompactEpgRepository {
   final Map<String, _XmltvRepositorySource> _sources = {};
   var _revision = 0;
 
+  /// User-chosen correction for a guide that runs ahead of or behind local
+  /// broadcast time (#2163). Positive values move every programme later.
+  /// Applied to query bounds and results, so cached sources need no re-parse.
+  Duration timeOffset = Duration.zero;
+
   /// Swaps the delegate. Pass `null` to revert to unavailable (e.g. when a
   /// source is removed).
   void updateSource(CompactEpgRepository? repository) {
@@ -77,6 +82,20 @@ class MutableXmltvCompactEpgRepository implements CompactEpgRepository {
 
   @override
   Future<CompactEpgWindow> loadWindow(GuideWindowQuery query) async {
+    final offset = timeOffset;
+    if (offset == Duration.zero) return _loadUnshifted(query);
+    final window = await _loadUnshifted(
+      GuideWindowQuery(
+        channelIds: query.channelIds,
+        windowStart: query.windowStart.subtract(offset),
+        windowEnd: query.windowEnd.subtract(offset),
+        now: query.now.subtract(offset),
+      ),
+    );
+    return _shiftWindow(window, offset);
+  }
+
+  Future<CompactEpgWindow> _loadUnshifted(GuideWindowQuery query) async {
     if (_sources.isEmpty) {
       return const EmptyCompactEpgRepository().loadWindow(query);
     }
@@ -103,6 +122,61 @@ class MutableXmltvCompactEpgRepository implements CompactEpgRepository {
       ],
     );
   }
+}
+
+CompactEpgWindow _shiftWindow(CompactEpgWindow window, Duration offset) {
+  return CompactEpgWindow(
+    entries: [
+      for (final entry in window.entries)
+        CompactEpgWindowEntry(
+          channelId: entry.channelId,
+          channelName: entry.channelName,
+          channelNumber: entry.channelNumber,
+          programs: [
+            for (final program in entry.programs)
+              _shiftProgram(program, offset),
+          ],
+          gaps: [
+            for (final gap in entry.gaps)
+              CompactEpgGap(
+                startsAt: gap.startsAt.add(offset),
+                endsAt: gap.endsAt.add(offset),
+                kind: gap.kind,
+                adjacentProgramId: gap.adjacentProgramId,
+              ),
+          ],
+          sourceRef: entry.sourceRef,
+        ),
+    ],
+    windowStart: window.windowStart.add(offset),
+    windowEnd: window.windowEnd.add(offset),
+    generatedAt: window.generatedAt,
+    expiresAt: window.expiresAt,
+    source: window.source,
+    schemaVersion: window.schemaVersion,
+  );
+}
+
+CompactEpgProgram _shiftProgram(CompactEpgProgram program, Duration offset) {
+  return CompactEpgProgram(
+    programId: program.programId,
+    title: program.title,
+    startsAt: program.startsAt.add(offset),
+    endsAt: program.endsAt.add(offset),
+    eventId: program.eventId,
+    subtitle: program.subtitle,
+    category: program.category,
+    rating: program.rating,
+    description: program.description,
+    categories: program.categories,
+    episodeNumber: program.episodeNumber,
+    iconUrl: program.iconUrl,
+    isNew: program.isNew,
+    isPremiere: program.isPremiere,
+    previouslyShown: program.previouslyShown,
+    kind: program.kind,
+    schemaVersion: program.schemaVersion,
+  );
 }
 
 class _XmltvRepositorySource {
