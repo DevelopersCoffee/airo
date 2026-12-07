@@ -1,0 +1,19 @@
+name: platform_local_backup
+owner: Platform Architect
+reviewers:
+  - Chief Architect
+  - Chief Security Officer
+  - Chief QA Officer
+  - Chief Documentation Officer
+  - Chief Open Source Officer
+contracts:
+  - local-backup-manifest/v1
+allowed_dependencies:
+  - crypto
+  - cryptography
+forbidden_dependencies:
+  - app
+  - core_cloud_orchestration
+quality_gates: {}
+# Built ahead of its first adopter (#2167): no app flavor reaches it yet.
+status: pre-wired
