@@ -22,7 +22,7 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 | `SnapshotSource` / `BackupTarget` contracts | done |
 | `SqliteSnapshotSource` (`VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback, crash recovery) | done |
 | `LocalDirectoryTarget`, `DocumentBackupTarget` (share sheet / save dialog / picker), single-file `.airobackup` format | done |
-| `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload) | phase 2 |
+| `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload, upload-then-delete) | done |
 | SQLCipher re-key export | phase 2 |
 
 A **Security & Trust review** of the crypto choices, KDF parameters, key
@@ -73,6 +73,30 @@ the app slug and a UTC stamp, for example
   `feature_iptv`'s `PlatformBackupDocumentGateway` does), so this package
   adds no plugin to any flavor. A dismissed sheet or picker throws
   `BackupCancelledException`.
+
+## Google Drive appDataFolder
+
+```dart
+final target = GoogleDriveAppDataTarget(
+  // From the app's own sign-in, requesting kDriveAppDataScope only.
+  accessToken: () async => (await account.authHeaders)['Authorization']!
+      .substring('Bearer '.length),
+);
+```
+
+- Scope `https://www.googleapis.com/auth/drive.appdata` only: a hidden
+  per-app folder in the user's own Drive. No other Drive file is visible.
+- One `.airobackup` file per backup. `readLatestManifest` fetches only the
+  first bytes with a `Range` request, so the conflict check needs no
+  passphrase and no full download.
+- Resumable upload in 256 KiB-multiple chunks (default 2 MiB); a `308`
+  resumes from the confirmed offset; cancel is checked between chunks and
+  abandons the session. Older backups beyond `keep` are deleted only after
+  the new file is confirmed.
+- `401`/`403` -> `BackupAuthException` (sign in again); anything else ->
+  `BackupTransportException`. Neither message carries a file id or token.
+- HTTP goes through `DriveHttp`; the default `IoDriveHttp` uses `dart:io`,
+  so the package adds no HTTP dependency.
 
 ## Encryption
 
