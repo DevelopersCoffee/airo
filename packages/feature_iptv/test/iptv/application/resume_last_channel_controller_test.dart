@@ -126,4 +126,27 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(played, isEmpty);
   });
+
+  test('a tune that never completes releases the splash as failed', () async {
+    final neverOpens = Completer<void>();
+    final container = ProviderContainer(
+      overrides: [
+        resumeChannelProvider.overrideWith((ref) async => channel('aajtak')),
+        resumeTuneTimeoutProvider.overrideWithValue(Duration.zero),
+        playChannelDelegateProvider.overrideWithValue(
+          (channel) => neverOpens.future,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(resumeLastChannelControllerProvider.notifier)
+        .attemptResume();
+
+    expect(
+      container.read(resumeLastChannelControllerProvider),
+      ResumeStatus.failed,
+    );
+  });
 }
