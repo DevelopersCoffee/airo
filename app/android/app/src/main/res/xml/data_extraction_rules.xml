@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ backup policy for every Airo flavor (#2167).
+
+  Airo's user data stays on the device unless the user makes an explicit,
+  encrypted backup (Settings, platform_local_backup). Android's implicit
+  paths would bypass that: cloud backup would upload the Drift DB, Coin
+  vault and prefs to Google Drive without our encryption, and
+  device-to-device transfer would copy databases whose Keystore-held keys
+  do not move with them. So both are off for every domain.
+
+  allowBackup="false" covers cloud backup on all versions;
+  fullBackupContent="false" covers Android 11 and below; this file is the
+  only control over device-to-device transfer on Android 12+.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>
