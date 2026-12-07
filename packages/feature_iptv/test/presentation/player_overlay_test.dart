@@ -40,6 +40,29 @@ void main() {
     expect(find.textContaining('1080p'), findsOneWidget);
   });
 
+  testWidgets('shows quality mismatch notice when provided', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        PlayerOverlay(
+          state: const PlayerViewState(
+            title: 'Sports 4K',
+            qualityLabel: '720p',
+            qualityMismatchNotice: 'Labeled 4K, playing 720p',
+          ),
+          onBack: () {},
+          onPlayPause: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Good · 720p'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('player-overlay-quality-mismatch')),
+      findsOneWidget,
+    );
+    expect(find.text('Labeled 4K, playing 720p'), findsOneWidget);
+  });
+
   testWidgets('shows failover toast with exact text when failover is set', (
     tester,
   ) async {

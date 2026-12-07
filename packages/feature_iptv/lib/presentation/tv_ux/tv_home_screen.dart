@@ -9,6 +9,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../../product_identity.dart';
 import '../widgets/channel_initials.dart';
 import '../widgets/channel_load_error_view.dart';
+import '../widgets/labeled_loading_indicator.dart';
 import '../widgets/tv_playlist_qr_dialog.dart';
 import 'tv_local_media_browser.dart';
 import 'tv_playlist_import_success_dialog.dart';
@@ -42,7 +43,8 @@ class TvHomeScreen extends ConsumerWidget {
       backgroundColor: Theme.of(context).colorScheme.surface,
       padding: EdgeInsets.zero,
       body: channelsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () =>
+            const LabeledLoadingIndicator(label: 'Loading channels...'),
         error: (error, _) => ChannelLoadErrorView(
           message: 'Could not load channels: $error',
           onRetry: () => invalidateChannelLibraries(ref),
@@ -52,7 +54,9 @@ class TvHomeScreen extends ConsumerWidget {
             return _TvHomeEmptyLanding(onPlayChannel: onPlayChannel);
           }
           if (recentsAsync.isLoading || favoritesAsync.isLoading) {
-            return const Center(child: CircularProgressIndicator());
+            return const LabeledLoadingIndicator(
+              label: 'Loading home rails...',
+            );
           }
           return _TvHomeDashboard(
             channels: channels,

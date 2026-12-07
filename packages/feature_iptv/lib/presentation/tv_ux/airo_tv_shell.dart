@@ -24,6 +24,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../../application/providers/multiview_provider.dart';
 import '../../application/channel_metadata_enrichment.dart';
 import '../../application/channel_warmup_policy.dart';
+import '../../domain/advertised_playback_quality.dart';
 import 'sections/bottom_nav_bar.dart';
 import 'sections/channel_info_bar.dart';
 import 'sections/channel_library_grid.dart';
@@ -217,6 +218,15 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
         widget.currentChannel != null &&
         playbackStats != null &&
         playbackStats.hasValues;
+    final qualityMismatch = showStats
+        ? qualityMismatchNotice(
+            advertised: parseAdvertisedQuality(
+              name: widget.currentChannel?.name,
+              qualityUrls: widget.currentChannel?.qualityUrls,
+            ),
+            decodedHeight: playbackStats.height,
+          )
+        : null;
     final showHotbar =
         rowVisibility.isVisible(AiroTvControlRow.hotbar) && hasHotbar;
     final showFilter = rowVisibility.isVisible(AiroTvControlRow.filter);
@@ -503,7 +513,10 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
             _ExplorerSection(
               label: 'STATS',
               height: 48,
-              child: PlaybackStatsBar(stats: playbackStats),
+              child: PlaybackStatsBar(
+                stats: playbackStats,
+                mismatchNotice: qualityMismatch,
+              ),
             ),
           if (showHotbar)
             _ExplorerSection(label: 'HOTBAR', height: 56, child: hotbar),
@@ -518,7 +531,13 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
           const _OfflineBanner(),
           if (showInfoBar) infoBarFor(true),
           if (showStats)
-            SizedBox(height: 48, child: PlaybackStatsBar(stats: playbackStats)),
+            SizedBox(
+              height: 48,
+              child: PlaybackStatsBar(
+                stats: playbackStats,
+                mismatchNotice: qualityMismatch,
+              ),
+            ),
           if (showHotbar) hotbar,
           if (showFilter) filterRowFor(true),
         ];

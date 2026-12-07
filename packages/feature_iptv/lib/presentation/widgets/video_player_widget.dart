@@ -25,7 +25,9 @@ import '../../application/providers/iptv_providers.dart';
 import '../../application/providers/recently_watched_recorder.dart';
 import '../../application/providers/sleep_timer_provider.dart';
 import '../../application/providers/video_aspect_ratio_provider.dart';
+import '../../domain/advertised_playback_quality.dart';
 import '../../domain/vod_resume_coordinator.dart';
+import 'labeled_loading_indicator.dart';
 import 'playback_diagnostic_overlay.dart';
 import 'player_caption_overlay.dart';
 import "package:platform_player/platform_player.dart";
@@ -1051,8 +1053,20 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
             ],
             if (playback?.codec != null)
               Text('Video codec: ${playback!.codec}'),
-            if (playback?.resolution != null)
+            if (formatDecodedResolutionLabel(playback?.height)
+                case final decoded?)
+              Text('Resolution: $decoded')
+            else if (playback?.resolution != null)
               Text('Resolution: ${playback!.resolution}'),
+            if (qualityMismatchNotice(
+                  advertised: parseAdvertisedQuality(
+                    name: channel?.name,
+                    qualityUrls: channel?.qualityUrls,
+                  ),
+                  decodedHeight: playback?.height,
+                )
+                case final mismatch?)
+              Text(mismatch),
             if (playback?.framesPerSecond != null)
               Text(
                 'Frame rate: '
@@ -1255,7 +1269,10 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         if (state.isBuffering && !hasPlaybackError)
           Container(
             color: Colors.black45,
-            child: const CircularProgressIndicator(color: Colors.white),
+            child: const LabeledLoadingIndicator(
+              label: 'Buffering stream...',
+              color: Colors.white,
+            ),
           ),
 
         if (!hasPlaybackError &&
@@ -1607,18 +1624,9 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
   Widget _buildLoading() {
     return Container(
       color: Colors.black,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(color: Colors.white),
-            const SizedBox(height: 16),
-            Text(
-              AiroVoice.buffering.pick(),
-              style: const TextStyle(color: Colors.white),
-            ),
-          ],
-        ),
+      child: LabeledLoadingIndicator(
+        label: AiroVoice.buffering.pick(),
+        color: Colors.white,
       ),
     );
   }
@@ -3427,17 +3435,29 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
   /// chrome renders from — the only bridge between engine-facing
   /// [StreamingState] and the overlay, which must never see engine types.
   PlayerViewState _toPlayerViewState(StreamingState state) {
+    final channel = state.currentChannel;
+    final decodedHeight = state.playbackStats?.height;
+    final decodedLabel = formatDecodedResolutionLabel(decodedHeight);
+    final mismatch = qualityMismatchNotice(
+      advertised: parseAdvertisedQuality(
+        name: channel?.name,
+        qualityUrls: channel?.qualityUrls,
+      ),
+      decodedHeight: decodedHeight,
+    );
     return PlayerViewState(
       playback: state.playbackState,
       liveState: state.liveStreamState,
       networkQuality: state.metrics?.networkQuality ?? NetworkQuality.good,
       bufferSeconds: state.bufferStatus.bufferedAhead.inSeconds,
-      qualityLabel: state.currentQuality.label,
-      title: state.currentChannel?.name ?? '',
-      subtitle: state.currentChannel?.group ?? '',
+      // Prefer actual decoded resolution when the engine has reported it.
+      qualityLabel: decodedLabel ?? state.currentQuality.label,
+      title: channel?.name ?? '',
+      subtitle: channel?.group ?? '',
       // Live while a multi-source failover switch is in flight (see
       // VideoPlayerStreamingService's failover loop); null otherwise.
       failover: state.failover,
+      qualityMismatchNotice: mismatch,
     );
   }
 
