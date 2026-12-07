@@ -24,7 +24,7 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 | `LocalDirectoryTarget`, `DocumentBackupTarget` (share sheet / save dialog / picker), single-file `.airobackup` format | done |
 | `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload, upload-then-delete) | done |
 | `LocalBackupService` (end-to-end pipeline, size limits, conflict confirmation, migration flag) | done |
-| SQLCipher re-key export | next |
+| SQLCipher snapshots (one-off key via `sqlcipher_export`, re-keyed to the device key on restore) | done |
 
 A **Security & Trust review** of the crypto choices, KDF parameters, key
 handling, OAuth scope, manifest fields and logging is required before the
@@ -85,6 +85,23 @@ await source.recoverInterruptedRestore();
   `*.pre-restore`, moves the snapshot in, and checks it. Any failure puts the
   old files back and throws `RestoreRolledBackException`.
 - SQLite work runs through `runOffMain` (`core_workers`).
+
+### SQLCipher
+
+Pass `atRestKey` when the live database is encrypted. The snapshot is
+written with `ATTACH ... KEY` + `sqlcipher_export()` under a random one-off
+32-byte key, so no plaintext copy touches disk, not even in the cache. That
+key travels only inside the AES-GCM ciphertext (payload `AIROSKY` + `0x01`,
+key, file). The device's own at-rest key is never part of a backup. On
+restore the snapshot is re-exported under this device's key before the swap,
+so a backup restores onto a device with a different key. The app must link
+SQLCipher (`source: system, name: sqlcipher` in its sqlite3 hook options, or
+a bundled SQLCipher); with a key and plain SQLite the source throws
+`StateError` instead of writing plaintext.
+
+Running the SQLCipher tests: install libsqlcipher, set `name: sqlcipher`
+under `hooks.user_defines.sqlite3` in this package's `pubspec.yaml`, and run
+`flutter test`. CI links plain SQLite and skips them.
 
 ## Backup files and local targets
 
