@@ -21,7 +21,7 @@ restore: download -> verify size/hash -> decrypt -> integrity check -> atomic sw
 | `checkUpload` single-active-device conflict rule | done |
 | `SnapshotSource` / `BackupTarget` contracts | done |
 | `SqliteSnapshotSource` (`VACUUM INTO`, integrity check, atomic swap with `*.pre-restore` rollback, crash recovery) | done |
-| `LocalFileTarget`, `ShareSheetTarget` | next |
+| `LocalDirectoryTarget`, `DocumentBackupTarget` (share sheet / save dialog / picker), single-file `.airobackup` format | done |
 | `GoogleDriveAppDataTarget` (`drive.appdata` scope only, resumable upload) | phase 2 |
 | SQLCipher re-key export | phase 2 |
 
@@ -54,6 +54,25 @@ await source.recoverInterruptedRestore();
   `*.pre-restore`, moves the snapshot in, and checks it. Any failure puts the
   old files back and throws `RestoreRolledBackException`.
 - SQLite work runs through `runOffMain` (`core_workers`).
+
+## Backup files and local targets
+
+A backup file (`.airobackup`, `application/octet-stream`) is self-contained:
+the magic `AIROBAK` + version byte `0x01`, a 4-byte big-endian manifest
+length, the clear manifest JSON, then the ciphertext. File names carry only
+the app slug and a UTC stamp, for example
+`airo-backup-20261207-050403.airobackup`.
+
+- `LocalDirectoryTarget(dir, keep: 2)` writes `*.partial`, flushes, and
+  renames into place, so the previous backup survives a crash or cancel. It
+  keeps the newest `keep` files, and on restore it skips a damaged newest
+  file and falls back to the previous one.
+- `DocumentBackupTarget(export:, pick:)` hands the file to the share sheet or
+  a save dialog and reads one back from a picker. It is plugin-free: the app
+  supplies the callbacks (for example with `share_plus` / `file_picker`, as
+  `feature_iptv`'s `PlatformBackupDocumentGateway` does), so this package
+  adds no plugin to any flavor. A dismissed sheet or picker throws
+  `BackupCancelledException`.
 
 ## Encryption
 

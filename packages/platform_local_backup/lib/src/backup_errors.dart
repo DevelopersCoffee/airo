@@ -70,3 +70,14 @@ final class RestoreRolledBackException extends LocalBackupException {
   const RestoreRolledBackException()
     : super('Restore failed. Your previous data was kept.');
 }
+
+/// The user cancelled, or dismissed the share sheet or save dialog. Nothing
+/// was written or restored.
+final class BackupCancelledException extends LocalBackupException {
+  const BackupCancelledException() : super('Backup was cancelled.');
+}
+
+/// A file is not a backup this library wrote.
+final class NotABackupFileException extends LocalBackupException {
+  const NotABackupFileException() : super('This file is not a backup.');
+}
