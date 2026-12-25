@@ -52,6 +52,7 @@ class IPTVScreen extends ConsumerStatefulWidget {
     this.deepLinkChannelId,
     this.onShareVideoFrame,
     this.tenFootMode = false,
+    this.suspendInBackground = false,
     super.key,
   });
 
@@ -61,6 +62,11 @@ class IPTVScreen extends ConsumerStatefulWidget {
   /// browse-level actions live in the 10-foot shell itself. Touch devices
   /// keep the full phone chrome.
   final bool tenFootMode;
+
+  /// Whether leaving the app silences playback instead of continuing in PiP or
+  /// audio-only. For televisions only: a wide tablet also gets [tenFootMode],
+  /// but keeps its background audio.
+  final bool suspendInBackground;
 
   /// Invoked when the user taps the "Movies & Shows" entry in the "My Aika"
   /// sheet to navigate to the VOD screen. Left as an optional callback
@@ -154,8 +160,10 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // Screen-level wakelock: survives the featured player widget being
     // scrolled out of the viewport or playback moving to the mini player.
     ref.read(wakelockPlaybackCoordinatorProvider);
-    // Decides PiP vs. audio-only when the app backgrounds during playback.
-    ref.read(playerBackgroundingCoordinatorProvider);
+    // Decides PiP vs. audio-only when the app backgrounds during playback. A
+    // television has no lock screen to listen from, so it goes silent instead.
+    ref.read(playerBackgroundingCoordinatorProvider).suspendInBackground =
+        widget.suspendInBackground;
     // Publishes playback state to the OS media session (media notification
     // + lock-screen controls) when the host supplies a delegate (#980).
     ref.read(tvIptvIntegrationProvider);
@@ -317,6 +325,9 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-read here because a resizable window can change this after initState.
+    ref.read(playerBackgroundingCoordinatorProvider).suspendInBackground =
+        widget.suspendInBackground;
     ref.read(appLifecycleStateProvider.notifier).state = state;
   }
 
@@ -440,7 +451,14 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // startup by the app's configureTvSystemChrome). The phone-style
     // portrait restore below rotated the whole Fire TV display to
     // 1080x1920 on fullscreen exit.
-    if (widget.tenFootMode) return;
+    if (widget.tenFootMode) {
+      // The ten-foot browse grid has no video stage, so a stream left running
+      // here would be sound with no picture and no visible way to stop it.
+      if (isFullscreen) {
+        unawaited(ref.read(iptvStreamingServiceProvider).stop());
+      }
+      return;
+    }
 
     if (!isFullscreen) {
       // Entering fullscreen
@@ -1177,6 +1195,8 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     if (widget.tenFootMode) {
       return guardRouteBack(
         AiroResponsiveScaffold(
+          // Matches the TV shell, whose safe margin would otherwise frame it.
+          backgroundColor: Theme.of(context).colorScheme.surface,
           padding: EdgeInsets.zero,
           body: IptvResumeGate(
             enabled: resumeGateEnabled,
@@ -1210,9 +1230,7 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // Phone landscape with live playback: drop the app bar so the inline
     // player can use the full short side (Cast stays on the mini controller).
     final hidePhoneLandscapeAppBar =
-        size.width > size.height &&
-        size.shortestSide < 600 &&
-        hasActiveChannel;
+        size.width > size.height && size.shortestSide < 600 && hasActiveChannel;
 
     return guardRouteBack(
       AiroResponsiveScaffold(
@@ -1779,8 +1797,7 @@ class _StreamTabContent extends ConsumerWidget {
       currentChannel: activeChannel,
       showVideoStage: !playlistSourceInInfoBar,
       focusPlayDelay:
-          playlistSourceInInfoBar &&
-              !ref.watch(browseGridTvPeekEnabledProvider)
+          playlistSourceInInfoBar && !ref.watch(browseGridTvPeekEnabledProvider)
           ? const Duration(milliseconds: 1200)
           : null,
       onChannelSelected: onChannelTap,

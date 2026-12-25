@@ -1,5 +1,5 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:feature_iptv/presentation/tv_ux/tv_loading_screen.dart';
-import 'package:feature_iptv/presentation/widgets/channel_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_channels/platform_channels.dart';
@@ -22,15 +22,17 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(wrap(const TvLoadingScreen(channel: testChannel)));
-    expect(find.byType(ChannelLogo), findsOneWidget);
+    expect(find.byType(AiroChannelArtwork), findsOneWidget);
   });
 
-  testWidgets('shows spinner-only (no crash) when channel is null', (
+  testWidgets('shows wordmark + progress bar when channel is null', (
     tester,
   ) async {
     await tester.pumpWidget(wrap(const TvLoadingScreen(channel: null)));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byType(ChannelLogo), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(AiroChannelArtwork), findsNothing);
+    expect(find.text('Aika Stream'), findsOneWidget);
   });
 
   testWidgets('zoom-out sequence runs to completion when ready flips true', (
@@ -94,8 +96,8 @@ void main() {
         wrap(const TvLoadingScreen(channel: testChannel2, ready: false)),
       );
       // Bounded pumps rather than pumpAndSettle: the loading screen always
-      // shows an indeterminate CircularProgressIndicator, whose ticker never
-      // idles, so pumpAndSettle would time out regardless of the
+      // shows an indeterminate LinearProgressIndicator (and a pulse ticker),
+      // which never idle, so pumpAndSettle would time out regardless of the
       // AnimationController fix under test.
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));

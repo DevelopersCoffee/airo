@@ -220,6 +220,11 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
       _playbackSessionId++;
       _autoRetryMachine.reset();
     }
+    final session = _playbackSessionId;
+    // stop() or a newer playChannel() can land while this one is still
+    // opening. Finishing anyway would start audio for a channel the viewer
+    // already backed out of.
+    bool isAbandoned() => session != _playbackSessionId;
     _loadStartTime = DateTime.now();
     _updateState(
       _state.copyWith(
@@ -294,6 +299,7 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
               ),
             )
             .timeout(const Duration(seconds: 12));
+        if (isAbandoned()) return;
 
         if (result.error != null) {
           throw _EngineOpenError(result.error!);
@@ -301,7 +307,9 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
 
         await _engine.setVolume(_state.isMuted ? 0 : _state.volume);
         await _engine.setPlaybackSpeed(1.0);
+        if (isAbandoned()) return;
         await _engine.play();
+        if (isAbandoned()) return;
         _activeExternalSubtitle = externalSubtitles.isEmpty
             ? null
             : externalSubtitles.first;
@@ -343,6 +351,7 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
         _liveEdgeDetector.attachToEngine(_engine);
         return;
       } catch (e) {
+        if (isAbandoned()) return;
         // Release focus on error
         _audioContext.releaseFocus(AudioFocusType.video);
         final engineError = e is _EngineOpenError ? e.engineError : null;
@@ -361,6 +370,7 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
               ),
             );
             await _waitBeforeFailover(decision.state.failedSourceIds.length);
+            if (isAbandoned()) return;
             continue;
           }
         }
@@ -521,7 +531,10 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
       // [playChannel]'s open catch already handles failures that happen
       // while the service is in loading; handling them here too would
       // double-count auto-retry attempts and schedule duplicate timers.
-      if (_state.playbackState != PlaybackState.loading) {
+      // With no current channel, playback was stopped and this is the tail of
+      // an abandoned open: there is nothing to recover or report.
+      if (_state.playbackState != PlaybackState.loading &&
+          _state.currentChannel != null) {
         unawaited(
           _handlePlaybackFailure(
             engineState.error!.code.stableId,
@@ -542,8 +555,10 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
         clearPlaybackStats:
             engineState.phase == AiroPlaybackEnginePhase.idle ||
             engineState.phase == AiroPlaybackEnginePhase.stopped,
-        playbackState:
-            _mapEnginePhase(engineState.phase) ?? _state.playbackState,
+        // A late engine event must not report playback after a stop().
+        playbackState: _state.currentChannel == null
+            ? _state.playbackState
+            : _mapEnginePhase(engineState.phase) ?? _state.playbackState,
       ),
     );
   }
@@ -965,21 +980,25 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
 
   @override
   Future<void> resume() async {
+    final session = _playbackSessionId;
     _audioContext.requestFocus(AudioFocusType.video);
     await _engine.play();
+    if (session != _playbackSessionId) return;
     _updateState(_state.copyWith(playbackState: PlaybackState.playing));
     _notifyMediaSession((delegate) => delegate.onPlaybackResumed());
   }
 
   @override
   Future<void> stop() async {
-    _playbackSessionId++;
+    final session = ++_playbackSessionId;
     _cancelAutoRetry();
     _autoRetryMachine.reset();
     _bufferMonitor?.cancel();
     _audioContext.releaseFocus(AudioFocusType.video);
     _liveEdgeDetector.detach();
     await _engine.stop();
+    // A channel started while the engine was stopping owns the state now.
+    if (session != _playbackSessionId) return;
     _activeExternalSubtitle = null;
     _finalizeMetricsSession();
     _updateState(StreamingState());

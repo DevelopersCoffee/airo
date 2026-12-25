@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -143,6 +144,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final (formFactor, suspends) in [
+    (DeviceFormFactor.tv, true),
+    (DeviceFormFactor.tablet, false),
+  ]) {
+    testWidgets('$formFactor in the wide layout suspends in the background: '
+        '$suspends', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      DeviceFormFactorDetector.debugFormFactorOverride = formFactor;
+      addTearDown(DeviceFormFactorDetector.clearCache);
+
+      await pumpTvRouter(tester, initialLocation: TvRouteNames.live);
+
+      final screen = tester.widget<IPTVScreen>(find.byType(IPTVScreen));
+      expect(screen.tenFootMode, isTrue);
+      expect(screen.suspendInBackground, suspends);
+    });
+  }
 
   testWidgets(
     '1920x1080 Fire TV loaded playlist grid clears the navigation rail',
@@ -438,6 +460,86 @@ void main() {
     },
   );
 
+  testWidgets('every channel opened from Home shows its picture', (
+    tester,
+  ) async {
+    DeviceFormFactorDetector.debugFormFactorOverride = DeviceFormFactor.tv;
+    addTearDown(DeviceFormFactorDetector.clearCache);
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // A different channel is stored as last watched, so an automatic resume
+    // would show up as an extra play.
+    SharedPreferences.setMockInitialValues({iptvLastChannelKey: 'ch2'});
+    final prefs = await SharedPreferences.getInstance();
+    final service = _RecordingStreamingService();
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          iptvStreamingServiceProvider.overrideWithValue(service),
+          iptvChannelsProvider.overrideWith(
+            (ref) async => const [
+              IPTVChannel(
+                id: 'ch1',
+                name: 'Channel One',
+                streamUrl: 'https://example.com/ch1.m3u8',
+              ),
+              IPTVChannel(
+                id: 'ch2',
+                name: 'Channel Two',
+                streamUrl: 'https://example.com/ch2.m3u8',
+              ),
+            ],
+          ),
+          recentlyWatchedChannelsProvider.overrideWith((ref) async => const []),
+          favoriteChannelsProvider.overrideWith((ref) async => const []),
+          streamingStateProvider.overrideWith(
+            (ref) => Stream.value(
+              StreamingState(
+                playbackState: PlaybackState.idle,
+                isLiveStream: true,
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp.router(routerConfig: TvRouter.createRouter()),
+      ),
+    );
+    // Bounded pumps: loading spinners never settle.
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    await settle();
+
+    for (var visit = 1; visit <= 2; visit++) {
+      await tester.tap(find.byKey(const ValueKey('ch1')));
+      await settle();
+      expect(
+        find.byType(VideoPlayerWidget),
+        findsOneWidget,
+        reason: 'visit $visit must open the player, not the browse grid',
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle();
+      expect(find.byKey(const ValueKey('iptv-browse-grid')), findsOneWidget);
+      expect(service.played, List.filled(visit, 'ch1'));
+
+      GoRouter.of(
+        tester.element(find.byKey(const ValueKey('iptv-browse-grid'))),
+      ).go(TvRouteNames.home);
+      await settle();
+    }
+  });
+
   testWidgets('sidebar navigation to Guide unmounts the live shell', (
     tester,
   ) async {
@@ -698,6 +800,19 @@ void main() {
     expect(find.text('Theme'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
   });
+}
+
+class _RecordingStreamingService extends VideoPlayerStreamingService {
+  _RecordingStreamingService() : super(engine: FakeAiroPlaybackEngine());
+
+  final played = <String>[];
+
+  // The real one starts a periodic metrics timer.
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> playChannel(IPTVChannel channel) async => played.add(channel.id);
 }
 
 class _FakePairingServer implements TvPlaylistPairingServer {

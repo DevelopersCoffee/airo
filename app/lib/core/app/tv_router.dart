@@ -94,21 +94,20 @@ class TvRouter {
               name: 'tv_guide',
               builder: (context, state) => IptvGuideScreen(
                 overrideFormFactor: AiroFormFactor.tv,
-                onChannelSelected: () => context.go(TvRouteNames.player),
+                onChannelSelected: () => _openPlayer(context),
               ),
             ),
             GoRoute(
               path: TvRouteNames.vod,
               name: 'tv_vod',
-              builder: (context, state) => VodTvScreen(
-                onItemSelected: () => context.go(TvRouteNames.player),
-              ),
+              builder: (context, state) =>
+                  VodTvScreen(onItemSelected: () => _openPlayer(context)),
             ),
             GoRoute(
               path: TvRouteNames.favorites,
               name: 'tv_favorites',
               builder: (context, state) => TvFavoritesScreen(
-                onChannelSelected: () => context.go(TvRouteNames.player),
+                onChannelSelected: () => _openPlayer(context),
               ),
             ),
             GoRoute(
@@ -122,6 +121,23 @@ class TvRouter {
     );
   }
 }
+
+/// Shows the channel or movie the viewer just picked on another screen.
+///
+/// The ten-foot `/player` route opens on a browse grid with no video stage,
+/// so it has to be entered fullscreen or the pick is heard but never seen.
+void _openPlayer(BuildContext context) {
+  if (_usesTenFootPlayer(context)) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    container.read(resumeLastChannelControllerProvider.notifier).skip();
+    container.read(isFullscreenModeProvider.notifier).state = true;
+  }
+  context.go(TvRouteNames.player);
+}
+
+bool _usesTenFootPlayer(BuildContext context) =>
+    !_usesCompactPhoneLayout(context) &&
+    !DeviceFormFactorDetector.isDesktopWindowedSync();
 
 /// Compact (Pixel 9 / phone) Home is the existing IPTV explorer. 10-foot
 /// Home is the QR landing or silent dashboard rails.
@@ -137,7 +153,7 @@ class _AdaptiveHomeScreen extends StatelessWidget {
       return const _CompactExplorerPlaybackScope();
     }
     return TvHomeScreen(
-      onPlayChannel: (_) => context.go(TvRouteNames.player),
+      onPlayChannel: (_) => _openPlayer(context),
       onSeeAllLiveTv: () => context.go(TvRouteNames.guide),
     );
   }
@@ -420,7 +436,12 @@ class _AdaptiveLiveTvScreen extends ConsumerWidget {
     // Wide layouts get the 10-foot AiroTvShell path with phone chrome
     // (app bar, drawer, cast entry) suppressed — the TvShell sidebar owns
     // navigation.
-    return IPTVScreen(tenFootMode: true, deepLinkIntent: deepLinkIntent);
+    return IPTVScreen(
+      tenFootMode: true,
+      suspendInBackground:
+          DeviceFormFactorDetector.detectSync(context) == DeviceFormFactor.tv,
+      deepLinkIntent: deepLinkIntent,
+    );
   }
 }
 

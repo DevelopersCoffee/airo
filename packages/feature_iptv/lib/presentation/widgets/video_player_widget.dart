@@ -12,6 +12,7 @@ import 'package:flutter/services.dart'
         LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:platform_channels/platform_channels.dart';
+import '../tv_ux/tv_loading_screen.dart';
 import '../../application/aika_haptics.dart';
 import '../../application/player_backgrounding_coordinator.dart';
 import '../../application/channel_warmup_policy.dart';
@@ -1146,7 +1147,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         aspectRatioFit,
         isPipActive: isPipActive,
       ),
-      loading: () => _buildLoading(),
+      loading: () => _buildLoading(null),
       error: (err, _) => _buildError(err.toString()),
     );
   }
@@ -1220,7 +1221,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
                   state.diagnostic!.retryEligible &&
                   state.retryCount > 0
               ? _buildReconnecting(state)
-              : _buildLoading()
+              : _buildLoading(state.currentChannel)
         else if (_isAudioOnly)
           _buildAudioOnlyPlaceholder(state)
         else if (videoView != null)
@@ -1604,7 +1605,13 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     );
   }
 
-  Widget _buildLoading() {
+  Widget _buildLoading(IPTVChannel? channel) {
+    if (widget.useTvTransportBar) {
+      return TvLoadingScreen(
+        message: AiroVoice.buffering.pick(),
+        channel: channel,
+      );
+    }
     return Container(
       color: Colors.black,
       child: Center(

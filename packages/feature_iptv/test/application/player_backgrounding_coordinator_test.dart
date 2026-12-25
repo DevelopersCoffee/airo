@@ -193,6 +193,84 @@ void main() {
       expect(audioOnlySet, isTrue);
     });
 
+    group('suspendInBackground (television)', () {
+      late List<String> calls;
+      late PlayerBackgroundingCoordinator coordinator;
+
+      setUp(() {
+        calls = [];
+        coordinator = PlayerBackgroundingCoordinator(
+          isActive: () async => false,
+          isSupported: () async => false,
+          requestEnter: () async => false,
+          setAutoEnter: (_) async {},
+          setAudioOnly: (enabled) async => calls.add('audioOnly $enabled'),
+          suspendPlayback: (_) async => calls.add('suspend'),
+          restorePlayback: (state) async =>
+              calls.add('restore ${state.currentChannel?.id}'),
+        )..suspendInBackground = true;
+      });
+
+      Future<void> send(AppLifecycleState state, StreamingState streaming) =>
+          coordinator.onLifecycleStateChanged(state, streaming);
+
+      test('suspends instead of audio-only, then restores once', () async {
+        await send(AppLifecycleState.inactive, _playingState());
+        expect(calls, ['suspend'], reason: 'Fire OS may never send paused');
+        await send(AppLifecycleState.paused, _playingState());
+        expect(calls, ['suspend']);
+
+        final paused = StreamingState(playbackState: PlaybackState.paused);
+        await send(AppLifecycleState.resumed, paused);
+        await send(AppLifecycleState.resumed, paused);
+        expect(calls, ['suspend', 'restore c1']);
+      });
+
+      for (final phase in [PlaybackState.loading, PlaybackState.buffering]) {
+        test('suspends a stream that is still ${phase.name}', () async {
+          await send(
+            AppLifecycleState.paused,
+            _playingState().copyWith(playbackState: phase),
+          );
+          expect(calls, ['suspend']);
+        });
+      }
+
+      test('leaves a stream the viewer paused alone', () async {
+        final paused = _playingState().copyWith(
+          playbackState: PlaybackState.paused,
+        );
+        await send(AppLifecycleState.paused, paused);
+        await send(AppLifecycleState.resumed, paused);
+        expect(calls, isEmpty);
+      });
+
+      test('never arms PiP, which Fire OS claims to support', () async {
+        final armed = <bool>[];
+        coordinator = PlayerBackgroundingCoordinator(
+          isSupported: () async => true,
+          setAutoEnter: (enabled) async => armed.add(enabled),
+          suspendPlayback: (_) async => calls.add('suspend'),
+        );
+        coordinator.onStreamingStateChanged(_playingState());
+        await pumpEventQueue();
+        coordinator.suspendInBackground = true;
+        await pumpEventQueue();
+        expect(armed, [true, false]);
+
+        coordinator.onStreamingStateChanged(_playingState());
+        await send(AppLifecycleState.inactive, _playingState());
+        expect(armed, [true, false]);
+        expect(calls, ['suspend']);
+      });
+
+      test('respects a manual audio-only choice', () async {
+        coordinator.manualAudioOnlyToggled(true);
+        await send(AppLifecycleState.paused, _playingState());
+        expect(calls, ['audioOnly true']);
+      });
+    });
+
     test('PiP denied at request time falls back to audio-only', () async {
       bool? audioOnlySet;
       final coordinator = PlayerBackgroundingCoordinator(

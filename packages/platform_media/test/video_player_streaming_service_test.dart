@@ -787,6 +787,75 @@ void main() {
     });
   });
 
+  group('VideoPlayerStreamingService stop while opening', () {
+    late _PendingOpenEngine engine;
+    late VideoPlayerStreamingService svc;
+    late Future<void> playFuture;
+
+    setUp(() async {
+      engine = _PendingOpenEngine();
+      svc = VideoPlayerStreamingService(engine: engine);
+      addTearDown(svc.dispose);
+      playFuture = svc.playChannel(channel());
+      await Future<void>.delayed(Duration.zero);
+      await svc.stop();
+    });
+
+    test('never starts playback once the open completes', () async {
+      engine.completeOpen();
+      await playFuture;
+
+      expect(engine.playCallCount, 0);
+      expect(svc.currentState.playbackState, PlaybackState.idle);
+      expect(svc.currentState.currentChannel, isNull);
+    });
+
+    test('does not report a late open failure', () async {
+      engine.failOpen();
+      await playFuture;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(engine.openCallCount, 1);
+      expect(svc.currentState.playbackState, PlaybackState.idle);
+      expect(svc.currentState.errorMessage, isNull);
+    });
+  });
+
+  group('VideoPlayerStreamingService overlapping stop', () {
+    late _SlowEngine engine;
+    late VideoPlayerStreamingService svc;
+
+    setUp(() async {
+      engine = _SlowEngine();
+      svc = VideoPlayerStreamingService(engine: engine);
+      addTearDown(svc.dispose);
+      await svc.playChannel(channel());
+    });
+
+    test('does not wipe a channel started while stopping', () async {
+      engine.stopGate = Completer<void>();
+      final stopping = svc.stop();
+      await svc.playChannel(channel());
+      engine.stopGate!.complete();
+      await stopping;
+
+      expect(svc.currentState.playbackState, PlaybackState.playing);
+      expect(svc.currentState.currentChannel, isNotNull);
+    });
+
+    test('wins over a resume still in flight', () async {
+      await svc.pause();
+      engine.playGate = Completer<void>();
+      final resuming = svc.resume();
+      await svc.stop();
+      engine.playGate!.complete();
+      await resuming;
+
+      expect(svc.currentState.playbackState, PlaybackState.idle);
+      expect(svc.currentState.currentChannel, isNull);
+    });
+  });
+
   group('VideoPlayerStreamingService seek', () {
     test(
       'seek during active playback keeps playbackState playing (isPlaying true)',
@@ -1084,8 +1153,9 @@ class _ScriptedOpenFailureEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>
@@ -1191,8 +1261,9 @@ class _ScriptedMultiSourceEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>
@@ -1293,8 +1364,9 @@ class _StallableMultiSourceEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>
@@ -1317,8 +1389,27 @@ class _StallableMultiSourceEngine implements AiroPlaybackEngine {
 /// calls [completeOpen] -- used to hold [VideoPlayerStreamingService] in
 /// `PlaybackState.loading` so a concurrent retry() call during that window
 /// can be observed as a no-op.
+class _SlowEngine extends FakeAiroPlaybackEngine {
+  Completer<void>? playGate;
+  Completer<void>? stopGate;
+
+  @override
+  Future<AiroPlaybackState> play() async {
+    await playGate?.future;
+    return super.play();
+  }
+
+  @override
+  Future<AiroPlaybackState> stop() async {
+    final state = await super.stop();
+    await stopGate?.future;
+    return state;
+  }
+}
+
 class _PendingOpenEngine implements AiroPlaybackEngine {
   int openCallCount = 0;
+  int playCallCount = 0;
   final _openCompleter = Completer<AiroPlaybackState>();
   final _controller = StreamController<AiroPlaybackState>.broadcast();
   AiroPlaybackState _state = AiroPlaybackState.idle(
@@ -1327,6 +1418,18 @@ class _PendingOpenEngine implements AiroPlaybackEngine {
 
   void completeOpen() {
     _state = _state.copyWith(phase: AiroPlaybackEnginePhase.open);
+    if (!_openCompleter.isCompleted) _openCompleter.complete(_state);
+  }
+
+  void failOpen() {
+    _state = _state.copyWith(
+      phase: AiroPlaybackEnginePhase.failed,
+      error: const AiroPlaybackError(
+        code: AiroPlaybackErrorCode.networkUnavailable,
+        operation: 'open',
+      ),
+    );
+    _controller.add(_state);
     if (!_openCompleter.isCompleted) _openCompleter.complete(_state);
   }
 
@@ -1346,7 +1449,10 @@ class _PendingOpenEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> play() async => _state;
+  Future<AiroPlaybackState> play() async {
+    playCallCount++;
+    return _state;
+  }
 
   @override
   Future<AiroPlaybackState> pause() async => _state;
@@ -1386,8 +1492,9 @@ class _PendingOpenEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>

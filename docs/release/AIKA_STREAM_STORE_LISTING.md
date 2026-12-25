@@ -70,6 +70,13 @@ Paste into Play Console → Internal testing → Release notes. Keep under 500
 characters. Do not claim bundled channels or Aika Stream Pro.
 
 ```text
+0.0.4 (31)
+• New TV home: full-screen layout, sharper channel logos, a header for the selected channel
+• Smoother loading with placeholders and a progress bar
+• Channels start in higher quality when the stream offers it
+• Back and Home now stop the sound
+• Continue Watching: hold OK to remove a channel
+
 0.0.3 (25)
 • Two-pane live split no longer paints a fat black divider
 • Videos meet; drag still uses a 48dp (phone) / 24dp (TV) hit

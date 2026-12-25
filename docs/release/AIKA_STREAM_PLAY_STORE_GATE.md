@@ -115,12 +115,12 @@ Public fingerprints: [aika-stream-play-app-signing.json](./aika-stream-play-app-
 Play already consumed `versionCode` **18**–**29** (historical). **28** was an earlier
 Play upload (spent). **29** was consumed and rejected under Android Auto / car
 login rules ([#2135](https://github.com/DevelopersCoffee/airo/pull/2135), `d65146c1`
-commit message). SSOT on `main` is now
-**30** (`0.0.4+30` in `app/pubspec_tv.yaml`, [#2135](https://github.com/DevelopersCoffee/airo/pull/2135)).
+commit message). **30** was built as an AAB on 2026-11-13, so it is treated as spent.
+SSOT is now **31** (`0.0.4+31` in `app/pubspec_tv.yaml`).
 Never reuse spent codes per OKF. `versionName` stays
 `0.0.4`. Overlay Pro AABs uploaded at **28** used the Play `goog_` RevenueCat SDK key
 (Billing Library 8 / RevenueCat Flutter 9.16.1) and refuse Test Store `test_`
-keys in release (that build is spent; current TV SSOT is **+30**).
+keys in release (that build is spent; current TV SSOT is **+31**).
 
 **Android Auto (2026-11-09):** TV Gradle variants replace the main manifest with
 `app/android/app/src/tv/AndroidManifest.xml` (`app/android/app/build.gradle.kts`,

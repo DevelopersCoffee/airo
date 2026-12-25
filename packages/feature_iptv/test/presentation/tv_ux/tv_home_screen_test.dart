@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:feature_iptv/application/providers/tv_playlist_pairing_provider.dart';
 import 'package:feature_iptv/application/services/tv_playlist_pairing_server.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:feature_iptv/feature_iptv.dart';
 import 'package:feature_iptv/presentation/tv_ux/tv_home_screen.dart';
 import 'package:feature_iptv/presentation/tv_ux/tv_playlist_import_success_dialog.dart';
 import 'package:feature_iptv/presentation/tv_ux/tv_playlist_url_dialog.dart';
 import 'package:feature_iptv/presentation/tv_ux/sections/filter_row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,7 +114,8 @@ void main() {
     expect(find.text('Your Favorites'), findsNothing);
     expect(find.text('Recently Added'), findsNothing);
     expect(find.text('Live TV'), findsOneWidget);
-    expect(find.text('BBC One HD'), findsOneWidget);
+    // Header + rail card both show the focused/default channel name.
+    expect(find.text('BBC One HD'), findsWidgets);
     expect(find.text('See all'), findsOneWidget);
     expect(find.byType(FilterRow), findsNothing);
     expect(find.text('Your media. Your player.'), findsNothing);
@@ -125,17 +128,61 @@ void main() {
     expect(find.text('CNN International'), findsWidgets);
     expect(find.text('Live TV'), findsOneWidget);
     expect(find.text('Recently Added'), findsNothing);
-    expect(find.text('RESUME'), findsOneWidget);
+    // The rail title and header say it; a pill would cover the logo.
+    expect(find.text('RESUME'), findsNothing);
+    expect(
+      find.text('Press OK to resume  ·  Hold OK to remove'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('focused Continue Watching tile shows long-press remove hint', (
+  testWidgets('Home suppresses Continue Watching long-press toast', (
     tester,
   ) async {
     await pumpHome(tester, channels: const [_bbc], recents: const [_bbc]);
 
+    // Bounded pumps: LIVE badge / entrance tickers never idle.
     await tester.pump();
-    expect(find.textContaining('Long press'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Long press'), findsNothing);
+    expect(find.textContaining('Hold OK to remove'), findsOneWidget);
   });
+
+  testWidgets('immersive header defaults to first live and follows focus', (
+    tester,
+  ) async {
+    await pumpHome(tester, channels: const [_bbc, _cnn], recents: const []);
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Press OK to watch'), findsOneWidget);
+    // Header + rail both show the default channel name.
+    expect(find.text('BBC One HD'), findsWidgets);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    // Header crossfades to the newly focused live channel.
+    expect(find.text('CNN International'), findsWidgets);
+    expect(find.text('Press OK to watch'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Continue Watching focus updates header resume hint without toast',
+    (tester) async {
+      await pumpHome(
+        tester,
+        channels: const [_bbc, _cnn],
+        recents: const [_cnn],
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.textContaining('Hold OK to remove'), findsOneWidget);
+      expect(find.textContaining('Long press'), findsNothing);
+      expect(find.text('CNN International'), findsWidgets);
+    },
+  );
 
   testWidgets('long-press remove drops channel from Continue Watching row', (
     tester,
@@ -146,27 +193,47 @@ void main() {
     await storage.addToRecent(_bbc);
     await storage.addToRecent(_cnn);
 
-    await pumpHome(
-      tester,
-      channels: const [_bbc, _cnn],
-      recents: await storage.getRecentlyWatched(),
-      extraOverrides: [
-        recentlyWatchedStorageProvider.overrideWithValue(storage),
-        recentlyWatchedChannelsProvider.overrideWith((ref) async {
-          return ref.watch(recentlyWatchedStorageProvider).getRecentlyWatched(
-            limit: 10,
-          );
-        }),
-      ],
-    );
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
 
-    expect(find.text('BBC One HD'), findsWidgets);
-    await tester.longPress(find.text('BBC One HD').first);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          iptvChannelsProvider.overrideWith((ref) async => const [_bbc, _cnn]),
+          favoriteChannelsProvider.overrideWith((ref) async => const []),
+          localMediaLibraryCapabilitiesProvider.overrideWith(
+            (ref) async => const LocalMediaLibraryCapabilities(
+              removableStorage: true,
+              dlnaUpnp: true,
+            ),
+          ),
+          tvPlaylistPairingServerFactoryProvider.overrideWithValue(
+            () => _FakePairingServer(never: true),
+          ),
+          recentlyWatchedStorageProvider.overrideWithValue(storage),
+          recentlyWatchedChannelsProvider.overrideWith((ref) async {
+            return ref
+                .watch(recentlyWatchedStorageProvider)
+                .getRecentlyWatched(limit: 10);
+          }),
+        ],
+        child: const MaterialApp(home: TvHomeScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byKey(const ValueKey('cw-bbc')), findsOneWidget);
+    await tester.longPress(find.byKey(const ValueKey('cw-bbc')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('BBC One HD'), findsNothing);
-    expect(find.text('CNN International'), findsWidgets);
+    expect(find.byKey(const ValueKey('cw-bbc')), findsNothing);
+    expect(find.byKey(const ValueKey('cw-cnn')), findsOneWidget);
   });
 
   testWidgets(
@@ -368,7 +435,12 @@ void main() {
   testWidgets('channel names are one line with ellipsis', (tester) async {
     await pumpHome(tester, channels: const [_longName]);
 
-    final name = tester.widget<Text>(find.text(_longName.name));
+    final name = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(MediaCard),
+        matching: find.text(_longName.name),
+      ),
+    );
     expect(name.maxLines, 1);
     expect(name.overflow, TextOverflow.ellipsis);
   });

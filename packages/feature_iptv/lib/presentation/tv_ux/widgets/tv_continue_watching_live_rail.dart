@@ -14,11 +14,23 @@ class TvContinueWatchingLiveRail extends ConsumerStatefulWidget {
     required this.channels,
     required this.onPlayChannel,
     this.autofocusFirst = false,
+    this.showRemoveHint = true,
+    this.showResumeBadge = true,
+    this.onFocusChannel,
   });
 
   final List<IPTVChannel> channels;
   final ValueChanged<IPTVChannel> onPlayChannel;
   final bool autofocusFirst;
+
+  /// When false, the long-press toast is suppressed (e.g. Home immersive
+  /// header already carries the hold-OK copy).
+  final bool showRemoveHint;
+
+  /// Shows a RESUME pill on each thumbnail.
+  final bool showResumeBadge;
+
+  final ValueChanged<IPTVChannel>? onFocusChannel;
 
   @override
   ConsumerState<TvContinueWatchingLiveRail> createState() =>
@@ -29,6 +41,9 @@ class _TvContinueWatchingLiveRailState
     extends ConsumerState<TvContinueWatchingLiveRail> {
   var _showRemoveHint = false;
 
+  static const _focusBleed = 12.0;
+  static const _railEndInset = 24.0;
+
   @override
   Widget build(BuildContext context) {
     if (widget.channels.isEmpty) return const SizedBox.shrink();
@@ -37,14 +52,17 @@ class _TvContinueWatchingLiveRailState
     var assignedAutofocus = false;
 
     return TvContinueWatchingScaffold(
-      showRemoveHint: _showRemoveHint,
+      showRemoveHint: widget.showRemoveHint && _showRemoveHint,
       child: Padding(
         padding: const EdgeInsets.only(bottom: AiroSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: AiroSpacing.md),
+              padding: const EdgeInsets.only(
+                bottom: AiroSpacing.md,
+                left: _focusBleed,
+              ),
               child: Text(
                 'Continue Watching',
                 style: AiroTypography.titleLarge.copyWith(
@@ -53,8 +71,16 @@ class _TvContinueWatchingLiveRailState
               ),
             ),
             SizedBox(
-              height: MediaCard.railHeightFor(MediaCardVariant.continueWatching),
+              height:
+                  MediaCard.railHeightFor(MediaCardVariant.continueWatching) +
+                  _focusBleed,
               child: ListView.separated(
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.only(
+                  left: _focusBleed,
+                  right: _railEndInset,
+                  top: _focusBleed / 2,
+                ),
                 scrollDirection: Axis.horizontal,
                 itemCount: widget.channels.length,
                 separatorBuilder: (_, _) =>
@@ -70,15 +96,20 @@ class _TvContinueWatchingLiveRailState
                     logoUrl: channel.logoUrl,
                     initials: channelInitials(channel.name),
                     variant: MediaCardVariant.continueWatching,
-                    showResumeBadge: true,
+                    showResumeBadge: widget.showResumeBadge,
                     isLive: false,
                     autofocus: autofocus,
                     selectLongPressForSecondary: true,
                     onTap: () => widget.onPlayChannel(channel),
                     onLongPress: () => _remove(channel.id),
-                    onFocus: () => setState(() => _showRemoveHint = true),
+                    onFocus: () {
+                      widget.onFocusChannel?.call(channel);
+                      if (widget.showRemoveHint) {
+                        setState(() => _showRemoveHint = true);
+                      }
+                    },
                     onUnfocus: () {
-                      if (!mounted) return;
+                      if (!mounted || !widget.showRemoveHint) return;
                       setState(() => _showRemoveHint = false);
                     },
                   );

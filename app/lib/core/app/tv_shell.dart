@@ -20,11 +20,16 @@ import 'tv_route_names.dart';
 /// Provider for current TV navigation index
 final tvNavigationIndexProvider = StateProvider<int>((ref) => 0);
 
-/// Collapsed rail: icons only. `xxxl` (64) + `md` (16) = 80.
-const _tvRailCollapsedWidth = AiroSpacing.xxxl + AiroSpacing.md;
+/// Collapsed rail chrome (icons only). Left safe inset is applied outside
+/// this width so the panel footprint is chrome + inset.
+const _tvRailCollapsedWidth = 64.0;
 
 /// Expanded rail: brand + destination labels. `tvChannelCardW` (200) + `xl` (32) = 240.
 const _tvRailExpandedWidth = AiroSpacing.tvChannelCardW + AiroSpacing.xl;
+
+const _tvBrandTileSize = 40.0;
+const _tvNavIconSize = 20.0;
+const _tvNavMinTarget = 48.0;
 
 /// Coalesces [VideoPlayerStreamingService.stop] for one Watch session so
 /// the awaited leave path and dispose's safety net share a single call.
@@ -66,18 +71,15 @@ bool isTvWatchRoute(String location) {
       location == '/airo/iptv';
 }
 
-/// Fraction of each edge a TV may crop. Televisions with overscan enabled
-/// discard roughly the outer 5%, which is why the Android TV guidance puts a
-/// 5% title-safe margin around anything the user has to see or reach.
-///
-/// Measured on the rig Fire TV Stick at 1920x1080 before this existed: the
-/// sidebar's leftmost pixel sat at x=32 against a 96px safe inset, so the whole
-/// navigation rail — and the cast/favourite actions on the right — were inside
-/// the croppable band (#1429).
+/// Fraction of each edge some TVs still crop. Backgrounds and the sidebar
+/// panel may bleed to the panel edge; focusable chrome and body copy stay
+/// inside this band. 2.5% → 24×13.5 on a 960×540 logical Fire TV canvas
+/// (48×27 at 1920×1080). A slim margin remains because overscan is still
+/// common on older sets (#1429); we no longer waste a full 5% dark belt.
 @visibleForTesting
-const tvTitleSafeFraction = 0.05;
+const tvTitleSafeFraction = 0.025;
 
-/// The inset the shell reserves on every edge.
+/// Per-edge safe inset derived from [tvTitleSafeFraction].
 @visibleForTesting
 EdgeInsets tvTitleSafeInsets(Size size) => EdgeInsets.symmetric(
   horizontal: size.width * tvTitleSafeFraction,
@@ -155,11 +157,16 @@ class _TvShellState extends ConsumerState<TvShell> {
         !isPlayerFullscreen &&
         !isTvWatchRoute(location);
 
-    // Hold the chrome inside the title-safe band so an overscanning TV cannot
-    // crop the navigation rail or the top-right actions. Fullscreen playback is
-    // deliberately exempt: video should fill the panel edge to edge, and losing
-    // a few pixels of picture to overscan is normal, whereas losing the only
-    // way to navigate is not.
+    // Full-bleed background + sidebar. Safe insets live *inside* the sidebar
+    // (left/top/bottom) and as content top/bottom (plus a right inset on
+    // non-rail destinations). Home rails may bleed off the right edge;
+    // fullscreen playback stays edge-to-edge.
+    final size = MediaQuery.sizeOf(context);
+    final safe = tvTitleSafeInsets(size);
+    final sidebarWidth = safe.left + _railWidth;
+    final railsBleed = location == TvRouteNames.home;
+    final contentRight = railsBleed ? 0.0 : safe.right;
+
     final body = Stack(
       children: [
         Positioned.fill(
@@ -168,9 +175,19 @@ class _TvShellState extends ConsumerState<TvShell> {
             onKeyEvent: _handleContentKeyEvent,
             child: Padding(
               padding: EdgeInsets.only(
-                left: isPlayerFullscreen ? 0 : _railWidth,
+                left: isPlayerFullscreen ? 0 : sidebarWidth,
               ),
-              child: widget.child,
+              child: Padding(
+                key: const Key('tv-title-safe-inset'),
+                padding: isPlayerFullscreen
+                    ? EdgeInsets.zero
+                    : EdgeInsets.only(
+                        top: safe.top,
+                        bottom: railsBleed ? 0 : safe.bottom,
+                        right: contentRight,
+                      ),
+                child: widget.child,
+              ),
             ),
           ),
         ),
@@ -179,31 +196,43 @@ class _TvShellState extends ConsumerState<TvShell> {
             left: 0,
             top: 0,
             bottom: 0,
+            width: sidebarWidth,
             child: Focus(
               canRequestFocus: false,
               onKeyEvent: _handleRailKeyEvent,
-              child: _TvNavigationRail(
-                width: _railWidth,
-                expanded: _railFocused,
-                currentIndex: currentIndex,
-                logoFocusNode: _logoFocusNode,
-                focusNodes: _railFocusNodes,
-                onDestinationSelected: (index) =>
-                    _selectDestination(context, index),
+              child: Container(
+                // Painted out here so the panel fills the safe margin too.
+                color:
+                    Theme.of(
+                      context,
+                    ).extension<AiroThemeTokens>()?.chromeSurface ??
+                    Theme.of(context).colorScheme.surface,
+                padding: EdgeInsets.only(
+                  left: safe.left,
+                  top: safe.top,
+                  bottom: safe.bottom,
+                ),
+                child: _TvNavigationRail(
+                  width: _railWidth,
+                  expanded: _railFocused,
+                  currentIndex: currentIndex,
+                  logoFocusNode: _logoFocusNode,
+                  focusNodes: _railFocusNodes,
+                  onDestinationSelected: (index) =>
+                      _selectDestination(context, index),
+                ),
               ),
             ),
           ),
       ],
     );
 
+    final colors = Theme.of(context).colorScheme;
     final scaffold = Scaffold(
-      body: isPlayerFullscreen
-          ? body
-          : Padding(
-              key: const Key('tv-title-safe-inset'),
-              padding: tvTitleSafeInsets(MediaQuery.sizeOf(context)),
-              child: body,
-            ),
+      // Same colour the destinations paint themselves, so the safe margin
+      // around them never shows up as a frame.
+      backgroundColor: colors.surface,
+      body: body,
     );
 
     if (!consumeBack) return scaffold;
@@ -279,9 +308,9 @@ class _TvShellState extends ConsumerState<TvShell> {
     return true;
   }
 
-  /// Global x of the content region's left edge: title-safe inset plus the
-  /// current (collapsed or expanded) rail width. Leading-edge LEFT ignores
-  /// focusables inside the rail so the bridge still fires after expand.
+  /// Global x of the content region's left edge: left safe inset plus the
+  /// current (collapsed or expanded) rail chrome width. Leading-edge LEFT
+  /// ignores focusables inside the rail so the bridge still fires after expand.
   double _contentLeftInset() {
     return tvTitleSafeInsets(MediaQuery.sizeOf(context)).left + _railWidth;
   }
@@ -371,30 +400,24 @@ class _TvNavigationRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final chromeSurface =
-        theme.extension<AiroThemeTokens>()?.chromeSurface ?? colors.surface;
-
     return Container(
       key: const Key('tv-sidebar-nav'),
       width: width,
-      padding: const EdgeInsets.symmetric(vertical: AiroSpacing.lg),
-      decoration: BoxDecoration(
-        color: chromeSurface,
-        border: Border(right: BorderSide(color: colors.outlineVariant)),
-      ),
-      // Scrollable so the rail survives a shorter viewport -- the title-safe
-      // band takes 10% of the height, and a sixth destination would overflow a
-      // fixed column just as readily. Flutter scrolls the focused item into
-      // view, so D-pad traversal is unaffected.
+      padding: const EdgeInsets.symmetric(vertical: AiroSpacing.sm),
+      // Scrollable so the rail survives a shorter viewport. Flutter scrolls
+      // the focused item into view, so D-pad traversal is unaffected.
       child: SingleChildScrollView(
         child: Column(
           children: [
-            _TvSidebarLogo(
-              expanded: expanded,
-              focusNode: logoFocusNode,
-              onSelect: () => onDestinationSelected(0),
+            Align(
+              alignment: expanded ? Alignment.centerLeft : Alignment.center,
+              child: _TvSidebarLogo(
+                expanded: expanded,
+                focusNode: logoFocusNode,
+                onSelect: () => onDestinationSelected(0),
+              ),
             ),
-            const SizedBox(height: AiroSpacing.lg + AiroSpacing.xs),
+            const SizedBox(height: AiroSpacing.md),
             for (var i = 0; i < _tvNavDestinations.length; i++)
               _TvNavItem(
                 destination: _tvNavDestinations[i],
@@ -435,49 +458,46 @@ class _TvSidebarLogo extends StatelessWidget {
       onSelect: onSelect,
       semanticLabel: '${TvStoreProduct.displayName} home',
       semanticButton: true,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: expanded ? AiroSpacing.sm : AiroSpacing.xs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: expanded
-              ? MainAxisAlignment.start
-              : MainAxisAlignment.center,
-          children: [
-            Container(
-              width: AiroSpacing.tvMinTarget,
-              height: AiroSpacing.tvMinTarget,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.primary,
-                borderRadius: BorderRadius.circular(AiroSpacing.radiusMd + 3),
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.primary.withValues(alpha: 0.4),
-                    blurRadius: AiroSpacing.lg,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _tvNavMinTarget),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: expanded ? AiroSpacing.sm : AiroSpacing.xs,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: expanded
+                ? MainAxisAlignment.start
+                : MainAxisAlignment.center,
+            children: [
+              Container(
+                width: _tvBrandTileSize,
+                height: _tvBrandTileSize,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  borderRadius: BorderRadius.circular(AiroSpacing.radiusSm + 2),
+                ),
+                child: Text(
+                  'A',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: colors.onPrimary,
                   ),
-                ],
-              ),
-              child: Text(
-                'A',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: colors.onPrimary,
                 ),
               ),
-            ),
-            if (expanded) ...[
-              const SizedBox(width: AiroSpacing.sm),
-              Text(
-                TvStoreProduct.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: labelStyle,
-              ),
+              if (expanded) ...[
+                const SizedBox(width: AiroSpacing.sm),
+                Text(
+                  TvStoreProduct.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: labelStyle,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -516,13 +536,13 @@ class _TvNavItemState extends State<_TvNavItem> {
         : colors.onSurfaceVariant.withValues(alpha: 0.85);
     final icon = Icon(
       active ? widget.destination.selectedIcon : widget.destination.icon,
-      size: 24,
+      size: _tvNavIconSize,
       color: iconColor,
     );
 
     return Padding(
       padding: EdgeInsets.symmetric(
-        vertical: AiroSpacing.sm,
+        vertical: AiroSpacing.xs,
         horizontal: widget.expanded ? AiroSpacing.sm : AiroSpacing.xs,
       ),
       child: Align(
@@ -538,15 +558,20 @@ class _TvNavItemState extends State<_TvNavItem> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              if (active)
-                Positioned(
-                  left: widget.expanded ? -AiroSpacing.sm : -AiroSpacing.xs,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: Container(
+              Positioned(
+                left: widget.expanded ? -AiroSpacing.sm : -AiroSpacing.xs,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: AnimatedOpacity(
+                    duration: AiroMotion.resolve(context, AiroMotion.fast),
+                    curve: AiroMotion.emphasis,
+                    opacity: active ? 1 : 0,
+                    child: AnimatedContainer(
+                      duration: AiroMotion.resolve(context, AiroMotion.fast),
+                      curve: AiroMotion.emphasis,
                       width: 3,
-                      height: 20,
+                      height: active ? 18 : 8,
                       decoration: BoxDecoration(
                         color: colors.primary,
                         borderRadius: const BorderRadius.horizontal(
@@ -556,33 +581,40 @@ class _TvNavItemState extends State<_TvNavItem> {
                     ),
                   ),
                 ),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  vertical: AiroSpacing.sm + AiroSpacing.xxs,
-                  horizontal: AiroSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: _focused ? colors.surfaceContainerHighest : null,
-                  borderRadius: BorderRadius.circular(AiroSpacing.radiusMd),
-                ),
-                child: widget.expanded
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          icon,
-                          const SizedBox(width: AiroSpacing.sm),
-                          Text(
-                            widget.destination.labelFor(ShellId.tv),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: iconColor,
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: _tvNavMinTarget),
+                child: Container(
+                  alignment: widget.expanded
+                      ? Alignment.centerLeft
+                      : Alignment.center,
+                  padding: EdgeInsets.symmetric(
+                    vertical: AiroSpacing.sm,
+                    horizontal: AiroSpacing.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _focused ? colors.surfaceContainerHighest : null,
+                    borderRadius: BorderRadius.circular(AiroSpacing.radiusMd),
+                  ),
+                  child: widget.expanded
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            icon,
+                            const SizedBox(width: AiroSpacing.sm),
+                            Text(
+                              widget.destination.labelFor(ShellId.tv),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: iconColor,
+                              ),
                             ),
-                          ),
-                        ],
-                      )
-                    : icon,
+                          ],
+                        )
+                      : icon,
+                ),
               ),
             ],
           ),

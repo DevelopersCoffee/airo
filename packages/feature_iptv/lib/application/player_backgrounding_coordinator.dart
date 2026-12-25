@@ -21,6 +21,14 @@ import 'providers/picture_in_picture_preference_provider.dart';
 /// and an `onUserLeaveHint` entry on API 26–30). The paused handler then
 /// only confirms PiP engaged ([AiroNativePictureInPicture.isActive]) or
 /// falls back to audio-only.
+///
+/// On a television ([suspendInBackground]) the audio-only fallback is wrong:
+/// it leaves sound playing over the launcher or another app. There, playback
+/// is suspended instead and picked up again when the app returns. That
+/// happens on `inactive`, not `paused`: the Fire OS launcher can hold the
+/// activity in its PAUSED state indefinitely, so `paused` may never arrive.
+/// PiP is not armed there either: Fire OS reports the feature as supported but
+/// opens no window, which left playback running unseen.
 class PlayerBackgroundingCoordinator {
   PlayerBackgroundingCoordinator({
     Future<bool> Function()? isSupported,
@@ -29,13 +37,17 @@ class PlayerBackgroundingCoordinator {
     Future<bool> Function()? isActive,
     Future<void> Function(bool enabled)? setAutoEnter,
     Future<void> Function(bool enabled)? setAudioOnly,
+    Future<void> Function(StreamingState streaming)? suspendPlayback,
+    Future<void> Function(StreamingState streaming)? restorePlayback,
   }) : _isSupported = isSupported ?? AiroNativePictureInPicture.isSupported,
        _isPictureInPictureEnabled = isPictureInPictureEnabled ?? (() => true),
        _requestEnter = requestEnter ?? AiroNativePictureInPicture.requestEnter,
        _isActive = isActive ?? AiroNativePictureInPicture.isActive,
        _setAutoEnter =
            setAutoEnter ?? AiroNativePictureInPicture.setAutoEnterEnabled,
-       _setAudioOnly = setAudioOnly ?? AiroBackgroundAudioMode.setEnabled;
+       _setAudioOnly = setAudioOnly ?? AiroBackgroundAudioMode.setEnabled,
+       _suspendPlayback = suspendPlayback ?? ((_) async {}),
+       _restorePlayback = restorePlayback ?? ((_) async {});
 
   final Future<bool> Function() _isSupported;
   final bool Function() _isPictureInPictureEnabled;
@@ -43,6 +55,22 @@ class PlayerBackgroundingCoordinator {
   final Future<bool> Function() _isActive;
   final Future<void> Function(bool enabled) _setAutoEnter;
   final Future<void> Function(bool enabled) _setAudioOnly;
+  final Future<void> Function(StreamingState streaming) _suspendPlayback;
+  final Future<void> Function(StreamingState streaming) _restorePlayback;
+
+  /// Suspend playback in the background rather than continuing in PiP or
+  /// audio-only.
+  bool get suspendInBackground => _suspendInBackground;
+  bool _suspendInBackground = false;
+  set suspendInBackground(bool value) {
+    if (value == _suspendInBackground) return;
+    _suspendInBackground = value;
+    unawaited(_syncAutoEnterArming());
+  }
+
+  /// Playback as it was when [suspendInBackground] suspended it, until it is
+  /// restored on resume.
+  StreamingState? _suspended;
 
   bool _manualAudioOnly = false;
   bool _autoAudioOnlyActive = false;
@@ -72,6 +100,7 @@ class PlayerBackgroundingCoordinator {
   Future<void> _syncAutoEnterArming() async {
     final shouldArm =
         _lastPlaying &&
+        !_suspendInBackground &&
         !_manualAudioOnly &&
         _isPictureInPictureEnabled() &&
         await _isSupported();
@@ -102,7 +131,12 @@ class PlayerBackgroundingCoordinator {
     StreamingState streaming,
   ) async {
     _lastPlaying = streaming.isPlaying;
-    if (state == AppLifecycleState.paused) {
+    if (suspendInBackground &&
+        !_manualAudioOnly &&
+        (state == AppLifecycleState.inactive ||
+            state == AppLifecycleState.paused)) {
+      await _handleSuspend(streaming);
+    } else if (state == AppLifecycleState.paused) {
       // Only entering the background requires active playback; resuming
       // must always run so a stuck auto audio-only state can be cleared
       // even if playback stopped (error, lock-screen pause, buffering
@@ -112,6 +146,16 @@ class PlayerBackgroundingCoordinator {
     } else if (state == AppLifecycleState.resumed) {
       await _handleResume();
     }
+  }
+
+  Future<void> _handleSuspend(StreamingState streaming) async {
+    // A stream still opening or rebuffering would otherwise become audible
+    // after the viewer has already left.
+    final active =
+        streaming.isPlaying || streaming.isLoading || streaming.isBuffering;
+    if (_suspended != null || !active) return;
+    _suspended = streaming;
+    await _suspendPlayback(streaming);
   }
 
   Future<void> _handleBackgrounding() async {
@@ -141,6 +185,11 @@ class PlayerBackgroundingCoordinator {
   }
 
   Future<void> _handleResume() async {
+    final suspended = _suspended;
+    if (suspended != null) {
+      _suspended = null;
+      await _restorePlayback(suspended);
+    }
     if (_autoAudioOnlyActive) {
       _autoAudioOnlyActive = false;
       await _setAudioOnly(false);
@@ -155,6 +204,25 @@ final playerBackgroundingCoordinatorProvider =
       final coordinator = PlayerBackgroundingCoordinator(
         isPictureInPictureEnabled: () =>
             ref.read(pictureInPicturePreferenceProvider),
+        suspendPlayback: (streaming) {
+          final service = ref.read(iptvStreamingServiceProvider);
+          // pause() cannot cancel an open that is still in flight.
+          return streaming.isLoading ? service.stop() : service.pause();
+        },
+        restorePlayback: (streaming) async {
+          final service = ref.read(iptvStreamingServiceProvider);
+          final channel = streaming.currentChannel;
+          if (channel == null) return;
+          // Always retune live channels: even a few seconds of pause can push
+          // the delay past the auto-resync threshold, and that resync was seen
+          // to leave the picture frozen. On-demand content continues from
+          // where it was paused.
+          if (streaming.isLiveStream || streaming.isLoading) {
+            await service.playChannel(channel);
+          } else {
+            await service.resume();
+          }
+        },
       );
       // The single native PiP state-change subscription for the whole
       // session, mirrored into pictureInPictureActiveProvider so any widget
