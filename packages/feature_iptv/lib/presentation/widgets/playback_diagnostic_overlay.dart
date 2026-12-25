@@ -1,21 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:platform_player/platform_player.dart';
 
-/// TV-safe playback failure/recovery overlay (CV-001 AUTO-003).
+/// TV-safe playback failure/recovery overlay (CV-001 AUTO-003 / #2160).
 ///
-/// Renders the diagnostic's user-safe copy, reconnect progress for retryable
-/// failures, and — only when [showDetail] is set — the redacted technical
-/// detail line for the debug overlay.
+/// Renders the plain-language explanation (and optional cause label),
+/// reconnect progress for retryable failures, and — only when [showDetail]
+/// is set — the raw/technical detail line for support.
 class PlaybackDiagnosticOverlay extends StatelessWidget {
   const PlaybackDiagnosticOverlay({
     super.key,
     required this.diagnostic,
+    this.plainMessage,
+    this.causeLabel,
+    this.rawError,
     this.retryAttempt,
     this.maxRetryAttempts,
     this.showDetail = false,
   });
 
   final AiroPlaybackDiagnostic diagnostic;
+
+  /// Preferred user-facing copy from [AiroPlaybackErrorClassifier].
+  /// Falls back to [AiroPlaybackDiagnostic.userMessage] when null.
+  final String? plainMessage;
+
+  /// Coarse blame label (`playlist/source`, `network`, `device`, …).
+  final String? causeLabel;
+
+  /// Original player error preserved for the Details expansion.
+  final String? rawError;
 
   /// 1-based attempt currently in flight, when a retry is scheduled.
   final int? retryAttempt;
@@ -26,10 +39,18 @@ class PlaybackDiagnosticOverlay extends StatelessWidget {
 
   bool get _isReconnecting => diagnostic.retryEligible && retryAttempt != null;
 
+  String get _message => plainMessage ?? diagnostic.userMessage;
+
+  String? get _detailText {
+    final raw = rawError?.trim();
+    if (raw != null && raw.isNotEmpty) return raw;
+    return diagnostic.technicalDetail;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final detail = diagnostic.technicalDetail;
+    final detail = _detailText;
 
     return Center(
       child: ConstrainedBox(
@@ -53,11 +74,21 @@ class PlaybackDiagnosticOverlay extends StatelessWidget {
                   size: 44,
                   color: theme.colorScheme.error,
                 ),
+              if (causeLabel != null && causeLabel!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Likely cause: $causeLabel',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               Text(
-                diagnostic.userMessage,
+                _message,
                 textAlign: TextAlign.center,
-                maxLines: 3,
+                maxLines: 4,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: Colors.white,
@@ -76,8 +107,9 @@ class PlaybackDiagnosticOverlay extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   detail,
+                  key: const ValueKey('playback-error-raw-detail'),
                   textAlign: TextAlign.center,
-                  maxLines: 2,
+                  maxLines: 6,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: Colors.white54,

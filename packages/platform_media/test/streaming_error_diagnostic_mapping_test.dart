@@ -52,6 +52,51 @@ void main() {
       expect(diagnostic.retryEligible, isFalse);
     });
 
+    test('maps MediaCodec decoder init failure to playerInitFailed', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'MediaCodecVideoRenderer error, Decoder init failed',
+      );
+
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.playerInitFailed);
+      expect(diagnostic.retryEligible, isFalse);
+    });
+
+    test('maps SocketException / timeout text to networkUnavailable', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'SocketException: Connection timed out',
+      );
+
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.networkUnavailable);
+      expect(diagnostic.retryEligible, isTrue);
+    });
+
+    test('maps cleartext HTTP blocked to sourceInvalid', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'Cleartext HTTP traffic not permitted',
+      );
+
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.sourceInvalid);
+      expect(diagnostic.retryEligible, isFalse);
+    });
+
+    test('maps bare HttpDataSourceException to sourceInvalid', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'HttpDataSourceException: Unable to connect',
+      );
+
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.sourceInvalid);
+      expect(diagnostic.retryEligible, isFalse);
+    });
+
+    test('maps HTTP 410 to non-retryable provider not-found', () {
+      final diagnostic = mapStreamingErrorToDiagnostic(
+        'InvalidResponseCodeException: Response code: 410',
+      );
+
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.providerNotFound);
+      expect(diagnostic.retryEligible, isFalse);
+    });
+
     test('maps an embedded dai.google.com URL to ad-insertion unsupported', () {
       final diagnostic = mapStreamingErrorToDiagnostic(
         Exception(
