@@ -353,6 +353,9 @@ class SpyPlayerBackgroundingCoordinator
   SpyPlayerBackgroundingCoordinator({this.onManualAudioOnlyToggled});
 
   @override
+  bool suspendInBackground = false;
+
+  @override
   void manualAudioOnlyToggled(bool enabled) {
     onManualAudioOnlyToggled?.call();
   }

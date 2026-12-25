@@ -28,6 +28,15 @@ class ResumeLastChannelController extends StateNotifier<ResumeStatus> {
 
   final Ref _ref;
   bool _attempted = false;
+  bool _skipped = false;
+
+  /// Rules out an automatic resume because the viewer has already chosen what
+  /// to watch. Without this, backing out of that channel would start one.
+  void skip() {
+    _attempted = true;
+    _skipped = true;
+    state = ResumeStatus.noTarget;
+  }
 
   Future<void> attemptResume() async {
     if (_attempted) return;
@@ -37,6 +46,7 @@ class ResumeLastChannelController extends StateNotifier<ResumeStatus> {
       final target = await _ref
           .read(resumeChannelProvider.future)
           .timeout(_ref.read(resumeLookupTimeoutProvider));
+      if (_skipped) return;
       if (target == null) {
         state = ResumeStatus.noTarget;
         return;
@@ -46,9 +56,9 @@ class ResumeLastChannelController extends StateNotifier<ResumeStatus> {
       await _ref
           .read(playChannelDelegateProvider)(target)
           .timeout(_ref.read(resumeTuneTimeoutProvider));
-      if (mounted) state = ResumeStatus.done;
+      if (mounted && !_skipped) state = ResumeStatus.done;
     } catch (_) {
-      if (mounted) state = ResumeStatus.failed;
+      if (mounted && !_skipped) state = ResumeStatus.failed;
     }
   }
 }

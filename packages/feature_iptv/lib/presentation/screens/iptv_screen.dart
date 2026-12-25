@@ -154,8 +154,10 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // Screen-level wakelock: survives the featured player widget being
     // scrolled out of the viewport or playback moving to the mini player.
     ref.read(wakelockPlaybackCoordinatorProvider);
-    // Decides PiP vs. audio-only when the app backgrounds during playback.
-    ref.read(playerBackgroundingCoordinatorProvider);
+    // Decides PiP vs. audio-only when the app backgrounds during playback. A
+    // television has no lock screen to listen from, so it goes silent instead.
+    ref.read(playerBackgroundingCoordinatorProvider).suspendInBackground =
+        widget.tenFootMode;
     // Publishes playback state to the OS media session (media notification
     // + lock-screen controls) when the host supplies a delegate (#980).
     ref.read(tvIptvIntegrationProvider);
@@ -317,6 +319,9 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-read here because a resizable window can change this after initState.
+    ref.read(playerBackgroundingCoordinatorProvider).suspendInBackground =
+        widget.tenFootMode;
     ref.read(appLifecycleStateProvider.notifier).state = state;
   }
 
@@ -440,7 +445,14 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // startup by the app's configureTvSystemChrome). The phone-style
     // portrait restore below rotated the whole Fire TV display to
     // 1080x1920 on fullscreen exit.
-    if (widget.tenFootMode) return;
+    if (widget.tenFootMode) {
+      // The ten-foot browse grid has no video stage, so a stream left running
+      // here would be sound with no picture and no visible way to stop it.
+      if (isFullscreen) {
+        unawaited(ref.read(iptvStreamingServiceProvider).stop());
+      }
+      return;
+    }
 
     if (!isFullscreen) {
       // Entering fullscreen
