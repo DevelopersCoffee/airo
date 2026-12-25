@@ -1153,8 +1153,9 @@ class _ScriptedOpenFailureEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>
@@ -1260,8 +1261,9 @@ class _ScriptedMultiSourceEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>
@@ -1362,8 +1364,9 @@ class _StallableMultiSourceEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>
@@ -1489,8 +1492,9 @@ class _PendingOpenEngine implements AiroPlaybackEngine {
   }
 
   @override
-  Future<AiroPlaybackState> setSpatialAudioMode(AiroSpatialAudioMode mode) async =>
-      _state;
+  Future<AiroPlaybackState> setSpatialAudioMode(
+    AiroSpatialAudioMode mode,
+  ) async => _state;
 
   @override
   Future<AiroPlaybackDiagnostics> diagnostics() async =>
