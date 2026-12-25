@@ -367,7 +367,7 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
           child: Container(
             padding: const EdgeInsets.fromLTRB(
               AiroSpacing.lg,
-              AiroSpacing.md,
+              AiroSpacing.xl,
               AiroSpacing.lg,
               AiroSpacing.md,
             ),
@@ -375,9 +375,12 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
+                // Solid behind the cards: news tickers run right under them.
+                stops: const [0, 0.7, 1],
                 colors: [
-                  Colors.black.withValues(alpha: 0.97),
-                  Colors.black.withValues(alpha: 0.0),
+                  Colors.black.withValues(alpha: 0.95),
+                  Colors.black.withValues(alpha: 0.85),
+                  Colors.black.withValues(alpha: 0),
                 ],
               ),
             ),
@@ -487,6 +490,8 @@ class _QuickBrowseTab extends StatelessWidget {
       semanticLabel: selected ? '$label, selected' : label,
       semanticButton: true,
       borderRadius: AiroSpacing.radiusMd,
+      // The selected tab is already green.
+      focusColor: Colors.white,
       showScaleEffect: false,
       child: Container(
         alignment: Alignment.center,

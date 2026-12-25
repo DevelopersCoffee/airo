@@ -558,6 +558,27 @@ void main() {
     }
     expect(leftApp, isFalse);
 
+    // Neither must the repeated press clear a Home search.
+    for (var i = 0; i < 4 && focusedCard() != 'Search channels'; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await settle();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle();
+    tester.testTextInput.enterText('two');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await settle();
+    expect(focusedCard(), 'Channel Two');
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle();
+    expect(find.byType(VideoPlayerWidget), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.text('Results for "two"'), findsOneWidget);
+    expect(focusedCard(), 'Channel Two');
+
     // The Guide keeps its search, so the results are still there.
     final container = ProviderScope.containerOf(
       tester.element(find.byType(TvHomeScreen)),

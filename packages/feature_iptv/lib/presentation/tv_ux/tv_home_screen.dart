@@ -369,6 +369,14 @@ class _TvHomeDashboardState extends ConsumerState<_TvHomeDashboard>
 
   /// Whether another screen, such as the player, is on top of Home.
   bool _covered = false;
+  Stopwatch? _sinceUncovered;
+
+  /// Fire OS can report one Back press twice. The first left the player, so the
+  /// second must not also close the search the channel was picked from.
+  bool get _isRepeatedBack {
+    final since = _sinceUncovered;
+    return _covered || (since != null && since.elapsedMilliseconds < 800);
+  }
 
   @override
   void initState() {
@@ -405,7 +413,10 @@ class _TvHomeDashboardState extends ConsumerState<_TvHomeDashboard>
       return;
     }
     _startPreview();
-    if (wasCovered) _preview.restart();
+    if (wasCovered) {
+      _sinceUncovered = Stopwatch()..start();
+      _preview.restart();
+    }
   }
 
   @override
@@ -626,7 +637,7 @@ class _TvHomeDashboardState extends ConsumerState<_TvHomeDashboard>
     return PopScope(
       canPop: !_searching,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _searching) _closeSearch();
+        if (!didPop && _searching && !_isRepeatedBack) _closeSearch();
       },
       child: content,
     );
