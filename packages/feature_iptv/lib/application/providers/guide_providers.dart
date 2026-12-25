@@ -487,6 +487,11 @@ final guideSearchQueryProvider = StateProvider<String>((ref) => '');
 /// and category are each surface's own concern).
 final guideCategoryFilterProvider = StateProvider<String?>((ref) => null);
 
+/// Guide-local country filter (ISO code), set when Home opens the Guide on one
+/// of its country rows. Unlike `channelFiltersProvider.country` it is not saved
+/// and does not narrow other screens.
+final guideCountryFilterProvider = StateProvider<String?>((ref) => null);
+
 /// Guide-local favorites-only toggle.
 final guideFavoritesOnlyProvider = StateProvider<bool>((ref) => false);
 
@@ -536,6 +541,13 @@ final guideFilteredChannelsProvider = Provider<List<IPTVChannel>>((ref) {
             channel.group,
           ).map(categoryFilterKey).contains(key),
         )
+        .toList(growable: false);
+  }
+
+  final country = ref.watch(guideCountryFilterProvider);
+  if (country != null) {
+    channels = channels
+        .where((channel) => channel.country?.trim().toUpperCase() == country)
         .toList(growable: false);
   }
 

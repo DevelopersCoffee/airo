@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:platform_channels/platform_channels.dart';
 
+import '../../../application/providers/channel_filters_provider.dart';
 import '../../../application/providers/iptv_providers.dart';
 import '../../widgets/channel_initials.dart';
 import 'tv_continue_watching_scaffold.dart';
@@ -92,7 +93,7 @@ class _TvContinueWatchingLiveRailState
                   return MediaCard(
                     key: ValueKey('cw-${channel.id}'),
                     name: channel.name,
-                    subtitle: channel.group,
+                    subtitle: categoryDisplayLabel(channel.group),
                     logoUrl: channel.logoUrl,
                     initials: channelInitials(channel.name),
                     variant: MediaCardVariant.continueWatching,

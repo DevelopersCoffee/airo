@@ -41,6 +41,7 @@ export 'src/widgets/error_view.dart';
 export 'src/widgets/empty_state_widget.dart';
 export 'src/widgets/airo_responsive_scaffold.dart';
 export 'src/widgets/tv_focus_manager.dart';
+export 'src/widgets/tv_focus_region.dart';
 export 'src/widgets/tv_focusable.dart';
 export 'src/widgets/tv_overscan_safe_area.dart';
 export 'src/widgets/tv_long_press_ok_hint.dart';

@@ -4,6 +4,7 @@ import 'package:feature_iptv/presentation/widgets/player_brightness_controller.d
 import 'package:feature_iptv/presentation/widgets/player_gesture_overlay.dart';
 import 'package:feature_iptv/presentation/widgets/player_lock_button.dart';
 import 'package:flutter/foundation.dart';
+import 'package:feature_iptv/presentation/widgets/tv_mini_guide_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -195,15 +196,19 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
 
-      expect(find.text('Mini guide'), findsOneWidget);
+      expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
       expect(find.text('City News Live'), findsWidgets);
       expect(service.currentState.currentChannel?.id, 'sports-1');
 
+      // Up goes to the category tabs first, then on to the controls.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump();
       await tester.pump();
 
-      expect(find.text('Mini guide'), findsNothing);
+      expect(find.byType(TvMiniGuideOverlay), findsNothing);
       expect(
         find.byKey(const ValueKey('iptv-tv-transport-play-pause')),
         findsOneWidget,
