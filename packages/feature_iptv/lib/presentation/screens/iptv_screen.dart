@@ -1189,6 +1189,8 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     if (widget.tenFootMode) {
       return guardRouteBack(
         AiroResponsiveScaffold(
+          // Matches the TV shell, whose safe margin would otherwise frame it.
+          backgroundColor: Theme.of(context).colorScheme.surface,
           padding: EdgeInsets.zero,
           body: IptvResumeGate(
             enabled: resumeGateEnabled,
@@ -1222,9 +1224,7 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // Phone landscape with live playback: drop the app bar so the inline
     // player can use the full short side (Cast stays on the mini controller).
     final hidePhoneLandscapeAppBar =
-        size.width > size.height &&
-        size.shortestSide < 600 &&
-        hasActiveChannel;
+        size.width > size.height && size.shortestSide < 600 && hasActiveChannel;
 
     return guardRouteBack(
       AiroResponsiveScaffold(
@@ -1791,8 +1791,7 @@ class _StreamTabContent extends ConsumerWidget {
       currentChannel: activeChannel,
       showVideoStage: !playlistSourceInInfoBar,
       focusPlayDelay:
-          playlistSourceInInfoBar &&
-              !ref.watch(browseGridTvPeekEnabledProvider)
+          playlistSourceInInfoBar && !ref.watch(browseGridTvPeekEnabledProvider)
           ? const Duration(milliseconds: 1200)
           : null,
       onChannelSelected: onChannelTap,

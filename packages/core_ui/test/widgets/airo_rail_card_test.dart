@@ -9,7 +9,7 @@ void main() {
   );
 
   testWidgets(
-    'matches the design handoff card dimensions (172x104 thumbnail)',
+    'matches the shared landscape card dimensions (144x81 thumbnail)',
     (tester) async {
       await tester.pumpWidget(
         wrap(const AiroRailCard(name: 'Star Sports 1 HD', initials: 'SS1')),
@@ -17,13 +17,16 @@ void main() {
 
       final containerFinder = find.byType(Container).first;
       final container = tester.widget<Container>(containerFinder);
-      expect((container.constraints ?? const BoxConstraints()).maxWidth, 172);
+      expect(
+        (container.constraints ?? const BoxConstraints()).maxWidth,
+        MediaCard.landscapeWidth,
+      );
 
       final sizedBoxFinder = find
           .ancestor(of: find.text('SS1'), matching: find.byType(SizedBox))
           .first;
       final sizedBox = tester.widget<SizedBox>(sizedBoxFinder);
-      expect(sizedBox.height, 104);
+      expect(sizedBox.height, MediaCard.landscapeThumbHeight);
     },
   );
 

@@ -36,7 +36,7 @@ class _VodTvScreenState extends ConsumerState<VodTvScreen> {
     return AiroResponsiveScaffold(
       overrideFormFactor: AiroFormFactor.tv,
       padding: EdgeInsets.zero,
-      backgroundColor: Colors.black,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: TvContinueWatchingScaffold(
           showRemoveHint: _showRemoveHint,
@@ -63,26 +63,23 @@ class _VodTvScreenState extends ConsumerState<VodTvScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     itemCount: continueWatching.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 16),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(width: AiroSpacing.md),
                     itemBuilder: (context, index) {
                       final entry = continueWatching[index];
-                      return SizedBox(
-                        width: 172,
-                        child: MediaCard(
-                          name: entry.item.title,
-                          subtitle: entry.item.group,
-                          logoUrl: entry.item.posterUrl,
-                          variant: MediaCardVariant.continueWatching,
-                          showResumeBadge: true,
-                          watchProgress: entry.watchProgress,
-                          selectLongPressForSecondary: true,
-                          onTap: () => _selectItem(ref, entry.item),
-                          onLongPress: () => _remove(entry.item.id),
-                          onFocus: () =>
-                              setState(() => _showRemoveHint = true),
-                          onUnfocus: () =>
-                              setState(() => _showRemoveHint = false),
-                        ),
+                      return MediaCard(
+                        name: entry.item.title,
+                        subtitle: entry.item.group,
+                        logoUrl: entry.item.posterUrl,
+                        variant: MediaCardVariant.continueWatching,
+                        showResumeBadge: true,
+                        watchProgress: entry.watchProgress,
+                        selectLongPressForSecondary: true,
+                        onTap: () => _selectItem(ref, entry.item),
+                        onLongPress: () => _remove(entry.item.id),
+                        onFocus: () => setState(() => _showRemoveHint = true),
+                        onUnfocus: () =>
+                            setState(() => _showRemoveHint = false),
                       );
                     },
                   ),

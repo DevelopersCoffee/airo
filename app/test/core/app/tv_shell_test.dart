@@ -1043,7 +1043,7 @@ void main() {
   });
 
   testWidgets(
-    'rail is ~80 collapsed and ~240 expanded with labels only when focused',
+    'rail is ~64+inset collapsed and ~240 expanded with labels only when focused',
     (tester) async {
       final contentFocus = FocusNode(debugLabel: 'leading-content');
       addTearDown(contentFocus.dispose);
@@ -1066,7 +1066,7 @@ void main() {
       );
 
       expect(contentFocus.hasPrimaryFocus, isTrue);
-      expect(tester.getSize(_tvSidebar()).width, closeTo(80, 4));
+      expect(tester.getSize(_tvSidebar()).width, closeTo(64, 4));
       expect(
         find.descendant(of: _tvSidebar(), matching: find.text('Home')),
         findsNothing,

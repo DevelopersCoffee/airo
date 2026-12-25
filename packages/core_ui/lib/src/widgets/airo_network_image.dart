@@ -48,7 +48,10 @@ class AiroNetworkImage extends StatelessWidget {
     this.filterQuality = FilterQuality.low,
     this.placeholderBuilder,
     this.errorBuilder,
+    this.frameBuilder,
     this.maxDecodeDimension = 1024,
+    this.scale = 1.0,
+    this.resizePolicy,
   });
 
   final String url;
@@ -61,7 +64,15 @@ class AiroNetworkImage extends StatelessWidget {
   final FilterQuality filterQuality;
   final WidgetBuilder? placeholderBuilder;
   final AiroImageFallbackBuilder? errorBuilder;
+  final ImageFrameBuilder? frameBuilder;
   final int maxDecodeDimension;
+
+  /// Passed through to [NetworkImage.scale] / [Image.network]'s scale.
+  final double scale;
+
+  /// When set, wraps the provider in [ResizeImage] with this policy instead of
+  /// [ResizeImage.resizeIfNeeded] (exact). Null keeps the historical path.
+  final ResizeImagePolicy? resizePolicy;
 
   @override
   Widget build(BuildContext context) {
@@ -102,14 +113,45 @@ class AiroNetworkImage extends StatelessWidget {
               };
 
         if (limiter.maxConcurrent != null) {
+          final provider = AiroThrottledNetworkImage(
+            normalizedUri.toString(),
+            limiter: limiter,
+            scale: scale,
+          );
+          final ImageProvider imageProvider = resizePolicy != null
+              ? ResizeImage(
+                  provider,
+                  width: resolvedWidth,
+                  height: resolvedHeight,
+                  policy: resizePolicy!,
+                )
+              : ResizeImage.resizeIfNeeded(
+                  resolvedWidth,
+                  resolvedHeight,
+                  provider,
+                );
           return Image(
-            image: ResizeImage.resizeIfNeeded(
-              resolvedWidth,
-              resolvedHeight,
-              AiroThrottledNetworkImage(
-                normalizedUri.toString(),
-                limiter: limiter,
-              ),
+            image: imageProvider,
+            width: width,
+            height: height,
+            fit: fit,
+            alignment: alignment,
+            semanticLabel: semanticLabel,
+            excludeFromSemantics: excludeFromSemantics,
+            filterQuality: filterQuality,
+            loadingBuilder: loadingBuilder,
+            errorBuilder: imageErrorBuilder,
+            frameBuilder: frameBuilder,
+          );
+        }
+
+        if (resizePolicy != null) {
+          return Image(
+            image: ResizeImage(
+              NetworkImage(normalizedUri.toString(), scale: scale),
+              width: resolvedWidth,
+              height: resolvedHeight,
+              policy: resizePolicy!,
             ),
             width: width,
             height: height,
@@ -120,6 +162,7 @@ class AiroNetworkImage extends StatelessWidget {
             filterQuality: filterQuality,
             loadingBuilder: loadingBuilder,
             errorBuilder: imageErrorBuilder,
+            frameBuilder: frameBuilder,
           );
         }
 
@@ -127,6 +170,7 @@ class AiroNetworkImage extends StatelessWidget {
           normalizedUri.toString(),
           width: width,
           height: height,
+          scale: scale,
           fit: fit,
           alignment: alignment,
           semanticLabel: semanticLabel,
@@ -136,6 +180,7 @@ class AiroNetworkImage extends StatelessWidget {
           cacheHeight: resolvedHeight,
           loadingBuilder: loadingBuilder,
           errorBuilder: imageErrorBuilder,
+          frameBuilder: frameBuilder,
         );
       },
     );

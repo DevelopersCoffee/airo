@@ -15,18 +15,18 @@ import '../../../application/providers/tv_font_mode_provider.dart';
 import '../../widgets/tv_mini_guide_overlay.dart';
 import '../browse_grid_tv_peek_controller.dart';
 
-const _cardWidth = 155.0;
+const _cardWidth = MediaCard.landscapeWidth;
 // _ChannelTile builds MediaCard without a `variant`, so it always renders at
-// MediaCardVariant.standard's fixed 104px thumbnail regardless of this grid's
-// own card-width constant (a grid cell's width is flexible — the Sliver
-// divides available width evenly across columns — but its height is a hard,
-// non-scrollable constraint). MediaCard.railHeightFor(MediaCardVariant.standard)
-// is 169 at text scale 1. TV `rowExtent` grows the 65px name/subtitle block
-// with `tvFontModeProvider` so Extra large does not overflow the sliver cell.
+// MediaCardVariant.standard's shared landscape size. A grid cell's width is
+// flexible (the Sliver divides available width evenly) but its height is a
+// hard constraint. TV `rowExtent` grows the name/subtitle block with
+// `tvFontModeProvider` so Extra large does not overflow the sliver cell.
 // Phone 5-up already drops subtitle via `compactGridShowSubtitle`.
-const _cardHeight = 169.0; // MediaCard.railHeightFor(MediaCardVariant.standard)
-const _mediaCardThumbHeight = 104.0;
-const _mediaCardTextBlockHeight = _cardHeight - _mediaCardThumbHeight;
+const _cardHeight =
+    MediaCard.landscapeThumbHeight +
+    MediaCard.landscapeTextBlockHeight; // railHeightFor(standard)
+const _mediaCardThumbHeight = MediaCard.landscapeThumbHeight;
+const _mediaCardTextBlockHeight = MediaCard.landscapeTextBlockHeight;
 
 double _tvRowExtent(double textScale) {
   return _mediaCardThumbHeight + _mediaCardTextBlockHeight * textScale;
@@ -550,7 +550,7 @@ class _ChannelLibraryGridState extends ConsumerState<ChannelLibraryGrid> {
                     targetAnchor: Alignment.topCenter,
                     followerAnchor: Alignment.topCenter,
                     child: SizedBox(
-                      height: 104,
+                      height: _mediaCardThumbHeight,
                       width: _cardWidth,
                       child: _peekController.previewView != null
                           ? ClipRRect(
@@ -562,7 +562,9 @@ class _ChannelLibraryGridState extends ConsumerState<ChannelLibraryGrid> {
                               child: SizedBox(
                                 width: 22,
                                 height: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               ),
                             )
                           : const SizedBox.shrink(),
@@ -1039,7 +1041,8 @@ class _ChannelTileState extends State<_ChannelTile> {
       useSafeArea: true,
       builder: (sheetContext) => _ChannelActionsSheet(
         channel: widget.channel,
-        onPlay: widget.onSelected == null && widget.onSelectWithPeekRelease == null
+        onPlay:
+            widget.onSelected == null && widget.onSelectWithPeekRelease == null
             ? null
             : _selectNow,
         inMultiview: widget.inMultiview,
@@ -1101,7 +1104,9 @@ class _ChannelTileState extends State<_ChannelTile> {
                 ? null
                 : () => widget.onFavoriteToggle!(widget.channel),
             favoriteKey: ValueKey('channel-favorite-${widget.channel.id}'),
-            onTap: widget.onSelected == null && widget.onSelectWithPeekRelease == null
+            onTap:
+                widget.onSelected == null &&
+                    widget.onSelectWithPeekRelease == null
                 ? null
                 : _selectNow,
             onLongPress: _hasActions ? () => _showActionsMenu(context) : null,
@@ -1115,7 +1120,9 @@ class _ChannelTileState extends State<_ChannelTile> {
             semanticLabel: semanticLabel,
             logoUrl: widget.channel.effectiveLogoUrl,
             initials: _initialsFor(widget.channel.name),
-            onTap: widget.onSelected == null && widget.onSelectWithPeekRelease == null
+            onTap:
+                widget.onSelected == null &&
+                    widget.onSelectWithPeekRelease == null
                 ? null
                 : _selectNow,
             onLongPress: _hasActions ? () => _showActionsMenu(context) : null,
@@ -1128,7 +1135,9 @@ class _ChannelTileState extends State<_ChannelTile> {
             subtitle: subtitle,
             logoUrl: widget.channel.effectiveLogoUrl,
             initials: _initialsFor(widget.channel.name),
-            onTap: widget.onSelected == null && widget.onSelectWithPeekRelease == null
+            onTap:
+                widget.onSelected == null &&
+                    widget.onSelectWithPeekRelease == null
                 ? null
                 : _selectNow,
             onLongPress: _hasActions ? () => _showActionsMenu(context) : null,

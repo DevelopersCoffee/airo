@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../theme/airo_theme_tokens.dart';
 import '../theme/airo_colors.dart';
+import 'airo_channel_artwork.dart';
 import 'tv_focusable.dart';
 
-/// A horizontal-rail channel card: landscape thumbnail (172x104 in the
-/// source design) with LIVE/quality badges, followed by a name + subtitle.
+/// A horizontal-rail channel card: 16:9 thumbnail (144×81 by default) with
+/// LIVE/quality badges, followed by a name + subtitle.
 ///
 /// Distinct from [AiroChannelCard] (a square grid tile) — this is the card
 /// used in horizontally-scrolling rails (e.g. "Top 50 India", "Live Sports").
 /// Theme-aware: reads colors from [Theme.of(context)] so it renders
 /// correctly under any registered [AppThemeId], not just one palette.
-class AiroRailCard extends StatelessWidget {
+class AiroRailCard extends StatefulWidget {
   const AiroRailCard({
     required this.name,
     super.key,
@@ -21,8 +22,8 @@ class AiroRailCard extends StatelessWidget {
     this.placeholderColor,
     this.quality,
     this.isLive = false,
-    this.width = 172,
-    this.thumbnailHeight = 104,
+    this.width = 144,
+    this.thumbnailHeight = 81,
     this.onTap,
     this.onLongPress,
     this.onFocus,
@@ -59,38 +60,67 @@ class AiroRailCard extends StatelessWidget {
   final bool selectLongPressForSecondary;
   final String? semanticHint;
 
+  @override
+  State<AiroRailCard> createState() => _AiroRailCardState();
+}
+
+class _AiroRailCardState extends State<AiroRailCard> {
   static const _selectLongPressThreshold = Duration(milliseconds: 500);
+  static const _artworkPadding = 14.0;
+  static const _badgeReserve = 32.0;
+
+  var _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<AiroThemeTokens>();
-    final gridLine = tokens?.gridLine ?? colorScheme.outlineVariant;
     final focusColor = tokens?.success ?? colorScheme.primary;
     final qualityColor = tokens?.warning ?? colorScheme.tertiary;
+    // Same family as the artwork wash, so the card reads as one surface that
+    // is visibly lifted off the page.
+    final raised = Color.lerp(
+      colorScheme.surface,
+      colorScheme.onSurface,
+      0.07,
+    )!;
+
+    final hasTopBadge = widget.isLive || widget.quality != null;
+    final hasBottomBadge =
+        widget.showResumeBadge ||
+        (widget.watchProgress != null && widget.watchProgress! > 0);
+    final titleColor = _focused
+        ? colorScheme.onSurface
+        : colorScheme.onSurface.withValues(alpha: 0.88);
 
     return TvFocusable(
-      onSelect: onTap,
-      onSecondaryAction: onLongPress,
-      selectLongPressThreshold: selectLongPressForSecondary && onLongPress != null
+      onSelect: widget.onTap,
+      onSecondaryAction: widget.onLongPress,
+      selectLongPressThreshold:
+          widget.selectLongPressForSecondary && widget.onLongPress != null
           ? _selectLongPressThreshold
           : null,
-      onFocus: onFocus,
-      onUnfocus: onUnfocus,
-      autofocus: autofocus,
+      onFocus: () {
+        setState(() => _focused = true);
+        widget.onFocus?.call();
+      },
+      onUnfocus: () {
+        setState(() => _focused = false);
+        widget.onUnfocus?.call();
+      },
+      autofocus: widget.autofocus,
       borderRadius: 12,
       focusColor: focusColor,
-      semanticLabel: isLive ? '$name, live' : name,
-      semanticHint: semanticHint ?? 'Press OK to play channel',
+      semanticLabel: widget.isLive ? '${widget.name}, live' : widget.name,
+      semanticHint: widget.semanticHint ?? 'Press OK to play channel',
       semanticButton: true,
       child: GestureDetector(
-        onTap: onTap,
-        onLongPress: onLongPress,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
         child: Container(
-          width: width,
+          width: widget.width,
           decoration: BoxDecoration(
-            color: colorScheme.surface,
-            border: Border.all(color: gridLine, width: 1.5),
+            color: raised,
             borderRadius: BorderRadius.circular(12),
           ),
           clipBehavior: Clip.antiAlias,
@@ -99,35 +129,51 @@ class AiroRailCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                height: thumbnailHeight,
+                height: widget.thumbnailHeight,
                 width: double.infinity,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _buildThumbnail(colorScheme),
-                    if (isLive)
+                    AiroChannelArtwork(
+                      logoUrl: widget.logoUrl,
+                      name: widget.name,
+                      initials: widget.initials,
+                      placeholderColor: widget.placeholderColor,
+                      padding: EdgeInsets.only(
+                        left: _artworkPadding,
+                        right: _artworkPadding,
+                        top: hasTopBadge ? _badgeReserve : _artworkPadding,
+                        bottom: hasBottomBadge
+                            ? _badgeReserve
+                            : _artworkPadding,
+                      ),
+                    ),
+                    if (widget.isLive)
                       Positioned(top: 7, left: 7, child: _LiveBadge()),
-                    if (quality != null)
+                    if (widget.quality != null)
                       Positioned(
                         top: 7,
                         right: 7,
                         child: _QualityBadge(
-                          quality: quality!,
+                          quality: widget.quality!,
                           color: qualityColor,
                         ),
                       ),
-                    if (showResumeBadge)
+                    if (widget.showResumeBadge)
                       const Positioned(
                         left: 7,
                         bottom: 7,
                         child: _ResumeBadge(),
                       ),
-                    if (watchProgress != null && watchProgress! > 0)
+                    if (widget.watchProgress != null &&
+                        widget.watchProgress! > 0)
                       Positioned(
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: _WatchProgressBar(progress: watchProgress!),
+                        child: _WatchProgressBar(
+                          progress: widget.watchProgress!,
+                        ),
                       ),
                   ],
                 ),
@@ -139,24 +185,24 @@ class AiroRailCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      name,
+                      widget.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface,
+                        color: titleColor,
                         height: 1.2,
                       ),
                     ),
-                    if (subtitle != null) ...[
+                    if (widget.subtitle != null) ...[
                       const SizedBox(height: 3),
                       Text(
-                        subtitle!,
+                        widget.subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           color: colorScheme.onSurfaceVariant,
                           height: 1.4,
                         ),
@@ -171,56 +217,29 @@ class AiroRailCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildThumbnail(ColorScheme colorScheme) {
-    if (logoUrl != null && logoUrl!.isNotEmpty) {
-      return Image.network(
-        logoUrl!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildPlaceholder(colorScheme),
-      );
-    }
-    return _buildPlaceholder(colorScheme);
-  }
-
-  Widget _buildPlaceholder(ColorScheme colorScheme) {
-    return Container(
-      color: placeholderColor ?? colorScheme.surfaceContainerHighest,
-      alignment: Alignment.center,
-      child: Text(
-        initials ?? (name.isNotEmpty ? name[0].toUpperCase() : '?'),
-        style: const TextStyle(
-          fontSize: 19,
-          fontWeight: FontWeight.w800,
-          color: Color(0xE0FFFFFF),
-          letterSpacing: -0.5,
-          shadows: [Shadow(blurRadius: 8, color: Color(0x73000000))],
-        ),
-      ),
-    );
-  }
 }
 
 class _LiveBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    const onLive = Colors.white;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: AiroColors.live,
+        color: Color.lerp(AiroColors.live, Colors.black, 0.14),
         borderRadius: BorderRadius.circular(100),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _PulsingDot(),
-          SizedBox(width: 3),
+          _PulsingDot(color: onLive),
+          const SizedBox(width: 3),
           Text(
             'LIVE',
             style: TextStyle(
-              fontSize: 9,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: onLive,
               letterSpacing: 0.9,
             ),
           ),
@@ -231,7 +250,9 @@ class _LiveBadge extends StatelessWidget {
 }
 
 class _PulsingDot extends StatefulWidget {
-  const _PulsingDot();
+  const _PulsingDot({required this.color});
+
+  final Color color;
 
   @override
   State<_PulsingDot> createState() => _PulsingDotState();
@@ -271,10 +292,7 @@ class _PulsingDotState extends State<_PulsingDot>
       child: Container(
         width: 5,
         height: 5,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
       ),
     );
   }
@@ -285,18 +303,20 @@ class _ResumeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final surface = Theme.of(context).colorScheme.surface;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xB3000000),
+        color: surface.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: const Text(
+      child: Text(
         'RESUME',
         style: TextStyle(
-          fontSize: 9,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: onSurface,
           letterSpacing: 0.6,
         ),
       ),
@@ -312,18 +332,19 @@ class _WatchProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clamped = progress.clamp(0.0, 1.0);
+    final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
         return Stack(
           children: [
             Container(
               height: 3,
-              color: const Color(0x66000000),
+              color: colors.onSurface.withValues(alpha: 0.4),
             ),
             Container(
               height: 3,
               width: constraints.maxWidth * clamped,
-              color: Theme.of(context).colorScheme.primary,
+              color: colors.primary,
             ),
           ],
         );
@@ -340,16 +361,17 @@ class _QualityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0x8C000000),
+        color: surface.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         quality,
         style: TextStyle(
-          fontSize: 9,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: color,
           letterSpacing: 0.7,

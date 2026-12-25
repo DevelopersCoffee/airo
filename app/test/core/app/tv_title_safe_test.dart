@@ -4,42 +4,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Televisions with overscan enabled crop roughly the outer 5% of the panel.
-///
-/// Measured on the rig Fire TV Stick at 1920x1080 before the inset existed
-/// (#1429): the sidebar's leftmost pixel sat at x=32 against a 96px safe inset,
-/// and the cast/favourite actions sat inside the right band. On a cropping TV
-/// that removes the only way to navigate the app.
+/// Some TVs still crop the outer edge. The shell keeps a slim 2.5% inset for
+/// focusable chrome while backgrounds bleed edge-to-edge (#1429).
 void main() {
   group('title-safe geometry', () {
-    test('reserves 5% of every edge at 1080p', () {
+    test('reserves 2.5% of every edge at 1080p (48×27)', () {
       final insets = tvTitleSafeInsets(const Size(1920, 1080));
 
-      expect(insets.left, 96);
-      expect(insets.right, 96);
-      expect(insets.top, 54);
-      expect(insets.bottom, 54);
+      expect(insets.left, 48);
+      expect(insets.right, 48);
+      expect(insets.top, 27);
+      expect(insets.bottom, 27);
+    });
+
+    test('is 24×13.5 on the Fire TV logical canvas', () {
+      final insets = tvTitleSafeInsets(const Size(960, 540));
+
+      expect(insets.left, 24);
+      expect(insets.right, 24);
+      expect(insets.top, 13.5);
+      expect(insets.bottom, 13.5);
     });
 
     test('scales with the viewport rather than assuming 1080p', () {
       final insets = tvTitleSafeInsets(const Size(3840, 2160));
 
-      expect(insets.left, 192);
-      expect(insets.top, 108);
+      expect(insets.left, 96);
+      expect(insets.top, 54);
     });
 
-    test('keeps the measured sidebar edge inside the safe band', () {
-      // The rail is 88pt wide and its logo began at x=32 of the raw panel.
-      // Once the shell is inset, the same rail starts at the inset instead,
-      // so its content can no longer land in the cropped band.
+    test('keeps focusable chrome inside the croppable band', () {
+      // Pre-fix measurement: sidebar content sat at x=32 of the raw panel.
+      // The slim inset must still clear that overhang.
       final insets = tvTitleSafeInsets(const Size(1920, 1080));
       const measuredLeftmostContentBeforeFix = 32.0;
 
-      expect(
-        measuredLeftmostContentBeforeFix,
-        lessThan(insets.left),
-        reason: 'this is the regression the inset exists to prevent',
-      );
       expect(
         insets.left,
         greaterThanOrEqualTo(measuredLeftmostContentBeforeFix),
@@ -68,7 +67,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('chrome is inset when the player is not fullscreen', (
+    testWidgets('Home keeps its top inset and bleeds right and bottom', (
       tester,
     ) async {
       await pumpShell(tester, fullscreen: false);
@@ -79,17 +78,22 @@ void main() {
 
       expect(
         padding.padding,
-        const EdgeInsets.symmetric(horizontal: 96, vertical: 54),
-        reason: 'the rail must start inside the croppable band',
+        const EdgeInsets.only(top: 27),
+        reason:
+            'Home rails run off the right and bottom edges; its text and '
+            'focused cards keep their own padding',
       );
     });
 
     testWidgets('fullscreen playback is not inset', (tester) async {
       await pumpShell(tester, fullscreen: true);
 
-      expect(
+      final padding = tester.widget<Padding>(
         find.byKey(const Key('tv-title-safe-inset')),
-        findsNothing,
+      );
+      expect(
+        padding.padding,
+        EdgeInsets.zero,
         reason:
             'video should fill the panel; losing picture to overscan is normal, '
             'losing navigation is not',
