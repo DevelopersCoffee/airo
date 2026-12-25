@@ -436,7 +436,12 @@ class _AdaptiveLiveTvScreen extends ConsumerWidget {
     // Wide layouts get the 10-foot AiroTvShell path with phone chrome
     // (app bar, drawer, cast entry) suppressed — the TvShell sidebar owns
     // navigation.
-    return IPTVScreen(tenFootMode: true, deepLinkIntent: deepLinkIntent);
+    return IPTVScreen(
+      tenFootMode: true,
+      suspendInBackground:
+          DeviceFormFactorDetector.detectSync(context) == DeviceFormFactor.tv,
+      deepLinkIntent: deepLinkIntent,
+    );
   }
 }
 

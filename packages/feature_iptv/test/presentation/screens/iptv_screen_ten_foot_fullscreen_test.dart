@@ -269,7 +269,7 @@ void main() {
     },
   );
 
-  testWidgets('tenFootMode: leaving the app pauses at once and retunes after', (
+  testWidgets('television: leaving the app pauses at once and retunes after', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(960, 540);
@@ -308,7 +308,9 @@ void main() {
             return service;
           }),
         ],
-        child: const MaterialApp(home: IPTVScreen(tenFootMode: true)),
+        child: const MaterialApp(
+          home: IPTVScreen(tenFootMode: true, suspendInBackground: true),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -325,6 +327,61 @@ void main() {
     expect(service.calls, ['pause']);
     expect(played, [_channels.single]);
   });
+
+  testWidgets(
+    'tenFootMode on a tablet: leaving the app keeps the stream playing',
+    (tester) async {
+      tester.view.physicalSize = const Size(960, 540);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const pipChannel = MethodChannel('com.airo.player/picture_in_picture');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(pipChannel, (call) async => false);
+      addTearDown(() => messenger.setMockMethodCallHandler(pipChannel, null));
+
+      final played = <IPTVChannel>[];
+      final service = _RecordingStreamingService(played: played);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            iptvChannelsProvider.overrideWith((ref) async => _channels),
+            streamProbeTransportProvider.overrideWithValue(
+              _FakeProbeTransport(),
+            ),
+            recentlyWatchedChannelsProvider.overrideWith(
+              (ref) async => const [],
+            ),
+            streamingStateProvider.overrideWith(
+              (ref) => Stream.value(
+                StreamingState(
+                  playbackState: PlaybackState.playing,
+                  currentChannel: _channels.single,
+                  isLiveStream: true,
+                ),
+              ),
+            ),
+            iptvStreamingServiceProvider.overrideWith((ref) {
+              ref.onDispose(service.dispose);
+              return service;
+            }),
+          ],
+          child: const MaterialApp(home: IPTVScreen(tenFootMode: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      service.playing = true;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.idle();
+      expect(service.calls, isNot(contains('pause')));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.idle();
+      expect(played, isEmpty);
+    },
+  );
 
   testWidgets(
     'tenFootMode: exiting fullscreen never rotates the TV to portrait',

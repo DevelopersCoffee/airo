@@ -145,6 +145,27 @@ void main() {
     },
   );
 
+  for (final (formFactor, suspends) in [
+    (DeviceFormFactor.tv, true),
+    (DeviceFormFactor.tablet, false),
+  ]) {
+    testWidgets('$formFactor in the wide layout suspends in the background: '
+        '$suspends', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      DeviceFormFactorDetector.debugFormFactorOverride = formFactor;
+      addTearDown(DeviceFormFactorDetector.clearCache);
+
+      await pumpTvRouter(tester, initialLocation: TvRouteNames.live);
+
+      final screen = tester.widget<IPTVScreen>(find.byType(IPTVScreen));
+      expect(screen.tenFootMode, isTrue);
+      expect(screen.suspendInBackground, suspends);
+    });
+  }
+
   testWidgets(
     '1920x1080 Fire TV loaded playlist grid clears the navigation rail',
     (tester) async {

@@ -52,6 +52,7 @@ class IPTVScreen extends ConsumerStatefulWidget {
     this.deepLinkChannelId,
     this.onShareVideoFrame,
     this.tenFootMode = false,
+    this.suspendInBackground = false,
     super.key,
   });
 
@@ -61,6 +62,11 @@ class IPTVScreen extends ConsumerStatefulWidget {
   /// browse-level actions live in the 10-foot shell itself. Touch devices
   /// keep the full phone chrome.
   final bool tenFootMode;
+
+  /// Whether leaving the app silences playback instead of continuing in PiP or
+  /// audio-only. For televisions only: a wide tablet also gets [tenFootMode],
+  /// but keeps its background audio.
+  final bool suspendInBackground;
 
   /// Invoked when the user taps the "Movies & Shows" entry in the "My Aika"
   /// sheet to navigate to the VOD screen. Left as an optional callback
@@ -157,7 +163,7 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // Decides PiP vs. audio-only when the app backgrounds during playback. A
     // television has no lock screen to listen from, so it goes silent instead.
     ref.read(playerBackgroundingCoordinatorProvider).suspendInBackground =
-        widget.tenFootMode;
+        widget.suspendInBackground;
     // Publishes playback state to the OS media session (media notification
     // + lock-screen controls) when the host supplies a delegate (#980).
     ref.read(tvIptvIntegrationProvider);
@@ -321,7 +327,7 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Re-read here because a resizable window can change this after initState.
     ref.read(playerBackgroundingCoordinatorProvider).suspendInBackground =
-        widget.tenFootMode;
+        widget.suspendInBackground;
     ref.read(appLifecycleStateProvider.notifier).state = state;
   }
 
