@@ -8,7 +8,7 @@ Documentation for Airo releases and version history.
 
 | Version | Date | Highlights |
 |---------|------|------------|
-| [Aika Stream v0.0.4](./AIKA_STREAM_v0.0.4.md) | prepared | Full-screen TV look, HD start, Back stops sound, Play `0.0.4+31` |
+| [Aika Stream v0.0.4](./AIKA_STREAM_v0.0.4.md) | prepared | TV home with categories, search and preview, in-player channel browser, Play `0.0.4+32` |
 | [Aika Stream v0.0.3](./AIKA_STREAM_v0.0.3.md) | 2026-09-25 | Country guide shards, two-pane DJ split, Play `0.0.3+25` |
 | [Airo v0.0.7](./AIRO_v0.0.7.md) | prepared | TV BACK fix, playlist merge, Coins AI; Mind under qualification |
 | [Airo v0.0.6](./AIRO_v0.0.6.md) | 2026-08-04 | Aggregate TV / full / Coins / macOS TV wave |

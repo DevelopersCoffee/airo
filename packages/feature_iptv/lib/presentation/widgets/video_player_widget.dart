@@ -726,6 +726,16 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     });
   }
 
+  TvInputResult _exitPlayer() {
+    _suppressNextPlatformBack = false;
+    final closeFullscreen = widget.onBack ?? widget.onFullscreenToggle;
+    if (widget.initiallyFullscreen && closeFullscreen != null) {
+      closeFullscreen();
+      return TvInputResult.handled;
+    }
+    return TvInputResult.notHandled;
+  }
+
   // D-pad Watch contract. Locked playback and diagnostic recovery own the
   // keys before the zone map, matching the previous early returns.
   TvInputResult _handleSurfInput(TvInputKey key) {
@@ -740,7 +750,13 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     final streamingState = ref.read(streamingStateProvider).asData?.value;
     final recoveryOwnsFocus =
         streamingState?.hasError == true && streamingState?.diagnostic != null;
-    if (recoveryOwnsFocus) return TvInputResult.notHandled;
+    if (recoveryOwnsFocus) {
+      // The recovery buttons take every key except Back. Nothing else would act
+      // on that one, because a fullscreen player blocks the platform's Back.
+      return key == TvInputKey.back && _quickBrowse == null
+          ? _exitPlayer()
+          : TvInputResult.notHandled;
+    }
 
     final action = watchRemoteAction(zone: _watchZone, key: key);
     switch (action) {
@@ -777,13 +793,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         );
         return TvInputResult.handled;
       case WatchRemoteAction.exitPlayer:
-        _suppressNextPlatformBack = false;
-        final closeFullscreen = widget.onBack ?? widget.onFullscreenToggle;
-        if (widget.initiallyFullscreen && closeFullscreen != null) {
-          closeFullscreen();
-          return TvInputResult.handled;
-        }
-        return TvInputResult.notHandled;
+        return _exitPlayer();
       case WatchRemoteAction.moreActions:
         final state = ref.read(streamingStateProvider).asData?.value;
         if (state?.currentChannel == null) {
