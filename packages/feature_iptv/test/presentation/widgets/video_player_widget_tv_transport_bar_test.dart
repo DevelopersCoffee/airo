@@ -394,7 +394,7 @@ void main() {
       findsNothing,
     );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pump();
     expect(
       find.byKey(const ValueKey('iptv-tv-transport-play-pause')),

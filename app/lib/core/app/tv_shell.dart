@@ -104,8 +104,18 @@ class _TvShellState extends ConsumerState<TvShell> {
     ),
   );
   final FocusNode _logoFocusNode = FocusNode(debugLabel: 'TV rail logo');
+  final FocusNode _contentRegion = FocusNode(
+    debugLabel: 'TV content',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
   FocusNode? _lastContentFocus;
   bool _railFocused = false;
+
+  /// Fire OS can report one Back press twice. The first leaves the player; for
+  /// a moment after that, another must not also leave the screen behind it.
+  bool _justLeftPlayer = false;
+  Timer? _justLeftPlayerTimer;
 
   double get _railWidth =>
       _railFocused ? _tvRailExpandedWidth : _tvRailCollapsedWidth;
@@ -121,13 +131,30 @@ class _TvShellState extends ConsumerState<TvShell> {
 
   @override
   void dispose() {
+    _justLeftPlayerTimer?.cancel();
     _logoFocusNode.removeListener(_syncRailFocus);
     _logoFocusNode.dispose();
+    _contentRegion.dispose();
     for (final node in _railFocusNodes) {
       node.removeListener(_syncRailFocus);
       node.dispose();
     }
     super.dispose();
+  }
+
+  void _onPlayerLeft() {
+    _justLeftPlayerTimer?.cancel();
+    setState(() => _justLeftPlayer = true);
+    _justLeftPlayerTimer = Timer(const Duration(milliseconds: 800), () {
+      if (!mounted) return;
+      setState(() => _justLeftPlayer = false);
+      // The card the player was opened from can be gone by now, for example
+      // when it moved to the front of Continue Watching.
+      final focused = FocusManager.instance.primaryFocus;
+      if (focused == null || focused is FocusScopeNode) {
+        focusFirstInRegion(_contentRegion);
+      }
+    });
   }
 
   void _syncRailFocus() {
@@ -144,6 +171,9 @@ class _TvShellState extends ConsumerState<TvShell> {
     // the sidebar was painted on top of the video and also stole D-pad
     // focus that should land on the player's own transport controls.
     final isPlayerFullscreen = ref.watch(isFullscreenModeProvider);
+    ref.listen(isFullscreenModeProvider, (wasFullscreen, isFullscreen) {
+      if (wasFullscreen == true && !isFullscreen) _onPlayerLeft();
+    });
     final router = GoRouter.maybeOf(context);
     final location = router == null
         ? TvRouteNames.home
@@ -171,7 +201,9 @@ class _TvShellState extends ConsumerState<TvShell> {
       children: [
         Positioned.fill(
           child: Focus(
+            focusNode: _contentRegion,
             canRequestFocus: false,
+            skipTraversal: true,
             onKeyEvent: _handleContentKeyEvent,
             child: Padding(
               padding: EdgeInsets.only(
@@ -235,12 +267,10 @@ class _TvShellState extends ConsumerState<TvShell> {
       body: body,
     );
 
-    if (!consumeBack) return scaffold;
-
     return PopScope(
-      canPop: false,
+      canPop: !consumeBack && !_justLeftPlayer,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+        if (didPop || !consumeBack || _justLeftPlayer) return;
         ref.read(tvNavigationIndexProvider.notifier).state = 0;
         context.go(TvRouteNames.home);
       },
@@ -273,12 +303,20 @@ class _TvShellState extends ConsumerState<TvShell> {
       return KeyEventResult.ignored;
     }
     final last = _lastContentFocus;
-    if (last == null || !last.canRequestFocus) {
-      return KeyEventResult.ignored;
+    // A node keeps canRequestFocus after its screen or list row is gone, and
+    // focusing it then does nothing: only one still in the content will do.
+    if (last != null && last.canRequestFocus && _isInContent(last)) {
+      last.requestFocus();
+      return KeyEventResult.handled;
     }
-    last.requestFocus();
-    return KeyEventResult.handled;
+    return focusFirstInRegion(_contentRegion)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
+
+  // Not `node.ancestors`: a detached node keeps its old, cached ancestors.
+  bool _isInContent(FocusNode node) =>
+      _contentRegion.descendants.contains(node);
 
   /// Flutter's spatial traversal does not cross reliably from a focus scope
   /// painted in the shell body into a sibling rail painted later in a Stack
@@ -345,6 +383,14 @@ class _TvShellState extends ConsumerState<TvShell> {
 
   void _selectDestination(BuildContext context, int index) {
     ref.read(tvNavigationIndexProvider.notifier).state = index;
+    if (index == 1) {
+      // Opened from the menu, the Guide shows everything. A search or category
+      // left from earlier would look like missing channels.
+      ref.read(guideSearchQueryProvider.notifier).state = '';
+      ref.read(guideCategoryFilterProvider.notifier).state = null;
+      ref.read(guideCountryFilterProvider.notifier).state = null;
+      ref.read(guideFavoritesOnlyProvider.notifier).state = false;
+    }
     final destination = switch (index) {
       0 => TvRouteNames.home,
       1 => TvRouteNames.guide,

@@ -25,6 +25,7 @@ export "application/channel_share.dart";
 export "application/providers/content_source_management_providers.dart";
 export "application/providers/browse_grid_tv_peek_provider.dart";
 export "application/providers/guide_providers.dart";
+export "application/providers/quick_browse_provider.dart";
 export "application/providers/epg_catalog_provider.dart";
 export "application/providers/local_iptv_search_providers.dart";
 export "application/providers/edge_intelligence_providers.dart";

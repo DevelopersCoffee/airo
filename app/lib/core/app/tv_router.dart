@@ -127,12 +127,17 @@ class TvRouter {
 /// The ten-foot `/player` route opens on a browse grid with no video stage,
 /// so it has to be entered fullscreen or the pick is heard but never seen.
 void _openPlayer(BuildContext context) {
-  if (_usesTenFootPlayer(context)) {
-    final container = ProviderScope.containerOf(context, listen: false);
-    container.read(resumeLastChannelControllerProvider.notifier).skip();
-    container.read(isFullscreenModeProvider.notifier).state = true;
+  if (!_usesTenFootPlayer(context)) {
+    context.go(TvRouteNames.player);
+    return;
   }
-  context.go(TvRouteNames.player);
+  // A second OK press while the player is opening must not open it twice.
+  if (ModalRoute.of(context)?.isCurrent == false) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  container.read(resumeLastChannelControllerProvider.notifier).skip();
+  container.read(isFullscreenModeProvider.notifier).state = true;
+  // Pushed, so Back returns to the same row or search result.
+  unawaited(context.push<void>(TvRouteNames.player));
 }
 
 bool _usesTenFootPlayer(BuildContext context) =>
@@ -141,11 +146,11 @@ bool _usesTenFootPlayer(BuildContext context) =>
 
 /// Compact (Pixel 9 / phone) Home is the existing IPTV explorer. 10-foot
 /// Home is the QR landing or silent dashboard rails.
-class _AdaptiveHomeScreen extends StatelessWidget {
+class _AdaptiveHomeScreen extends ConsumerWidget {
   const _AdaptiveHomeScreen();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (_usesCompactPhoneLayout(context)) {
       // Compact `/` is outside [_WatchPlaybackScope]. Leaving this
       // explorer (Settings `go`, or any other unmount) must still stop
@@ -154,7 +159,11 @@ class _AdaptiveHomeScreen extends StatelessWidget {
     }
     return TvHomeScreen(
       onPlayChannel: (_) => _openPlayer(context),
-      onSeeAllLiveTv: () => context.go(TvRouteNames.guide),
+      onSeeAllLiveTv: () {
+        // Keep the menu highlight on the screen that is showing.
+        ref.read(tvNavigationIndexProvider.notifier).state = 1;
+        context.go(TvRouteNames.guide);
+      },
     );
   }
 }
@@ -209,13 +218,38 @@ class _CompactExplorerSessionState extends State<_CompactExplorerSession> {
 /// Unmounting this scope (rail `go`, Back, or any other leave) calls
 /// [VideoPlayerStreamingService.stop] so audio focus and the media session
 /// are released. [IPTVScreen.dispose] does not.
-class _WatchPlaybackScope extends ConsumerWidget {
+class _WatchPlaybackScope extends ConsumerStatefulWidget {
   const _WatchPlaybackScope({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_WatchPlaybackScope> createState() =>
+      _WatchPlaybackScopeState();
+}
+
+class _WatchPlaybackScopeState extends ConsumerState<_WatchPlaybackScope> {
+  bool _leaving = false;
+
+  /// Leaving full screen returns to the Home or Guide the player was opened
+  /// from. Opened by a link there is nothing to return to, and the channel
+  /// browser takes over.
+  void _returnToOpener() {
+    if (_leaving || !GoRouter.of(context).canPop()) return;
+    // The browser would otherwise be built just to be animated away, which
+    // takes seconds on a stick with a large playlist.
+    setState(() => _leaving = true);
+    context.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(isFullscreenModeProvider, (wasFullscreen, isFullscreen) {
+      if (wasFullscreen == true && !isFullscreen) _returnToOpener();
+    });
+    if (_leaving) {
+      return ColoredBox(color: Theme.of(context).colorScheme.surface);
+    }
     final streamingService = ref.watch(iptvStreamingServiceProvider);
     final isFullscreen = ref.watch(isFullscreenModeProvider);
     return _WatchSession(
@@ -227,7 +261,7 @@ class _WatchPlaybackScope extends ConsumerWidget {
         ref.read(tvNavigationIndexProvider.notifier).state = 0;
         context.go(TvRouteNames.home);
       },
-      child: child,
+      child: widget.child,
     );
   }
 }

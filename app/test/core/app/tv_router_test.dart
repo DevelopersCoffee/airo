@@ -460,7 +460,7 @@ void main() {
     },
   );
 
-  testWidgets('every channel opened from Home shows its picture', (
+  testWidgets('Back from the player returns to the card it was opened from', (
     tester,
   ) async {
     DeviceFormFactorDetector.debugFormFactorOverride = DeviceFormFactor.tv;
@@ -517,6 +517,24 @@ void main() {
       }
     }
 
+    String? focusedCard() => FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<TvFocusable>()
+        ?.semanticLabel;
+    var leftApp = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.pop') leftApp = true;
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
     await settle();
 
     for (var visit = 1; visit <= 2; visit++) {
@@ -529,15 +547,56 @@ void main() {
       );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      // Fire OS can report the same Back press again.
+      await tester.binding.handlePopRoute();
       await settle();
-      expect(find.byKey(const ValueKey('iptv-browse-grid')), findsOneWidget);
+      expect(find.byType(IPTVScreen), findsNothing);
+      expect(find.text('Live TV'), findsOneWidget);
       expect(service.played, List.filled(visit, 'ch1'));
+      expect(focusedCard(), 'Channel One');
+    }
+    expect(leftApp, isFalse);
 
-      GoRouter.of(
-        tester.element(find.byKey(const ValueKey('iptv-browse-grid'))),
-      ).go(TvRouteNames.home);
+    // Neither must the repeated press clear a Home search.
+    for (var i = 0; i < 4 && focusedCard() != 'Search channels'; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await settle();
     }
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle();
+    tester.testTextInput.enterText('two');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await settle();
+    expect(focusedCard(), 'Channel Two');
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle();
+    expect(find.byType(VideoPlayerWidget), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.text('Results for "two"'), findsOneWidget);
+    expect(focusedCard(), 'Channel Two');
+
+    // The Guide keeps its search, so the results are still there.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TvHomeScreen)),
+    );
+    GoRouter.of(
+      tester.element(find.byType(TvHomeScreen)),
+    ).go(TvRouteNames.guide);
+    container.read(guideSearchQueryProvider.notifier).state = 'two';
+    await settle();
+    expect(focusedCard(), endsWith('Channel Two'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle();
+    expect(find.byType(VideoPlayerWidget), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+    expect(find.byType(IptvGuideScreen), findsOneWidget);
+    expect(container.read(guideSearchQueryProvider), 'two');
+    expect(focusedCard(), endsWith('Channel Two'));
   });
 
   testWidgets('sidebar navigation to Guide unmounts the live shell', (

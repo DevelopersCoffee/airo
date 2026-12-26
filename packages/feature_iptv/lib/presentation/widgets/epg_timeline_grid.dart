@@ -30,7 +30,11 @@ class EpgTimelineGrid extends ConsumerStatefulWidget {
     this.onChannelSelect,
     this.onProgramSelect,
     this.onMatchEpg,
+    this.rowsFocusNode,
   });
+
+  /// Wraps the channel rows only, so a caller can send focus to the first one.
+  final FocusNode? rowsFocusNode;
 
   final void Function(IPTVChannel channel)? onChannelSelect;
   final void Function(IPTVChannel channel, CompactEpgProgram program)?
@@ -76,6 +80,7 @@ class _EpgTimelineGridState extends ConsumerState<EpgTimelineGrid> {
   @override
   Widget build(BuildContext context) {
     final channels = ref.watch(guideFilteredChannelsProvider);
+    final query = ref.watch(guideSearchQueryProvider).trim();
     final window = ref.watch(
       guidePagedWindowProvider.select((state) => state.window),
     );
@@ -84,7 +89,16 @@ class _EpgTimelineGridState extends ConsumerState<EpgTimelineGrid> {
     final dimensions = ref.watch(tvDimensionsProvider(context));
 
     if (channels.isEmpty) {
-      return const Center(child: Text('No channels to show yet.'));
+      final filtered =
+          query.isNotEmpty ||
+          ref.watch(guideCategoryFilterProvider) != null ||
+          ref.watch(guideCountryFilterProvider) != null ||
+          ref.watch(guideFavoritesOnlyProvider);
+      return Center(
+        child: Text(
+          filtered ? 'No channels match.' : 'No channels to show yet.',
+        ),
+      );
     }
 
     final entriesByChannel = <String, CompactEpgWindowEntry>{
@@ -148,46 +162,53 @@ class _EpgTimelineGridState extends ConsumerState<EpgTimelineGrid> {
             ),
           ),
           Expanded(
-            child: Stack(
-              children: [
-                ListView.builder(
-                  itemExtent: EpgTimelineGrid.rowHeight,
-                  itemCount: channels.length,
-                  itemBuilder: (context, index) {
-                    final channel = channels[index];
-                    final entry = entriesByChannel[channel.id];
-                    return _EpgChannelRow(
-                      key: ValueKey('epg_row_${channel.id}'),
-                      channel: channel,
-                      entry: entry,
-                      windowStart: windowStart,
-                      windowDuration: windowDuration,
-                      scrollController: _timelineController,
-                      dimensions: dimensions,
-                      onProgramFocus: (offset) => _scrollTimelineTo(offset),
-                      onChannelSelect: () =>
-                          widget.onChannelSelect?.call(channel),
-                      onMatchEpg: widget.onMatchEpg == null
-                          ? null
-                          : () => widget.onMatchEpg!(channel),
-                      onProgramSelect: (program) {
-                        final callback = widget.onProgramSelect;
-                        if (callback != null) {
-                          callback(channel, program);
-                        } else {
-                          widget.onChannelSelect?.call(channel);
-                        }
-                      },
-                    );
-                  },
-                ),
-                _CurrentTimeIndicator(
-                  windowStart: windowStart,
-                  windowDuration: windowDuration,
-                  pxPerMinute: EpgTimelineGrid.pxPerMinute,
-                  leftInset: EpgTimelineGrid.channelLabelWidth,
-                ),
-              ],
+            child: Focus(
+              focusNode: widget.rowsFocusNode,
+              canRequestFocus: false,
+              skipTraversal: true,
+              child: Stack(
+                children: [
+                  ListView.builder(
+                    // A new search starts at its first match.
+                    key: ValueKey('epg_rows_$query'),
+                    itemExtent: EpgTimelineGrid.rowHeight,
+                    itemCount: channels.length,
+                    itemBuilder: (context, index) {
+                      final channel = channels[index];
+                      final entry = entriesByChannel[channel.id];
+                      return _EpgChannelRow(
+                        key: ValueKey('epg_row_${channel.id}'),
+                        channel: channel,
+                        entry: entry,
+                        windowStart: windowStart,
+                        windowDuration: windowDuration,
+                        scrollController: _timelineController,
+                        dimensions: dimensions,
+                        onProgramFocus: (offset) => _scrollTimelineTo(offset),
+                        onChannelSelect: () =>
+                            widget.onChannelSelect?.call(channel),
+                        onMatchEpg: widget.onMatchEpg == null
+                            ? null
+                            : () => widget.onMatchEpg!(channel),
+                        onProgramSelect: (program) {
+                          final callback = widget.onProgramSelect;
+                          if (callback != null) {
+                            callback(channel, program);
+                          } else {
+                            widget.onChannelSelect?.call(channel);
+                          }
+                        },
+                      );
+                    },
+                  ),
+                  _CurrentTimeIndicator(
+                    windowStart: windowStart,
+                    windowDuration: windowDuration,
+                    pxPerMinute: EpgTimelineGrid.pxPerMinute,
+                    leftInset: EpgTimelineGrid.channelLabelWidth,
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -273,21 +294,26 @@ class _EpgChannelRow extends StatelessWidget {
             // when it has no programme blocks for the current window (e.g.
             // no XMLTV source configured yet) — selection must not depend on
             // EPG data being present.
-            child: TvFocusable(
-              onSelect: onChannelSelect,
-              onSecondaryAction: onMatchEpg,
-              semanticLabel: onMatchEpg == null
-                  ? channel.name
-                  : 'Match EPG for ${channel.name}',
-              semanticHint: 'Press OK to play this channel',
-              semanticButton: true,
-              child: Padding(
-                padding: EdgeInsets.all(dimensions.cardPadding),
-                child: Text(
-                  channel.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium,
+            child: Padding(
+              // Room for the focus ring, which the list would clip.
+              padding: const EdgeInsets.only(left: AiroSpacing.sm),
+              child: TvFocusable(
+                onSelect: onChannelSelect,
+                showScaleEffect: false,
+                onSecondaryAction: onMatchEpg,
+                semanticLabel: onMatchEpg == null
+                    ? channel.name
+                    : 'Match EPG for ${channel.name}',
+                semanticHint: 'Press OK to play this channel',
+                semanticButton: true,
+                child: Padding(
+                  padding: EdgeInsets.all(dimensions.cardPadding),
+                  child: Text(
+                    channel.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                 ),
               ),
             ),

@@ -8,6 +8,7 @@ import 'package:platform_epg/platform_epg.dart';
 
 import '../../application/epg_reminder_scheduler.dart';
 import '../../application/providers/epg_reminder_providers.dart';
+import '../../application/providers/channel_filters_provider.dart';
 import '../../application/providers/guide_providers.dart';
 import '../../application/providers/iptv_providers.dart';
 import '../widgets/epg_touch_timeline_grid.dart';
@@ -15,6 +16,7 @@ import '../widgets/epg_timeline_grid.dart';
 import '../widgets/epg_match_override_sheet.dart';
 import '../widgets/richer_context_prototype.dart';
 import '../widgets/channel_load_error_view.dart';
+import 'tv_search_field.dart';
 
 /// TV Guide: a virtualized horizontal-timeline EPG grid (CV-015 slice 2),
 /// sourced from [guidePagedWindowProvider]. Selecting a channel plays it and
@@ -42,6 +44,53 @@ class _IptvGuideScreenState extends ConsumerState<IptvGuideScreen> {
   final Set<String> _reminderOperationsInFlight = {};
   final Map<String, int> _reminderOperationTokens = {};
   var _nextReminderOperationToken = 0;
+  // Seeded from the provider: the query outlives this screen, and an empty box
+  // over filtered rows hides why channels are missing.
+  late final TextEditingController _searchController;
+  final _resultsFocus = FocusNode(
+    debugLabel: 'Guide channel rows',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: ref.read(guideSearchQueryProvider),
+    );
+    if (widget.overrideFormFactor == AiroFormFactor.tv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _claimFocus());
+    }
+  }
+
+  /// Opened from Home, focus dies with the card that had it once the page
+  /// transition ends, so keep looking for about a second. Opened from the menu,
+  /// focus is still in the menu and stays there.
+  Future<void> _claimFocus() async {
+    for (var frame = 0; frame < 60 && mounted; frame++) {
+      final focused = FocusManager.instance.primaryFocus;
+      final nothingFocused = focused == null || focused is FocusScopeNode;
+      if (nothingFocused && await _focusFirstChannel()) return;
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _resultsFocus.dispose();
+    super.dispose();
+  }
+
+  void _setSearch(String value) =>
+      ref.read(guideSearchQueryProvider.notifier).state = value;
+
+  Future<bool> _focusFirstChannel() async {
+    // Rows for the latest query are built on the next frame.
+    await WidgetsBinding.instance.endOfFrame;
+    return mounted && focusFirstInRegion(_resultsFocus);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,26 +122,36 @@ class _IptvGuideScreenState extends ConsumerState<IptvGuideScreen> {
                 const _GuideAvailabilityBanner(),
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'Search guide',
-                      hintText: 'Search the guide',
-                      prefixIcon: Icon(Icons.search),
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (value) =>
-                        ref.read(guideSearchQueryProvider.notifier).state =
-                            value,
-                  ),
+                  child: widget.overrideFormFactor == AiroFormFactor.tv
+                      ? TvSearchField(
+                          controller: _searchController,
+                          label: 'Search guide',
+                          hint: 'Search the guide',
+                          onChanged: _setSearch,
+                          onMoveToResults: _focusFirstChannel,
+                        )
+                      : TextField(
+                          controller: _searchController,
+                          decoration: const InputDecoration(
+                            labelText: 'Search guide',
+                            hintText: 'Search the guide',
+                            prefixIcon: Icon(Icons.search),
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: _setSearch,
+                        ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: _GuideFilterChips(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: _GuideFilterChips(
+                    isTv: widget.overrideFormFactor == AiroFormFactor.tv,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Expanded(
                   child: widget.overrideFormFactor == AiroFormFactor.tv
                       ? EpgTimelineGrid(
+                          rowsFocusNode: _resultsFocus,
                           onChannelSelect: selectChannel,
                           onProgramSelect: (channel, program) {
                             unawaited(
@@ -344,45 +403,78 @@ class _GuideAvailabilityBanner extends ConsumerWidget {
 
     return Container(
       width: double.infinity,
-      color: Theme.of(context).colorScheme.errorContainer,
+      // Not an error: channels play without programme data.
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Text(
         message,
-        style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       ),
     );
   }
 }
 
-class _GuideFilterChips extends ConsumerWidget {
-  const _GuideFilterChips();
+class _GuideFilterChips extends ConsumerStatefulWidget {
+  const _GuideFilterChips({required this.isTv});
+
+  final bool isTv;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final categories = ref.watch(guideAvailableCategoriesProvider);
+  ConsumerState<_GuideFilterChips> createState() => _GuideFilterChipsState();
+}
+
+class _GuideFilterChipsState extends ConsumerState<_GuideFilterChips> {
+  // The category the Guide was opened with goes first, so the active filter is
+  // on screen. Fixed after that: a chip must not move under the user's focus.
+  late final _openedWith = ref.read(guideCategoryFilterProvider);
+
+  @override
+  Widget build(BuildContext context) {
+    final available = ref.watch(guideAvailableCategoriesProvider);
+    final categories = [
+      if (available.contains(_openedWith)) _openedWith!,
+      for (final category in available)
+        if (category != _openedWith) category,
+    ];
     final selectedCategory = ref.watch(guideCategoryFilterProvider);
     final favoritesOnly = ref.watch(guideFavoritesOnlyProvider);
+    final country = ref.watch(guideCountryFilterProvider);
 
     return SizedBox(
       height: 40,
       child: ListView(
         scrollDirection: Axis.horizontal,
+        // The focus ring is drawn outside the chip.
+        clipBehavior: widget.isTv ? Clip.none : Clip.hardEdge,
         children: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: FilterChip(
-              label: const Text('Favorites'),
-              avatar: const Icon(Icons.star, size: 18),
+            child: _GuideFilterChip(
+              isTv: widget.isTv,
+              label: 'Favorites',
+              icon: Icons.star,
               selected: favoritesOnly,
               onSelected: (value) =>
                   ref.read(guideFavoritesOnlyProvider.notifier).state = value,
             ),
           ),
+          if (country != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _GuideFilterChip(
+                isTv: widget.isTv,
+                label: countryDisplayLabel(country),
+                selected: true,
+                onSelected: (_) =>
+                    ref.read(guideCountryFilterProvider.notifier).state = null,
+              ),
+            ),
           for (final category in categories)
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: FilterChip(
-                label: Text(category),
+              child: _GuideFilterChip(
+                isTv: widget.isTv,
+                label: category,
                 selected: selectedCategory == category,
                 onSelected: (selected) =>
                     ref.read(guideCategoryFilterProvider.notifier).state =
@@ -391,6 +483,45 @@ class _GuideFilterChips extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _GuideFilterChip extends StatelessWidget {
+  const _GuideFilterChip({
+    required this.isTv,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    this.icon,
+  });
+
+  final bool isTv;
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSelectedFill = Theme.of(context).colorScheme.onPrimary;
+    final chip = FilterChip(
+      label: Text(label),
+      labelStyle: selected ? TextStyle(color: onSelectedFill) : null,
+      checkmarkColor: onSelectedFill,
+      avatar: icon == null ? null : Icon(icon, size: 18),
+      selected: selected,
+      onSelected: onSelected,
+    );
+    if (!isTv) return chip;
+    // A bare chip only tints on focus, which nobody can see from the sofa.
+    return TvFocusable(
+      onSelect: () => onSelected(!selected),
+      semanticLabel: selected ? '$label, selected' : label,
+      semanticButton: true,
+      borderRadius: AiroSpacing.radiusMd,
+      showScaleEffect: false,
+      child: chip,
     );
   }
 }

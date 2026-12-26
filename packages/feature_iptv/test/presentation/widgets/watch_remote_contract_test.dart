@@ -13,7 +13,7 @@ void main() {
     );
     expect(
       act(WatchFocusZone.video, TvInputKey.up),
-      WatchRemoteAction.openControls,
+      WatchRemoteAction.openMiniGuide,
     );
     expect(
       act(WatchFocusZone.video, TvInputKey.down),

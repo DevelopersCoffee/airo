@@ -555,12 +555,22 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
         clearPlaybackStats:
             engineState.phase == AiroPlaybackEnginePhase.idle ||
             engineState.phase == AiroPlaybackEnginePhase.stopped,
-        // A late engine event must not report playback after a stop().
-        playbackState: _state.currentChannel == null
+        playbackState: _keepsOwnPlaybackState(engineState.phase)
             ? _state.playbackState
             : _mapEnginePhase(engineState.phase) ?? _state.playbackState,
       ),
     );
+  }
+
+  /// Whether the service's own state outranks what the engine just reported.
+  bool _keepsOwnPlaybackState(AiroPlaybackEnginePhase phase) {
+    // A late engine event must not report playback after a stop().
+    if (_state.currentChannel == null) return true;
+    // Recovery stops the engine itself. That "stopped" must not wipe the error,
+    // or the wait before a retry, that the viewer is being shown.
+    return _state.playbackState == PlaybackState.error ||
+        (_state.playbackState == PlaybackState.loading &&
+            phase == AiroPlaybackEnginePhase.stopped);
   }
 
   PlaybackState? _mapEnginePhase(AiroPlaybackEnginePhase phase) {

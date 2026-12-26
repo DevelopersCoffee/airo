@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:feature_iptv/presentation/widgets/tv_mini_guide_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -647,13 +648,13 @@ void main() {
       // the transport. Either way the guide proves the key reached the player.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
-      if (find.text('Mini guide').evaluate().isEmpty) {
+      if (find.byType(TvMiniGuideOverlay).evaluate().isEmpty) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pump();
       }
 
       expect(
-        find.text('Mini guide'),
+        find.byType(TvMiniGuideOverlay),
         findsOneWidget,
         reason:
             'Down must still reach the player\'s TvInputHandler after '
