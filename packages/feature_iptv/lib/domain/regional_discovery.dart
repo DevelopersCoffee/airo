@@ -199,7 +199,7 @@ final class RegionalDiscoveryComposer {
   int _healthRank(StreamAvailability? availability) => switch (availability) {
     StreamAvailability.available => 0,
     null || StreamAvailability.unverified => 1,
-    StreamAvailability.restricted => 2,
+    StreamAvailability.restricted || StreamAvailability.playbackFailed => 2,
     StreamAvailability.unavailable => 3,
     StreamAvailability.cancelled => 4,
   };

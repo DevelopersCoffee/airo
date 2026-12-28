@@ -54,8 +54,13 @@ class IPTVScreen extends ConsumerStatefulWidget {
     this.onShareVideoFrame,
     this.tenFootMode = false,
     this.suspendInBackground = false,
+    this.hostOwnsBottomNavigation = false,
     super.key,
   });
+
+  /// True when the host already draws a bottom navigation bar. Search and My
+  /// Aika then move to the app bar, so a second bar does not cover the list.
+  final bool hostOwnsBottomNavigation;
 
   /// When true (a detected TV behind the app's TvShell sidebar), the phone
   /// chrome — app bar, bottom nav, cast entry — is suppressed: the sidebar
@@ -841,7 +846,7 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     await showPlaylistSourceSheet(context, ref, initialUrl: url);
   }
 
-  Widget _phoneExplorerBody() {
+  Widget _phoneExplorerBody({required bool hasFloatingNav}) {
     return _StreamTabContent(
       key: const ValueKey('iptv-browse-grid'),
       onChannelTap: _playChannel,
@@ -852,6 +857,7 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
       onWaysToWatchTap: _showWaysToWatch,
       onShareVideoFrame: widget.onShareVideoFrame,
       onSearch: _showSearchSheet,
+      hasFloatingNav: hasFloatingNav,
     );
   }
 
@@ -1232,6 +1238,8 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
     // player can use the full short side (Cast stays on the mini controller).
     final hidePhoneLandscapeAppBar =
         size.width > size.height && size.shortestSide < 600 && hasActiveChannel;
+    final actionsInAppBar =
+        widget.hostOwnsBottomNavigation && !hidePhoneLandscapeAppBar;
 
     return guardRouteBack(
       AiroResponsiveScaffold(
@@ -1265,24 +1273,48 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
                       tooltip: 'Cast',
                       onPressed: _showCastSheet,
                     ),
+                  if (actionsInAppBar) ...[
+                    if (hasActiveChannel)
+                      IconButton(
+                        key: const ValueKey('iptv-app-bar-stop'),
+                        icon: const Icon(Icons.stop_circle_outlined),
+                        tooltip: 'Stop playing',
+                        onPressed: () => unawaited(
+                          ref.read(iptvStreamingServiceProvider).stop(),
+                        ),
+                      ),
+                    IconButton(
+                      key: const ValueKey('iptv-app-bar-search'),
+                      icon: const Icon(Icons.search),
+                      tooltip: 'Search channels',
+                      onPressed: () => unawaited(_showSearchSheet()),
+                    ),
+                    IconButton(
+                      key: const ValueKey('iptv-app-bar-my-aika'),
+                      icon: const Icon(Icons.auto_awesome_outlined),
+                      tooltip: 'My Aika',
+                      onPressed: () => unawaited(_showMyAikaSheet()),
+                    ),
+                  ],
                 ],
               ),
         body: IptvResumeGate(
           enabled: resumeGateEnabled,
           child: Stack(
             children: [
-              _phoneExplorerBody(),
+              _phoneExplorerBody(hasFloatingNav: !actionsInAppBar),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const IptvCastMiniController(),
-                    IptvBottomNavBar(
-                      onHome: _goPhoneHome,
-                      onSearch: () => unawaited(_showSearchSheet()),
-                      onMyAika: () => unawaited(_showMyAikaSheet()),
-                    ),
+                    if (!actionsInAppBar)
+                      IptvBottomNavBar(
+                        onHome: _goPhoneHome,
+                        onSearch: () => unawaited(_showSearchSheet()),
+                        onMyAika: () => unawaited(_showMyAikaSheet()),
+                      ),
                   ],
                 ),
               ),
@@ -1726,6 +1758,7 @@ class _StreamTabContent extends ConsumerWidget {
     this.onShareVideoFrame,
     this.playlistSourceInInfoBar = false,
     this.onSearch,
+    this.hasFloatingNav = true,
   });
 
   final ValueChanged<IPTVChannel> onChannelTap;
@@ -1746,6 +1779,8 @@ class _StreamTabContent extends ConsumerWidget {
 
   /// Opens the in-player search sheet from the compact filter Search chip.
   final VoidCallback? onSearch;
+
+  final bool hasFloatingNav;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1813,6 +1848,7 @@ class _StreamTabContent extends ConsumerWidget {
       onShareVideoFrame: onShareVideoFrame,
       onFullscreenToggle: onFullscreenToggle,
       onSearch: onSearch,
+      hasFloatingNav: hasFloatingNav,
       // Only true once there's an actual channel playing: that's the only
       // state where `videoStage` below is a real `VideoPlayerWidget` with
       // Help/Settings wired into its own sheet. The "select a channel"
