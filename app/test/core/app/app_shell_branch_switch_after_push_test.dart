@@ -186,6 +186,41 @@ void main() {
     expect(exits, hasLength(1));
   });
 
+  testWidgets(
+    'Android keeps handing Back to Airo on every tab except Coins',
+    (tester) async {
+      // Android closes the app itself, without asking Flutter, whenever the
+      // last value sent here is false.
+      bool? airoHandlesBack;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+          airoHandlesBack = call.arguments as bool;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+      final router = await pumpShellRoute(tester, initialLocation: '/money');
+      expect(airoHandlesBack, isNot(true));
+
+      for (final tab in ['/music', '/iptv', '/games']) {
+        router.go(tab);
+        await tester.pumpAndSettle();
+        expect(airoHandlesBack, isTrue, reason: tab);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Money body'), findsOneWidget, reason: tab);
+        expect(airoHandlesBack, isFalse, reason: 'back on Coins from $tab');
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('leaving fullscreen sends light status bar icons again', (
     tester,
   ) async {

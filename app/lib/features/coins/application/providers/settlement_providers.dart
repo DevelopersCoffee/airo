@@ -7,6 +7,7 @@ import '../../domain/services/balance_engine.dart';
 import '../../domain/models/balance_summary.dart';
 import '../../data/repositories/settlement_repository_impl.dart';
 import '../../data/mappers/settlement_mapper.dart';
+import 'cloud_mode_provider.dart';
 import 'group_providers.dart';
 import 'expense_providers.dart';
 
@@ -52,6 +53,20 @@ final groupBalanceSummaryProvider =
         settlements: settlements,
       );
     });
+
+/// What this device's user is owed (positive) or owes (negative) in a group.
+/// Local groups know them as `local_user`, cloud groups by their identity.
+final myGroupBalanceProvider = FutureProvider.family<int, String>((
+  ref,
+  groupId,
+) async {
+  final userId = ref.watch(coinsCloudModeControllerProvider).value?.user?.id;
+  final summary = await ref.watch(groupBalanceSummaryProvider(groupId).future);
+  return {
+    'local_user',
+    ?userId,
+  }.fold<int>(0, (sum, id) => sum + (summary.netBalances[id] ?? 0));
+});
 
 /// How many payments would settle every active group: the "X owes Y" rows the
 /// group screens list. Recorded settlements are already taken off the balances.

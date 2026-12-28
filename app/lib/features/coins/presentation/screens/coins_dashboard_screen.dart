@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:core_app_shell/core_app_shell.dart' show CurrencyFormatter;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -549,6 +551,8 @@ class _QuickAddExpenseCardState extends State<_QuickAddExpenseCard> {
               key: const ValueKey('coins_quick_add_field'),
               controller: _controller,
               textInputAction: TextInputAction.go,
+              // Keeps the Add Expense button off this box while typing.
+              scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 152),
               decoration: const InputDecoration(
                 hintText: 'Pizza 420 split with Alex',
                 prefixIcon: Icon(Icons.auto_awesome),
@@ -594,11 +598,9 @@ class _FinancialSnapshotSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final formatter = ref.watch(coinsCurrencyFormatterProvider);
-    final budgetRemaining = data.budgetStatuses.fold<int>(
-      0,
-      (sum, status) =>
-          sum + (status.remainingCents > 0 ? status.remainingCents : 0),
-    );
+    // Same figure as the Safe to Spend card, so the two never disagree when one
+    // budget is overspent.
+    final budgetRemaining = max(0, data.safeToSpend?.remainingCents ?? 0);
 
     return LayoutBuilder(
       builder: (context, constraints) {
