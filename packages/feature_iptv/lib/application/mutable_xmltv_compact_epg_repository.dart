@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:platform_epg/platform_epg.dart';
+
+import 'content_load_tracker.dart';
 
 /// A [CompactEpgRepository] whose underlying data source can be swapped at
 /// runtime. Used as the `fallback` of the app's [SnapshotBackedCompactEpgRepository]
@@ -14,12 +17,28 @@ class MutableXmltvCompactEpgRepository implements CompactEpgRepository {
   }
 
   final Map<String, _XmltvRepositorySource> _sources = {};
-  var _revision = 0;
+  final ValueNotifier<int> _revision = ValueNotifier(0);
+
+  /// Changes each time a source delivers a newly parsed guide.
+  ValueListenable<int> get revision => _revision;
+
+  /// Progress of the guide refresh feeding this repository. Lives here because
+  /// startup refreshes run outside the provider graph and share only this
+  /// object with the UI.
+  final ContentLoadTracker loadTracker = ContentLoadTracker();
 
   /// User-chosen correction for a guide that runs ahead of or behind local
   /// broadcast time (#2163). Positive values move every programme later.
   /// Applied to query bounds and results, so cached sources need no re-parse.
   Duration timeOffset = Duration.zero;
+
+  var _disposed = false;
+
+  void dispose() {
+    _disposed = true;
+    _revision.dispose();
+    loadTracker.dispose();
+  }
 
   /// Swaps the delegate. Pass `null` to revert to unavailable (e.g. when a
   /// source is removed).
@@ -39,12 +58,15 @@ class MutableXmltvCompactEpgRepository implements CompactEpgRepository {
     required int priority,
     required CompactEpgRepository repository,
   }) {
+    final revision = _revision.value + 1;
     _sources[sourceId] = _XmltvRepositorySource(
       sourceId: sourceId,
       priority: priority,
-      revision: '${++_revision}',
+      revision: '$revision',
       repository: repository,
     );
+    // A refresh can outlive the provider scope that owned this repository.
+    if (!_disposed) _revision.value = revision;
   }
 
   bool removeNamedSource(String sourceId) => _sources.remove(sourceId) != null;

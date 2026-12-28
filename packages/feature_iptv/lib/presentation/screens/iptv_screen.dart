@@ -22,6 +22,7 @@ import '../tv_ux/sections/shell_settings_dialog.dart';
 import "package:platform_channels/platform_channels.dart";
 import "package:platform_media/platform_media.dart";
 import "package:platform_player/platform_player.dart";
+import '../widgets/channel_load_progress_builder.dart';
 import '../widgets/adaptive_iptv_sheet.dart';
 import '../widgets/cast_device_picker_sheet.dart';
 import '../widgets/iptv_cast_mini_controller.dart';
@@ -1770,8 +1771,14 @@ class _StreamTabContent extends ConsumerWidget {
       // screen. See AsyncValue.when's skipLoadingOnReload/isReloading docs.
       skipLoadingOnReload: true,
       data: (channels) => _buildContent(context, ref, channels, activeChannel),
-      loading: () =>
-          const TvLoadingScreen(message: 'Loading channels...', channel: null),
+      loading: () => ChannelLoadProgressBuilder(
+        fallbackLabel: 'Loading channels...',
+        builder: (progress) => TvLoadingScreen(
+          message: progress.label,
+          progressText: progress.detail,
+          progress: progress.fraction,
+        ),
+      ),
       error: (error, stack) => _buildError(context, ref, error.toString()),
     );
   }

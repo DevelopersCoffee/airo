@@ -1595,5 +1595,6 @@ class _ImmediateM3uSourceParser extends M3UParserService {
   @override
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
   }) async => PlaylistFetchOutcome.loaded(channels);
 }

@@ -36,7 +36,9 @@ final xmltvSourceStoreProvider = Provider<XmltvSourceStore>((ref) {
 /// [MutableXmltvCompactEpgRepository.updateSource]; nothing re-creates it.
 final mutableXmltvCompactEpgRepositoryProvider =
     Provider<MutableXmltvCompactEpgRepository>((ref) {
-      return MutableXmltvCompactEpgRepository();
+      final repository = MutableXmltvCompactEpgRepository();
+      ref.onDispose(repository.dispose);
+      return repository;
     });
 
 final xmltvSourceRefreshServiceProvider = Provider<XmltvSourceRefreshService>((
@@ -310,6 +312,7 @@ class GuidePagedWindowNotifier extends Notifier<GuidePagedWindowState> {
     ref.watch(hiddenGroupIdsProvider.future);
     ref.watch(compactEpgRepositoryProvider);
     ref.watch(xmltvSourceConfigProvider.future);
+    _reloadWhenFirstGuideArrives();
 
     final generation = ++_loadGeneration;
     _inFlight = null;
@@ -321,6 +324,23 @@ class GuidePagedWindowNotifier extends Notifier<GuidePagedWindowState> {
       loadedThrough: earliest,
       isLoadingForward: true,
     );
+  }
+
+  /// Startup refreshes run outside the provider graph, so an open guide with
+  /// nothing to show has to notice for itself that programmes arrived. A
+  /// guide already on screen is left alone to keep its scroll position.
+  void _reloadWhenFirstGuideArrives() {
+    final revision = ref
+        .watch(mutableXmltvCompactEpgRepositoryProvider)
+        .revision;
+    void onNewGuide() {
+      final availability = state.window?.availabilityAt(_now());
+      if (availability != CompactEpgAvailability.available)
+        ref.invalidateSelf();
+    }
+
+    revision.addListener(onNewGuide);
+    ref.onDispose(() => revision.removeListener(onNewGuide));
   }
 
   Future<void> _loadPage({
