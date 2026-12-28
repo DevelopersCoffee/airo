@@ -30,7 +30,7 @@ void main() {
   ) async {
     await tester.pumpWidget(wrap(const TvLoadingScreen(channel: null)));
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(AiroChannelArtwork), findsNothing);
     expect(find.text('Aika Stream'), findsOneWidget);
   });

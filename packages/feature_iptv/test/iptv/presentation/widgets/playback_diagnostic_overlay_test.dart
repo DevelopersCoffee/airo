@@ -75,6 +75,37 @@ void main() {
     expect(find.textContaining('stalledMs'), findsOneWidget);
   });
 
+  testWidgets('prefers classifier plain copy, cause label, and raw Details', (
+    tester,
+  ) async {
+    const raw = 'HttpDataSourceException: Unable to connect';
+    await pump(
+      tester,
+      const PlaybackDiagnosticOverlay(
+        diagnostic: authDenied,
+        plainMessage: 'Could not load this stream URL — it may be expired.',
+        causeLabel: 'playlist/source',
+        rawError: raw,
+        showDetail: true,
+      ),
+    );
+
+    expect(
+      find.textContaining('Likely cause: playlist/source'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Could not load this stream URL'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('provider rejected'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('playback-error-raw-detail')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('HttpDataSourceException'), findsOneWidget);
+  });
+
   testWidgets('does not overflow at TV size with long copy', (tester) async {
     await pump(
       tester,
