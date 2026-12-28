@@ -30,6 +30,22 @@ void main() {
       expect(draft.isRecurring, isTrue);
     });
 
+    test('reads amounts written with thousands separators', () {
+      const parser = QuickAddExpenseParser();
+      const cases = {
+        'Rent 12,500': 1250000,
+        'Rent ₹1,25,000': 12500000,
+        'Laptop 1,299.50': 129950,
+        'Coffee 4,50': 450,
+        'Pizza 420, split with Alex': 42000,
+      };
+
+      cases.forEach((input, amountCents) {
+        expect(parser.parse(input)?.amountCents, amountCents, reason: input);
+      });
+      expect(parser.parse('Rent 12,500')?.description, 'Rent');
+    });
+
     test('returns null when no amount can be found', () {
       const parser = QuickAddExpenseParser();
 

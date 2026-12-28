@@ -12,8 +12,10 @@ import '../models/budget_status.dart';
 abstract class BudgetEngine {
   /// Calculate safe-to-spend amount for today
   ///
-  /// Takes into account all active budgets and spending to determine
-  /// how much the user can safely spend today without exceeding budgets.
+  /// Shares what is left of the active monthly budgets over the days left in
+  /// the month, then takes off what was already spent today. Only spending in
+  /// budgeted categories counts, so an unbudgeted expense does not eat into a
+  /// budget it has nothing to do with.
   Future<SafeToSpend> calculateSafeToSpend({
     required List<Budget> budgets,
     required List<Transaction> transactions,
@@ -66,14 +68,19 @@ class BudgetEngineImpl implements BudgetEngine {
         daysRemaining: 0,
         percentUsed: 0,
         health: BudgetHealth.healthy,
+        hasBudget: false,
         calculatedAt: currentDate,
       );
     }
 
-    // Sum all monthly budgets
-    final monthlyBudgetCents = activeBudgets
-        .where((b) => b.period == BudgetPeriod.monthly)
-        .fold<int>(0, (sum, b) => sum + b.limitCents);
+    final monthlyBudgets = activeBudgets.where(
+      (b) => b.period == BudgetPeriod.monthly,
+    );
+    final monthlyBudgetCents = monthlyBudgets.fold<int>(
+      0,
+      (sum, b) => sum + b.limitCents,
+    );
+    final budgetedCategories = monthlyBudgets.map((b) => b.categoryId).toSet();
 
     // Get start of month
     final startOfMonth = DateTime(currentDate.year, currentDate.month, 1);
@@ -89,6 +96,7 @@ class BudgetEngineImpl implements BudgetEngine {
       (t) =>
           !t.isDeleted &&
           t.type == TransactionType.expense &&
+          budgetedCategories.contains(t.categoryId) &&
           t.transactionDate.isAfter(
             startOfMonth.subtract(const Duration(days: 1)),
           ) &&
@@ -116,8 +124,10 @@ class BudgetEngineImpl implements BudgetEngine {
     // Calculate days remaining (including today)
     final daysRemainingValue = endOfMonth.difference(startOfToday).inDays + 1;
 
-    // Calculate remaining budget
-    final remainingCents = monthlyBudgetCents - spentThisMonthCents;
+    // What was left when today started. Today's spending comes off below, so
+    // taking it off here as well would count it twice.
+    final remainingCents =
+        monthlyBudgetCents - (spentThisMonthCents - spentTodayCents);
 
     // Calculate daily allowance
     final dailyLimitCents = daysRemainingValue > 0

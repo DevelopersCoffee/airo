@@ -110,6 +110,7 @@ export 'data/mappers/transaction_mapper.dart';
 // Presentation - Screens
 export 'presentation/screens/add_expense_screen.dart';
 export 'presentation/screens/add_split_expense_screen.dart';
+export 'presentation/screens/all_expenses_screen.dart';
 export 'presentation/screens/budget_management_screen.dart';
 export 'presentation/screens/coins_dashboard_screen.dart';
 export 'presentation/screens/group_detail_screen.dart';
