@@ -76,6 +76,14 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
   /// stops playback, or starts a new open attempt.
   int _playbackSessionId = 0;
 
+  /// How long a channel that has not played yet may keep retrying. One open can
+  /// time out after 12 seconds, so the full retry cycle meant close to a minute
+  /// of loading before the viewer learned that the channel is down.
+  final Duration _startupBudget;
+
+  /// Started when a channel is picked, null once it has played.
+  Stopwatch? _startup;
+
   /// Prevents engine error spam from re-entering recovery while a decision
   /// is already being applied.
   bool _recoveryInFlight = false;
@@ -93,6 +101,7 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
     LiveEdgeConfig? liveEdgeConfig,
     this._failoverBackoffBase = const Duration(milliseconds: 250),
     AiroPlaybackRetryPolicy? autoRetryPolicy,
+    this._startupBudget = const Duration(seconds: 10),
     this.mediaSessionDelegate,
     this.enableMultiSourceFailover = false,
     bool mixWithOthers = false,
@@ -219,6 +228,7 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
     if (resetRetryCount) {
       _playbackSessionId++;
       _autoRetryMachine.reset();
+      _startup = Stopwatch()..start();
     }
     final session = _playbackSessionId;
     // stop() or a newer playChannel() can land while this one is still
@@ -315,6 +325,7 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
             : externalSubtitles.first;
         _lastWorkingSourceIdsByChannel[channel.id] = source.sourceId;
         _metricsCollector?.firstFrameRendered();
+        _startup = null;
         _autoRetryMachine.onPlaybackRecovered();
 
         // Calculate load time
@@ -852,7 +863,14 @@ class VideoPlayerStreamingService implements IPTVStreamingService {
         overrideCode: overrideCode,
       );
       final decision = _autoRetryMachine.onFailure(diagnostic);
-      switch (decision.action) {
+      final startup = _startup;
+      final action =
+          decision.action == AiroPlaybackRetryAction.retry &&
+              startup != null &&
+              startup.elapsed >= _startupBudget
+          ? AiroPlaybackRetryAction.giveUp
+          : decision.action;
+      switch (action) {
         case AiroPlaybackRetryAction.retry:
           await _engine.stop();
           _bufferMonitor?.cancel();

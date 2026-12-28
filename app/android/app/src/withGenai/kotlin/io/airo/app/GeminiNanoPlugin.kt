@@ -19,8 +19,10 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
@@ -71,6 +73,7 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
     private var isInitialized = false
     private var generativeModel: GenerativeModel? = null
     private val coroutineScope = CoroutineScope(Dispatchers.Main)
+    private var streamJob: Job? = null
 
     // Stream handler for streaming responses
     private val streamHandler = object : EventChannel.StreamHandler {
@@ -82,6 +85,10 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
 
         override fun onCancel(arguments: Any?) {
             eventSink = null
+            // Nobody is reading this reply any more. Left running, its chunks
+            // would land in the next reply's listener.
+            streamJob?.cancel()
+            streamJob = null
         }
 
         fun sendChunk(chunk: String) {
@@ -385,7 +392,8 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
      * Generate content with streaming response using ML Kit GenAI
      */
     private fun generateContentStream(call: MethodCall, result: MethodChannel.Result) {
-        coroutineScope.launch {
+        streamJob?.cancel()
+        streamJob = coroutineScope.launch {
             try {
                 // Ensure model is initialized
                 if (!ensureInitialized()) {
@@ -429,6 +437,10 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
                     streamHandler.endStream()
                 }
                 result.success(true)
+            } catch (e: CancellationException) {
+                Log.d(TAG, "Streaming cancelled")
+                result.success(false)
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Streaming failed: ${e.message}", e)
                 withContext(Dispatchers.Main) {

@@ -1,3 +1,5 @@
+import 'package:feature_coins_core/feature_coins_core.dart'
+    show CoinsAmountInput;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +13,10 @@ import '../../application/providers/budget_providers.dart';
 ///
 /// Phase: 1 (Foundation)
 class AddBudgetScreen extends ConsumerStatefulWidget {
-  const AddBudgetScreen({super.key});
+  /// The budget to change, or null to add one.
+  final Budget? budget;
+
+  const AddBudgetScreen({super.key, this.budget});
 
   @override
   ConsumerState<AddBudgetScreen> createState() => _AddBudgetScreenState();
@@ -32,6 +37,15 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    final budget = widget.budget;
+    if (budget == null) return;
+    _selectedCategory = budget.categoryId;
+    _limitController.text = (budget.limitCents / 100).toStringAsFixed(2);
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _limitController.dispose();
@@ -42,13 +56,13 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final name = _nameController.text.trim();
-    final limitDouble = double.tryParse(_limitController.text.trim()) ?? 0.0;
-    final limitCents = (limitDouble * 100).round();
+    final limitCents = CoinsAmountInput.parseToCents(_limitController.text)!;
 
-    if (limitCents <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid limit')),
-      );
+    final existing = widget.budget;
+    if (existing != null) {
+      ref
+          .read(setBudgetProvider.notifier)
+          .setBudget(existing.copyWith(limitCents: limitCents));
       return;
     }
 
@@ -67,6 +81,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.budget != null;
     final saveState = ref.watch(setBudgetProvider);
     final currencyFormatter = ref.watch(coinsCurrencyFormatterProvider);
 
@@ -91,7 +106,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Add Budget'),
+        title: Text(isEditing ? 'Edit Budget' : 'Add Budget'),
         actions: [
           TextButton(
             key: const ValueKey('add_budget_save_button'),
@@ -112,16 +127,18 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
           padding: const EdgeInsets.all(24),
           children: [
             // Name Field
-            TextFormField(
-              key: const ValueKey('add_budget_name_field'),
-              controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Budget Name (optional)',
-                border: OutlineInputBorder(),
+            if (!isEditing) ...[
+              TextFormField(
+                key: const ValueKey('add_budget_name_field'),
+                controller: _nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Budget Name (optional)',
+                  border: OutlineInputBorder(),
+                ),
+                textCapitalization: TextCapitalization.words,
               ),
-              textCapitalization: TextCapitalization.words,
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 20),
+            ],
 
             // Limit Field
             TextFormField(
@@ -136,13 +153,15 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
                 decimal: true,
               ),
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                FilteringTextInputFormatter.allow(
+                  CoinsAmountInput.allowedInputCharacters,
+                ),
               ],
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return 'Limit is required';
                 }
-                if (double.tryParse(value.trim()) == null) {
+                if (CoinsAmountInput.parseToCents(value) == null) {
                   return 'Enter a valid number';
                 }
                 return null;
@@ -152,33 +171,37 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
 
             // Category Selector
             Text(
-              'Select Category',
+              isEditing ? 'Category' : 'Select Category',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 10,
               runSpacing: 10,
-              children: _categories.map((cat) {
-                final isSelected = _selectedCategory == cat.id;
-                return ChoiceChip(
-                  key: ValueKey('add_budget_category_${cat.id}'),
-                  avatar: Icon(
-                    cat.icon,
-                    size: 18,
-                    color: isSelected
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : Theme.of(context).colorScheme.primary,
-                  ),
-                  label: Text(cat.label),
-                  selected: isSelected,
-                  onSelected: (selected) {
-                    if (selected) {
-                      setState(() => _selectedCategory = cat.id);
-                    }
-                  },
-                );
-              }).toList(),
+              // One budget per category, so an edit keeps its category.
+              children: _categories
+                  .where((cat) => !isEditing || cat.id == _selectedCategory)
+                  .map((cat) {
+                    final isSelected = _selectedCategory == cat.id;
+                    return ChoiceChip(
+                      key: ValueKey('add_budget_category_${cat.id}'),
+                      avatar: Icon(
+                        cat.icon,
+                        size: 18,
+                        color: isSelected
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : Theme.of(context).colorScheme.primary,
+                      ),
+                      label: Text(cat.label),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        if (selected) {
+                          setState(() => _selectedCategory = cat.id);
+                        }
+                      },
+                    );
+                  })
+                  .toList(),
             ),
           ],
         ),

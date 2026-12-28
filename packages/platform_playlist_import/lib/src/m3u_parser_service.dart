@@ -70,7 +70,7 @@ class M3UParserService {
   /// would otherwise start a second download of the same playlist while the
   /// first is still running. Joining the running one keeps memory bounded and
   /// lets a slow first import finish and fill the cache behind a Retry state.
-  static final Map<String, Future<_PlaylistFetchResult>> _inFlightFetches = {};
+  static final Map<String, _InFlightFetch> _inFlightFetches = {};
 
   final Dio _dio;
   final SharedPreferences _prefs;
@@ -153,8 +153,13 @@ class M3UParserService {
   /// the load timeout is reported as unavailable so the caller can leave its
   /// spinner and offer Retry; the download keeps running and fills the cache,
   /// so that Retry is served from it.
+  ///
+  /// [onProgress] hears about the download and parse this call waits for,
+  /// including one already running for an earlier call. A cache hit reports
+  /// nothing.
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
   }) async {
     final playlistUrl = getPlaylistUrl();
     if (playlistUrl == null) {
@@ -173,7 +178,10 @@ class M3UParserService {
 
     var fetchFailed = false;
     try {
-      final result = await _sharedFetch(playlistUrl).timeout(loadTimeout);
+      final result = await _sharedFetch(
+        playlistUrl,
+        onProgress: onProgress,
+      ).timeout(loadTimeout);
       if (result.channels.isNotEmpty) {
         return PlaylistFetchOutcome.loaded(result.channels);
       }
@@ -190,6 +198,10 @@ class M3UParserService {
         'Failed to fetch user playlist.',
         name: 'platform_playlist_import',
       );
+    } finally {
+      for (final fetch in _inFlightFetches.values) {
+        fetch.listeners.remove(onProgress);
+      }
     }
 
     // Any cached copy, however old, beats an error state.
@@ -209,7 +221,7 @@ class M3UParserService {
     while (_inFlightFetches.isNotEmpty) {
       await Future.wait(
         _inFlightFetches.values.map(
-          (fetch) => fetch.then<void>((_) {}, onError: (Object _) {}),
+          (fetch) => fetch.result.then<void>((_) {}, onError: (Object _) {}),
         ),
       );
     }
@@ -229,19 +241,34 @@ class M3UParserService {
 
   /// Download, parse, and persist [url], joining a run already in flight for
   /// this cache namespace instead of starting a second one.
-  Future<_PlaylistFetchResult> _sharedFetch(String url) {
+  Future<_PlaylistFetchResult> _sharedFetch(
+    String url, {
+    void Function(ImportProgress progress)? onProgress,
+  }) {
     final key = '$_cacheFileName|$url';
     final running = _inFlightFetches[key];
-    if (running != null) return running;
+    if (running != null) {
+      if (onProgress != null) {
+        running.listeners.add(onProgress);
+        final latest = running.latest;
+        if (latest != null) onProgress(latest);
+      }
+      return running.result;
+    }
 
-    final fetch = _fetchParseAndPersist(url);
+    final fetch = _InFlightFetch();
+    if (onProgress != null) fetch.listeners.add(onProgress);
     _inFlightFetches[key] = fetch;
-    fetch.whenComplete(() => _inFlightFetches.remove(key)).ignore();
-    return fetch;
+    fetch.result = _fetchParseAndPersist(url, fetch.report);
+    fetch.result.whenComplete(() => _inFlightFetches.remove(key)).ignore();
+    return fetch.result;
   }
 
-  Future<_PlaylistFetchResult> _fetchParseAndPersist(String url) async {
-    final result = await _fetchAndParse(url);
+  Future<_PlaylistFetchResult> _fetchParseAndPersist(
+    String url,
+    void Function(ImportProgress progress) onProgress,
+  ) async {
+    final result = await _fetchAndParse(url, onProgress);
     if (result.channels.isNotEmpty) {
       if (result.fromCache) {
         // 304: the cached copy is current again, so stop revalidating it on
@@ -322,17 +349,24 @@ class M3UParserService {
   Future<_PlaylistSource> _fetchPlaylistSource(
     String url, {
     bool conditional = true,
+    ProgressCallback? onReceiveProgress,
   }) async {
     final options = await _playlistRequestOptions(conditional: conditional);
     if (_isWeb) {
       final response = await _dio.get<String>(
         url,
         options: options.copyWith(responseType: ResponseType.plain),
+        onReceiveProgress: onReceiveProgress,
       );
       return _PlaylistSource(response: response, content: response.data);
     }
     final file = await _newPlaylistDownloadFile();
-    final response = await _dio.download(url, file.path, options: options);
+    final response = await _dio.download(
+      url,
+      file.path,
+      options: options,
+      onReceiveProgress: onReceiveProgress,
+    );
     return _PlaylistSource(response: response, file: file);
   }
 
@@ -365,10 +399,16 @@ class M3UParserService {
   /// server keeps answering 304 to a copy the app no longer has and the
   /// source fails on every launch until app data is cleared (#2157).
   Future<_PlaylistFetchResult> _fetchAndParse(
-    String url, {
+    String url,
+    void Function(ImportProgress progress) onProgress, {
     bool conditional = true,
   }) async {
-    final source = await _fetchPlaylistSource(url, conditional: conditional);
+    onProgress(const ImportProgress(stage: ImportStage.download));
+    final source = await _fetchPlaylistSource(
+      url,
+      conditional: conditional,
+      onReceiveProgress: _throttledDownloadProgress(onProgress),
+    );
     final response = source.response;
 
     try {
@@ -379,7 +419,7 @@ class M3UParserService {
         }
         await _clearHttpValidators();
         if (conditional) {
-          return _fetchAndParse(url, conditional: false);
+          return _fetchAndParse(url, onProgress, conditional: false);
         }
         throw Exception('Playlist not modified but no cache is available');
       }
@@ -388,12 +428,35 @@ class M3UParserService {
         throw Exception('Empty playlist response');
       }
 
+      onProgress(const ImportProgress(stage: ImportStage.parse));
       final parseResult = await _parseSource(source);
       await _saveHttpValidators(response.headers);
       return _PlaylistFetchResult(channels: parseResult.channels);
     } finally {
       await _disposeSource(source);
     }
+  }
+
+  /// Reports at most once per percent, or per 256 KB when the server did not
+  /// announce a size, so a fast download does not flood the UI.
+  static ProgressCallback _throttledDownloadProgress(
+    void Function(ImportProgress progress) onProgress,
+  ) {
+    var lastStep = -1;
+    return (received, total) {
+      final known = total > 0 && received <= total;
+      final step = known ? received * 100 ~/ total : received ~/ (256 * 1024);
+      if (step == lastStep) return;
+      lastStep = step;
+      onProgress(
+        ImportProgress(
+          stage: ImportStage.download,
+          fraction: known ? received / total : 0,
+          receivedBytes: received,
+          totalBytes: known ? total : null,
+        ),
+      );
+    };
   }
 
   /// Stream-based staged import of the user-supplied playlist, wrapping this
@@ -778,6 +841,20 @@ class _CachedPlaylist {
 
   final List<IPTVChannel> channels;
   final bool isStale;
+}
+
+/// A download and parse still running, with everyone waiting to hear about it.
+class _InFlightFetch {
+  late final Future<_PlaylistFetchResult> result;
+  final Set<void Function(ImportProgress progress)> listeners = {};
+  ImportProgress? latest;
+
+  void report(ImportProgress progress) {
+    latest = progress;
+    for (final listener in listeners.toList(growable: false)) {
+      listener(progress);
+    }
+  }
 }
 
 class _PlaylistFetchResult {

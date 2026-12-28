@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/blackjack_notifier.dart';
 import '../../domain/models/blackjack_model.dart';
+import '../../domain/models/card_model.dart';
 import '../../domain/models/game_info.dart';
 import '../widgets/playing_card_widget.dart';
 import '../widgets/betting_panel.dart';
@@ -127,101 +128,81 @@ class _BlackjackScreenState extends ConsumerState<BlackjackScreen>
     );
   }
 
-  Widget _buildGameArea(BuildContext context, game) {
-    return SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0),
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
-
-            // Dealer section
-            _buildDealerSection(context, game),
-
-            const SizedBox(height: 40),
-
-            // Center message
-            if (game.message != null) _buildMessageCard(context, game.message!),
-
-            const SizedBox(height: 40),
-
-            // Player section
-            _buildPlayerSection(context, game),
-
-            const SizedBox(height: 20),
-          ],
-        ),
+  Widget _buildGameArea(BuildContext context, BlackjackGame game) {
+    final table = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildDealerSection(game),
+          const SizedBox(height: 12),
+          if (game.message != null) _buildMessageCard(context, game.message!),
+          const SizedBox(height: 12),
+          _buildPlayerSection(game),
+        ],
       ),
+    );
+
+    // Both hands stay on screen above the controls: a table taller than the
+    // space left shrinks to fit. Below that floor (phone landscape) the cards
+    // would be unreadable, so it scrolls instead.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight < 260) {
+          return SingleChildScrollView(child: table);
+        }
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(width: constraints.maxWidth, child: table),
+        );
+      },
     );
   }
 
-  Widget _buildDealerSection(BuildContext context, game) {
-    final dealerValue = game.dealerHand.isEmpty
-        ? 0
-        : _calculateHandValue(game.dealerHand, game.dealerCardHidden);
+  Widget _buildDealerSection(BlackjackGame game) {
+    final String? value = game.dealerHand.isEmpty
+        ? null
+        : game.dealerCardHidden
+        ? '?'
+        : _calculateHandValue(game.dealerHand).toString();
 
     return Column(
       children: [
-        // Dealer label
-        Text(
-          'DEALER',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.5),
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 2,
-          ),
-        ),
-
+        _buildHandLabel('DEALER', value),
         const SizedBox(height: 8),
-
-        // Dealer value
-        if (game.dealerHand.isNotEmpty)
-          Text(
-            game.dealerCardHidden ? '?' : dealerValue.toString(),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 32,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-        const SizedBox(height: 16),
-
-        // Dealer cards
         _buildCardRow(game.dealerHand, hideFirst: game.dealerCardHidden),
       ],
     );
   }
 
-  Widget _buildPlayerSection(BuildContext context, game) {
-    final playerValue = game.playerHand.isEmpty
-        ? 0
-        : _calculateHandValue(game.playerHand, false);
+  Widget _buildPlayerSection(BlackjackGame game) {
+    final String? value = game.playerHand.isEmpty
+        ? null
+        : _calculateHandValue(game.playerHand).toString();
 
     return Column(
       children: [
-        // Player cards
         _buildCardRow(game.playerHand),
-
-        const SizedBox(height: 16),
-
-        // Player value
-        if (game.playerHand.isNotEmpty)
-          Text(
-            playerValue.toString(),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 32,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
         const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 24,
+          children: [
+            _buildHandLabel('YOU', value),
+            _buildBalanceChip(game.playerBalance),
+          ],
+        ),
+      ],
+    );
+  }
 
-        // Player label
+  Widget _buildHandLabel(String label, String? value) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
         Text(
-          'YOU',
+          label,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.5),
             fontSize: 14,
@@ -229,16 +210,22 @@ class _BlackjackScreenState extends ConsumerState<BlackjackScreen>
             letterSpacing: 2,
           ),
         ),
-
-        const SizedBox(height: 16),
-
-        // Balance
-        _buildBalanceChip(game.playerBalance),
+        if (value != null) ...[
+          const SizedBox(width: 12),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildCardRow(List cards, {bool hideFirst = false}) {
+  Widget _buildCardRow(List<CardModel> cards, {bool hideFirst = false}) {
     if (cards.isEmpty) {
       return const SizedBox(height: 120);
     }
@@ -269,7 +256,7 @@ class _BlackjackScreenState extends ConsumerState<BlackjackScreen>
 
   Widget _buildMessageCard(BuildContext context, String message) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
@@ -319,7 +306,7 @@ class _BlackjackScreenState extends ConsumerState<BlackjackScreen>
     );
   }
 
-  Widget _buildBottomControls(BuildContext context, game) {
+  Widget _buildBottomControls(BuildContext context, BlackjackGame game) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -332,12 +319,7 @@ class _BlackjackScreenState extends ConsumerState<BlackjackScreen>
     );
   }
 
-  int _calculateHandValue(List cards, bool hideFirst) {
-    if (hideFirst && cards.isNotEmpty) {
-      // Only show first card value
-      return _getCardValue(cards[0]);
-    }
-
+  int _calculateHandValue(List<CardModel> cards) {
     int value = 0;
     int aces = 0;
 
@@ -359,12 +341,5 @@ class _BlackjackScreenState extends ConsumerState<BlackjackScreen>
     }
 
     return value;
-  }
-
-  int _getCardValue(dynamic card) {
-    final cardValue = card.value;
-    if (cardValue == 'ACE') return 11;
-    if (['JACK', 'QUEEN', 'KING'].contains(cardValue)) return 10;
-    return int.tryParse(cardValue) ?? 0;
   }
 }

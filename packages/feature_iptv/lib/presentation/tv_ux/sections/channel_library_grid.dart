@@ -1611,6 +1611,10 @@ class _AvailabilityDot extends StatelessWidget {
         colorScheme.error,
         'Channel unavailable',
       ),
+      StreamAvailability.playbackFailed => (
+        colorScheme.error,
+        'Channel did not play',
+      ),
       StreamAvailability.restricted => (
         Colors.amber,
         'Channel may be restricted',

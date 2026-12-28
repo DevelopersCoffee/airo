@@ -1,6 +1,7 @@
 import 'package:airo_app/core/app/main_provider_overrides.dart';
 import 'package:airo_app/core/providers/navigation_provider.dart';
 import 'package:airo_app/core/routing/app_router.dart';
+import 'package:airo_app/features/coins/application/providers/dashboard_providers.dart';
 import 'package:airo_app/main.dart';
 import 'package:core_product_shell/core_product_shell.dart';
 import 'package:feature_coin/feature_coin.dart';
@@ -43,6 +44,10 @@ void main() {
       ProviderScope(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
+          // The real dashboard leaves Drift stream timers behind at teardown.
+          dashboardDataProvider.overrideWith(
+            (ref) async => const DashboardData(),
+          ),
           ...extraOverrides,
         ],
         child: MaterialApp.router(routerConfig: router),

@@ -201,6 +201,31 @@ void main() {
         expect(result.health, BudgetHealth.healthy);
       });
 
+      test('counts spending today once', () async {
+        final result = await engine.calculateSafeToSpend(
+          budgets: [_createBudget(BudgetPeriod.monthly, limitCents: 31000)],
+          transactions: [_createTransaction('food', 400, DateTime(2024, 3, 1))],
+          currentDate: DateTime(2024, 3, 1, 12),
+        );
+
+        expect(result.dailyLimitCents, 1000);
+        expect(result.amountCents, 600);
+        expect(result.remainingCents, 30600);
+      });
+
+      test('ignores spending in categories without a budget', () async {
+        final result = await engine.calculateSafeToSpend(
+          budgets: [_createBudget(BudgetPeriod.monthly, limitCents: 100000)],
+          transactions: [
+            _createTransaction('bills', 1250000, DateTime(2024, 3, 10)),
+          ],
+          currentDate: DateTime(2024, 3, 15),
+        );
+
+        expect(result.spentThisMonthCents, 0);
+        expect(result.remainingCents, 100000);
+      });
+
       test('should show warning health when approaching limit', () async {
         final budgets = [
           _createBudget(BudgetPeriod.monthly, limitCents: 100000),

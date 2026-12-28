@@ -101,6 +101,54 @@ void main() {
     },
   );
 
+  test('reports which guide is downloading and clears when done', () async {
+    final seen = <String>[];
+    repository.loadTracker.addListener(() {
+      final progress = repository.loadTracker.value;
+      seen.add(progress == null ? 'idle' : progress.label);
+    });
+    final manifestService = XmltvSourceRefreshService(
+      dio: Dio()
+        ..httpClientAdapter = _MultiCountryManifestAdapter({
+          'IN': utf8.encode(_minimalXmltv),
+          'US': utf8.encode(_minimalXmltv),
+        }),
+      sourceStore: sourceStore,
+      repository: repository,
+      downloadDirectoryProvider: () async => tempDir,
+    );
+
+    await manifestService.refreshSystemGuidesForCountries(
+      manifestUrl: 'https://data.example/current/manifest.json',
+      countries: {'IN', 'ZZ', 'US'},
+    );
+
+    expect(
+      seen.toSet(),
+      containsAll([
+        'Downloading guide 1 of 2...',
+        'Reading guide 1 of 2...',
+        'Downloading guide 2 of 2...',
+        'Reading guide 2 of 2...',
+      ]),
+    );
+    expect(repository.loadTracker.value, isNull);
+  });
+
+  test('a failed download clears its progress', () async {
+    final failing = XmltvSourceRefreshService(
+      dio: Dio()..httpClientAdapter = _FakeXmltvAdapter(''),
+      sourceStore: sourceStore,
+      repository: repository,
+      downloadDirectoryProvider: () async => tempDir,
+    );
+    await expectLater(
+      failing.refresh('https://example.com/guide.xml'),
+      throwsA(isA<StateError>()),
+    );
+    expect(repository.loadTracker.value, isNull);
+  });
+
   test('checksum mismatch records error and keeps previous guide', () async {
     await service.refresh('https://example.com/guide.xml');
     final wrongChecksumDio = Dio()
