@@ -12,6 +12,7 @@ import 'package:flutter/services.dart'
         LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:platform_channels/platform_channels.dart';
+import '../tv_ux/tv_loading_screen.dart';
 import '../../application/aika_haptics.dart';
 import '../../application/player_backgrounding_coordinator.dart';
 import '../../application/channel_warmup_policy.dart';
@@ -25,6 +26,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../../application/providers/recently_watched_recorder.dart';
 import '../../application/providers/sleep_timer_provider.dart';
 import '../../application/providers/video_aspect_ratio_provider.dart';
+import '../../application/providers/quick_browse_provider.dart';
 import '../../domain/advertised_playback_quality.dart';
 import '../../domain/vod_resume_coordinator.dart';
 import 'labeled_loading_indicator.dart';
@@ -726,6 +728,16 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     });
   }
 
+  TvInputResult _exitPlayer() {
+    _suppressNextPlatformBack = false;
+    final closeFullscreen = widget.onBack ?? widget.onFullscreenToggle;
+    if (widget.initiallyFullscreen && closeFullscreen != null) {
+      closeFullscreen();
+      return TvInputResult.handled;
+    }
+    return TvInputResult.notHandled;
+  }
+
   // D-pad Watch contract. Locked playback and diagnostic recovery own the
   // keys before the zone map, matching the previous early returns.
   TvInputResult _handleSurfInput(TvInputKey key) {
@@ -740,7 +752,13 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     final streamingState = ref.read(streamingStateProvider).asData?.value;
     final recoveryOwnsFocus =
         streamingState?.hasError == true && streamingState?.diagnostic != null;
-    if (recoveryOwnsFocus) return TvInputResult.notHandled;
+    if (recoveryOwnsFocus) {
+      // The recovery buttons take every key except Back. Nothing else would act
+      // on that one, because a fullscreen player blocks the platform's Back.
+      return key == TvInputKey.back && _quickBrowse == null
+          ? _exitPlayer()
+          : TvInputResult.notHandled;
+    }
 
     final action = watchRemoteAction(zone: _watchZone, key: key);
     switch (action) {
@@ -753,11 +771,12 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         _showWatchControls();
         return TvInputResult.handled;
       case WatchRemoteAction.openMiniGuide:
-        if (ref.read(streamingStateProvider).asData?.value.currentChannel ==
-            null) {
-          return TvInputResult.notHandled;
-        }
+        final current = streamingState?.currentChannel;
+        if (current == null) return TvInputResult.notHandled;
+        final sections = _buildQuickBrowseSections(current);
+        if (sections.isEmpty) return TvInputResult.notHandled;
         setState(() {
+          _quickBrowseSections = sections;
           _showControlsOverlay = false;
           _quickBrowse = _TvQuickBrowse.miniGuide;
         });
@@ -776,13 +795,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         );
         return TvInputResult.handled;
       case WatchRemoteAction.exitPlayer:
-        _suppressNextPlatformBack = false;
-        final closeFullscreen = widget.onBack ?? widget.onFullscreenToggle;
-        if (widget.initiallyFullscreen && closeFullscreen != null) {
-          closeFullscreen();
-          return TvInputResult.handled;
-        }
-        return TvInputResult.notHandled;
+        return _exitPlayer();
       case WatchRemoteAction.moreActions:
         final state = ref.read(streamingStateProvider).asData?.value;
         if (state?.currentChannel == null) {
@@ -835,23 +848,25 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     }
   }
 
-  static const _miniGuideWindowSize = 12;
+  /// Fixed while the overlay is open, so a card never moves under the focus.
+  List<QuickBrowseSection> _quickBrowseSections = const [];
 
-  List<IPTVChannel> _miniGuideChannels(IPTVChannel current) {
-    final recent = ref.read(recentlyWatchedChannelsProvider).asData?.value;
-    if (recent != null && recent.isNotEmpty) return recent;
-    final all = ref.read(filteredChannelsProvider);
-    if (all.isEmpty) return const [];
-    final currentIndex = all.indexWhere((c) => c.id == current.id);
-    if (currentIndex < 0) {
-      return all.take(_miniGuideWindowSize).toList(growable: false);
-    }
-    final start = (currentIndex - _miniGuideWindowSize ~/ 2).clamp(
-      0,
-      all.length,
-    );
-    final end = (start + _miniGuideWindowSize).clamp(0, all.length);
-    return all.sublist(start, end);
+  List<QuickBrowseSection> _buildQuickBrowseSections(IPTVChannel current) {
+    final categories = ref.read(quickBrowseCategoriesProvider);
+    final similar = similarChannels(current: current, categories: categories);
+    final recent =
+        ref.read(recentlyWatchedChannelsProvider).asData?.value ?? const [];
+    final all = ref.read(iptvChannelsProvider).value ?? const [];
+    return [
+      if (similar.isNotEmpty)
+        QuickBrowseSection(label: 'Similar', channels: [current, ...similar]),
+      if (recent.isNotEmpty)
+        QuickBrowseSection(label: 'Recent', channels: recent),
+      ...categories,
+      // Playlists without categories would otherwise have nothing to browse.
+      if (all.isNotEmpty)
+        QuickBrowseSection(label: 'All channels', channels: all),
+    ];
   }
 
   static const _selectLongPressDuration = Duration(milliseconds: 500);
@@ -1160,7 +1175,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         aspectRatioFit,
         isPipActive: isPipActive,
       ),
-      loading: () => _buildLoading(),
+      loading: () => _buildLoading(null),
       error: (err, _) => _buildError(err.toString()),
     );
   }
@@ -1234,7 +1249,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
                   state.diagnostic!.retryEligible &&
                   state.retryCount > 0
               ? _buildReconnecting(state)
-              : _buildLoading()
+              : _buildLoading(state.currentChannel)
         else if (_isAudioOnly)
           _buildAudioOnlyPlaceholder(state)
         else if (videoView != null)
@@ -1621,7 +1636,13 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     );
   }
 
-  Widget _buildLoading() {
+  Widget _buildLoading(IPTVChannel? channel) {
+    if (widget.useTvTransportBar) {
+      return TvLoadingScreen(
+        message: AiroVoice.buffering.pick(),
+        channel: channel,
+      );
+    }
     return Container(
       color: Colors.black,
       child: LabeledLoadingIndicator(
@@ -2338,10 +2359,8 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
   }
 
   Widget _miniGuideOverlay(StreamingState state) {
-    final channels = _miniGuideChannels(state.currentChannel!);
-    if (channels.isEmpty) return const SizedBox.shrink();
     return TvMiniGuideOverlay(
-      channels: channels,
+      sections: _quickBrowseSections,
       currentChannelId: state.currentChannel!.id,
       onSelected: _playChannelFromQuickBrowse,
       onMoveToControls: _showWatchControls,

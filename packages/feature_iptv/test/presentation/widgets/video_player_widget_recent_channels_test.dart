@@ -1,4 +1,5 @@
 import 'package:feature_iptv/feature_iptv.dart';
+import 'package:feature_iptv/presentation/widgets/tv_mini_guide_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,14 +83,14 @@ void main() {
       ],
     );
 
-    expect(find.text('Mini guide'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsNothing);
 
     await returnToVideo(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Mini guide'), findsOneWidget);
+    expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
     expect(find.text('Stadium Sports'), findsOneWidget);
 
     // Fire OS delivers a raw BACK key before the paired platform pop-route
@@ -97,7 +98,7 @@ void main() {
     // half of the same button press.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(find.text('Mini guide'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsNothing);
 
     // A physical Fire TV Stick delayed this platform callback while the video
     // surface was active.
@@ -106,7 +107,7 @@ void main() {
     await tester.pump();
 
     expect(handled, isTrue);
-    expect(find.text('Mini guide'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsNothing);
     expect(fullscreenCloseCount, 0);
 
     // Fire OS can issue another pop-route callback for the same physical
@@ -143,12 +144,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     await tester.pump();
-    expect(find.text('Mini guide'), findsOneWidget);
+    expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
     expect(find.text('Stadium Sports'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(find.text('Mini guide'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsNothing);
 
     // Long-press SELECT opens the context menu while the latch is still armed.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
@@ -175,7 +176,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Mini guide'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsNothing);
     expect(find.text('Recently watched'), findsNothing);
   });
 }

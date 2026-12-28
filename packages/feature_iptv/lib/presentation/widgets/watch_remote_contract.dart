@@ -25,8 +25,8 @@ WatchRemoteAction watchRemoteAction({
 }) {
   return switch (zone) {
     WatchFocusZone.video => switch (key) {
-      TvInputKey.select || TvInputKey.up => WatchRemoteAction.openControls,
-      TvInputKey.down => WatchRemoteAction.openMiniGuide,
+      TvInputKey.select => WatchRemoteAction.openControls,
+      TvInputKey.up || TvInputKey.down => WatchRemoteAction.openMiniGuide,
       TvInputKey.left => WatchRemoteAction.previousChannel,
       TvInputKey.right => WatchRemoteAction.nextChannel,
       TvInputKey.back => WatchRemoteAction.exitPlayer,

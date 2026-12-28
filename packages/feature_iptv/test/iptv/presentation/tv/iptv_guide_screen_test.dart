@@ -9,10 +9,13 @@ import 'package:feature_iptv/presentation/tv/iptv_guide_screen.dart';
 import 'package:feature_iptv/presentation/widgets/epg_timeline_grid.dart';
 import 'package:feature_iptv/presentation/widgets/epg_touch_timeline_grid.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_epg/platform_epg.dart';
+import 'package:platform_media/platform_media.dart';
 import 'package:platform_player/platform_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,6 +49,7 @@ void main() {
     RicherContextProvider? richerContextProvider,
     bool remindersAvailable = false,
     List<String>? favoriteChannelIds,
+    List<Override> extraOverrides = const [],
   }) async {
     if (richerContextProvider != null) {
       SharedPreferences.setMockInitialValues({
@@ -111,6 +115,7 @@ void main() {
               ),
             ),
           ),
+          ...extraOverrides,
         ],
         child: MaterialApp(
           builder: (context, child) => MediaQuery(
@@ -127,6 +132,126 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  String focusedLabel() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    return context
+            ?.findAncestorWidgetOfExactType<TvFocusable>()
+            ?.semanticLabel ??
+        '';
+  }
+
+  Future<void> typeSearch(WidgetTester tester, String text) async {
+    // OK on the search box starts typing.
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    tester.testTextInput.enterText(text);
+    await tester.pump();
+  }
+
+  Future<void> focusSearchBox(WidgetTester tester) async {
+    Focus.of(
+      tester.element(find.widgetWithText(TextField, 'Search guide')),
+    ).ancestors.firstWhere((node) => node.canRequestFocus).requestFocus();
+    await tester.pump();
+    expect(focusedLabel(), startsWith('Search guide'));
+  }
+
+  // Fire TV's on-screen keyboard submits with Next, others with Search.
+  for (final action in [TextInputAction.next, TextInputAction.search]) {
+    testWidgets('TV search submitted with ${action.name} lands on the first '
+        'match and OK plays it', (tester) async {
+      var opened = 0;
+      await pumpScreen(
+        tester,
+        overrideFormFactor: AiroFormFactor.tv,
+        onSelectedCallback: () => opened++,
+        extraOverrides: [
+          iptvStreamingServiceProvider.overrideWithValue(_FakeStreaming()),
+        ],
+      );
+      await focusSearchBox(tester);
+      await typeSearch(tester, 'stadium');
+      await tester.testTextInput.receiveAction(action);
+      await tester.pumpAndSettle();
+
+      expect(find.text('City News Live'), findsNothing);
+      expect(focusedLabel(), contains('Stadium Sports'));
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(opened, 1);
+    });
+  }
+
+  testWidgets(
+    'TV search: Down after closing the keyboard reaches the results',
+    (tester) async {
+      await pumpScreen(tester, overrideFormFactor: AiroFormFactor.tv);
+      await focusSearchBox(tester);
+      await typeSearch(tester, 'stadium');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+
+      expect(focusedLabel(), contains('Stadium Sports'));
+    },
+  );
+
+  testWidgets('TV search box does not open the keyboard when focus passes', (
+    tester,
+  ) async {
+    await pumpScreen(tester, overrideFormFactor: AiroFormFactor.tv);
+    await focusSearchBox(tester);
+
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(focusedLabel(), isNot(startsWith('Search guide')));
+  });
+
+  testWidgets('TV search with no match keeps focus on the box, and Clear '
+      'brings every channel back', (tester) async {
+    await pumpScreen(tester, overrideFormFactor: AiroFormFactor.tv);
+    await focusSearchBox(tester);
+    await typeSearch(tester, 'zzz');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No channels match.'), findsOneWidget);
+    expect(focusedLabel(), startsWith('Search guide'));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(focusedLabel(), 'Clear search');
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.text('City News Live'), findsOneWidget);
+    expect(focusedLabel(), startsWith('Search guide'));
+  });
+
+  testWidgets('TV guide opened with nothing focused starts on a channel', (
+    tester,
+  ) async {
+    await pumpScreen(tester, overrideFormFactor: AiroFormFactor.tv);
+    await tester.pumpAndSettle();
+    expect(focusedLabel(), contains('City News Live'));
+  });
+
+  testWidgets('reopening the guide shows the search that is still applied', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      overrideFormFactor: AiroFormFactor.tv,
+      extraOverrides: [
+        guideSearchQueryProvider.overrideWith((ref) => 'stadium'),
+      ],
+    );
+    expect(find.text('stadium'), findsOneWidget);
+    expect(find.text('City News Live'), findsNothing);
+  });
 
   testWidgets(
     'lists all channels with name and group',
@@ -465,4 +590,12 @@ class _AvailableReminderGateway implements EpgReminderNotificationGateway {
 
   @override
   Future<void> cancel(int notificationId) async {}
+}
+
+class _FakeStreaming implements VideoPlayerStreamingService {
+  @override
+  Future<void> playChannel(IPTVChannel channel) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

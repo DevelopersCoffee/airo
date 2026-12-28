@@ -432,23 +432,32 @@ class _TvFocusableState extends State<TvFocusable>
             child: widget.child,
           ),
           builder: (context, isFocused, child) {
-            final decoration = isFocused && widget.showBorderEffect
+            final radius = BorderRadius.circular(widget.borderRadius);
+            // Inner stroke stays on the child's edge. Glow is a second
+            // outside-aligned border — a BoxShadow fill washed the interior
+            // at focusGlowOpacity and looked like a colour overlay.
+            // Both DecoratedBoxes stay in the tree when unfocused so the
+            // child Element is preserved across focus changes.
+            final innerBorder = isFocused && widget.showBorderEffect
                 ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(widget.borderRadius),
+                    borderRadius: radius,
                     border: Border.all(
                       color: focusColor,
                       width: TvFocusConstants.focusBorderWidth,
                     ),
-                    boxShadow: widget.showGlowEffect
-                        ? [
-                            BoxShadow(
-                              color: focusColor.withValues(
-                                alpha: TvFocusConstants.focusGlowOpacity,
-                              ),
-                              spreadRadius: TvFocusConstants.focusGlowSpread,
-                            ),
-                          ]
-                        : null,
+                  )
+                : const BoxDecoration();
+            final glowRing =
+                isFocused && widget.showBorderEffect && widget.showGlowEffect
+                ? BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: focusColor.withValues(
+                        alpha: TvFocusConstants.focusGlowOpacity,
+                      ),
+                      width: TvFocusConstants.focusGlowSpread,
+                      strokeAlign: BorderSide.strokeAlignOutside,
+                    ),
                   )
                 : const BoxDecoration();
 
@@ -461,14 +470,18 @@ class _TvFocusableState extends State<TvFocusable>
                       ? _scaleAnimation.value
                       : 1,
                   child: DecoratedBox(
-                    // Foreground, not background: an opaque child (e.g. a
-                    // filled Material chip) fully covers a background-painted
-                    // border, leaving no visible focus ring. Painting on top
-                    // guarantees the ring shows regardless of what the child
-                    // draws underneath it.
                     position: DecorationPosition.foreground,
-                    decoration: decoration,
-                    child: child,
+                    decoration: glowRing,
+                    child: DecoratedBox(
+                      // Foreground, not background: an opaque child (e.g. a
+                      // filled Material chip) fully covers a background-painted
+                      // border, leaving no visible focus ring. Painting on top
+                      // guarantees the ring shows regardless of what the child
+                      // draws underneath it.
+                      position: DecorationPosition.foreground,
+                      decoration: innerBorder,
+                      child: child,
+                    ),
                   ),
                 );
               },

@@ -128,10 +128,15 @@ class _PendingLoad implements AiroImageLoadTicket {
 @immutable
 class AiroThrottledNetworkImage
     extends ImageProvider<AiroThrottledNetworkImage> {
-  const AiroThrottledNetworkImage(this.url, {required this.limiter});
+  const AiroThrottledNetworkImage(
+    this.url, {
+    required this.limiter,
+    this.scale = 1.0,
+  });
 
   final String url;
   final AiroNetworkImageLoadLimiter limiter;
+  final double scale;
 
   @override
   Future<AiroThrottledNetworkImage> obtainKey(
@@ -150,7 +155,7 @@ class AiroThrottledNetworkImage
         ticket.release();
         return;
       }
-      final inner = NetworkImage(key.url);
+      final inner = NetworkImage(key.url, scale: key.scale);
       completer.attach(inner.loadImage(inner, decode));
     });
     return completer;
@@ -160,10 +165,11 @@ class AiroThrottledNetworkImage
   bool operator ==(Object other) =>
       other is AiroThrottledNetworkImage &&
       other.url == url &&
+      other.scale == scale &&
       identical(other.limiter, limiter);
 
   @override
-  int get hashCode => Object.hash(url, limiter);
+  int get hashCode => Object.hash(url, scale, limiter);
 
   @override
   String toString() =>

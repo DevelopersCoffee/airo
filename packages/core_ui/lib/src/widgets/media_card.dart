@@ -12,7 +12,7 @@ enum MediaCardVariant {
   /// Small rail card (140×84 thumbnail area).
   compact,
 
-  /// The default 172×104 landscape rail card from the source design.
+  /// Default landscape rail/poster card ([landscapeWidth] × [landscapeThumbHeight]).
   standard,
 
   /// Large featured banner card (320×180 thumbnail area).
@@ -50,6 +50,17 @@ class MediaCard extends StatelessWidget {
     this.selectLongPressForSecondary = false,
   });
 
+  /// Shared 16:9 landscape size for TV Home / Continue Watching / Movies /
+  /// Favorites / channel-grid posters. Phone compact & horizontal tiles do not
+  /// use these fixed dimensions.
+  static const double landscapeWidth = 144;
+  static const double landscapeThumbHeight = 81;
+
+  /// Name/subtitle block allowance used by [railHeightFor] (title 14 / subtitle
+  /// 12 with card padding). Kept as one constant so rails and grids stay in
+  /// lockstep with [AiroRailCard] typography.
+  static const double landscapeTextBlockHeight = 64;
+
   final String name;
   final MediaCardVariant variant;
   final String? subtitle;
@@ -79,18 +90,30 @@ class MediaCard extends StatelessWidget {
         MediaCardVariant.compact => (140.0, 84.0),
         MediaCardVariant.standard ||
         MediaCardVariant.live ||
-        MediaCardVariant.continueWatching => (172.0, 104.0),
+        MediaCardVariant.continueWatching => (
+          landscapeWidth,
+          landscapeThumbHeight,
+        ),
         MediaCardVariant.hero => (320.0, 180.0),
       };
 
+  /// Public accessors for grid/rail call sites that need the shared size
+  /// without re-deriving from a variant.
+  static (double, double) dimensionsFor(MediaCardVariant variant) =>
+      _dimensionsFor(variant);
+
   /// The [AiroRail.railHeight] a rail hosting this variant needs to avoid
-  /// overflow: thumbnail height plus the name/subtitle text block, card
-  /// border/padding, and the rail's own list-view inset (+64, matched
-  /// empirically against real card content. The final pixel accounts for
-  /// Android text rasterization at device density, which otherwise makes a
-  /// name-and-subtitle card exceed its rail by one logical pixel.
-  static double railHeightFor(MediaCardVariant variant) =>
-      _dimensionsFor(variant).$2 + 65;
+  /// overflow: thumbnail height plus the name/subtitle text block.
+  static double railHeightFor(MediaCardVariant variant) {
+    final thumb = _dimensionsFor(variant).$2;
+    return switch (variant) {
+      MediaCardVariant.compact => thumb + landscapeTextBlockHeight,
+      MediaCardVariant.standard ||
+      MediaCardVariant.live ||
+      MediaCardVariant.continueWatching => thumb + landscapeTextBlockHeight,
+      MediaCardVariant.hero => thumb + landscapeTextBlockHeight,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {

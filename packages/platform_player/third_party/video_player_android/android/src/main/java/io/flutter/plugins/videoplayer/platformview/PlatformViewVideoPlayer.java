@@ -12,6 +12,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import io.flutter.plugins.videoplayer.AiroBandwidthMeter;
 import io.flutter.plugins.videoplayer.AiroExoRenderersFactoryBridge;
 import io.flutter.plugins.videoplayer.ExoPlayerEventListener;
 import io.flutter.plugins.videoplayer.VideoAsset;
@@ -79,6 +80,7 @@ public class PlatformViewVideoPlayer extends VideoPlayer {
           }
           androidx.media3.exoplayer.trackselection.DefaultTrackSelector trackSelector =
               new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context);
+          builder.setBandwidthMeter(AiroBandwidthMeter.get(context));
           builder
               .setTrackSelector(trackSelector)
               .setMediaSourceFactory(asset.getMediaSourceFactory(context));
