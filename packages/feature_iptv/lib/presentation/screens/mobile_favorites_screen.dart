@@ -6,6 +6,7 @@ import '../widgets/favorite_reimport_review_banner.dart';
 import '../widgets/favorites_backup_menu.dart';
 import '../widgets/iptv_icon_placeholder.dart';
 import '../widgets/channel_load_error_view.dart';
+import '../widgets/channel_load_progress_builder.dart';
 
 /// Mobile screen listing the user's favorited channels — the mobile
 /// counterpart to [TvFavoritesScreen], with a tap-to-unfavorite trailing
@@ -39,7 +40,9 @@ class MobileFavoritesScreen extends ConsumerWidget {
         ),
         Expanded(
           child: favoritesAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const ChannelLoadProgressBuilder(
+              fallbackLabel: 'Loading favorites...',
+            ),
             error: (error, _) => ChannelLoadErrorView(
               message: 'Could not load favorites: $error',
               onRetry: () {

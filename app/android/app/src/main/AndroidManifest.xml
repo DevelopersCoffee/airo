@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- The CAMERA permission implies required camera hardware, which hides the
+         app from devices without one. The camera is optional here. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 
     <!-- Contacts permission for bill splitting -->
     <uses-permission android:name="android.permission.READ_CONTACTS"/>

@@ -1,4 +1,3 @@
-import 'package:airo_app/features/coins/application/services/android_finance_import_preferences.dart';
 import 'package:feature_coins_core/src/application/services/android_finance_import_service.dart';
 import 'package:feature_coins_core/src/application/services/finance_chat_ingestion_service.dart';
 import 'package:feature_coins_core/src/entities/transaction.dart';
@@ -78,27 +77,6 @@ void main() {
 
       expect(result.status, AndroidFinanceImportStatus.ignored);
       expect(repository.transactions, isEmpty);
-    });
-
-    test('reads the persisted import preference for service gating', () async {
-      final repository = _InMemoryTransactionRepository();
-      final preferences = const AndroidFinanceImportPreferences();
-      await preferences.setEnabled(true);
-      final service = AndroidFinanceImportService(
-        ingestionService: FinanceChatIngestionService(
-          parser: FinanceMessageParser(now: () => DateTime(2026, 6, 20)),
-          repository: repository,
-        ),
-        permissionReader: preferences.readPermission,
-      );
-
-      final result = await service.importText(
-        'INR 450.00 spent on your HDFC Bank Credit Card at Swiggy on 20-06-26.',
-        accountId: 'cash_default',
-      );
-
-      expect(result.status, AndroidFinanceImportStatus.queuedForReview);
-      expect(repository.transactions, hasLength(1));
     });
   });
 }

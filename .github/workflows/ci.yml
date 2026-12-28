@@ -1144,22 +1144,163 @@ jobs:
         # Keep Trivy authoritative while treating publication as optional.
         continue-on-error: true
 
+  # Android-native lint for the full variant (#1533). The tv, fireTv and coins
+  # variants get the fatal subset through lintVitalRelease in build-android.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Resolve Android lint scope
+        id: scope
+        run: |
+          should_lint=true
+          if [ "${{ github.event_name }}" = "pull_request" ] && \
+             git diff --quiet HEAD^1 HEAD -- \
+               app/android app/pubspec.yaml 'packages/*/android' \
+               pubspec.lock scripts/patch-android-plugin-gradle.sh \
+               .github/workflows/ci.yml; then
+            should_lint=false
+            echo "No Android inputs changed; skipping lint."
+          fi
+          echo "should_lint=$should_lint" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Java
+        if: steps.scope.outputs.should_lint == 'true'
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
 
       - name: Setup Flutter
+        if: steps.scope.outputs.should_lint == 'true'
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: 'stable'
           cache: true
 
-      - name: Get dependencies
+      - name: Cache Gradle
+        if: steps.scope.outputs.should_lint == 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Install Rust toolchain (for cargokit / feature_mind)
+        if: steps.scope.outputs.should_lint == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Create Firebase Config
+        if: steps.scope.outputs.should_lint == 'true'
         run: |
           cd app
-          flutter pub get
+          echo "::warning::Using CI placeholder Firebase config for validation build."
+          cat > android/app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "airo-ci-placeholder",
+              "storage_bucket": "airo-ci-placeholder.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "io.airo.app"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "ci-placeholder"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Create CI validation signing config
+        if: steps.scope.outputs.should_lint == 'true'
+        run: |
+          cd app/android
+          keytool -genkeypair \
+            -v \
+            -keystore ci-validation.keystore \
+            -storepass ci-validation-password \
+            -keypass ci-validation-password \
+            -alias ci-validation \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Airo CI Validation,O=DevelopersCoffee,C=US"
+          {
+            echo "storeFile=ci-validation.keystore"
+            echo "storePassword=ci-validation-password"
+            echo "keyAlias=ci-validation"
+            echo "keyPassword=ci-validation-password"
+          } > key.properties
+          chmod 600 ci-validation.keystore key.properties
+          echo "✅ CI validation signing config created"
+
+      - name: Get dependencies
+        if: steps.scope.outputs.should_lint == 'true'
+        run: |
+          cd packages/core_domain && flutter pub get
+          cd ../core_ui && flutter pub get
+          cd ../core_data && flutter pub get
+          cd ../core_ai && flutter pub get
+          cd ../core_auth && flutter pub get
+          cd ../../app && flutter pub get
+
+      - name: Patch Android plugin Gradle files
+        if: steps.scope.outputs.should_lint == 'true'
+        run: scripts/patch-android-plugin-gradle.sh
+
+      - name: Run code generation
+        if: steps.scope.outputs.should_lint == 'true'
+        run: scripts/run-ci-codegen.sh
+
+      - name: Run Android lint
+        if: steps.scope.outputs.should_lint == 'true'
+        env:
+          # Only this PAT can read the LiteRT-LM registry; see build-android.
+          GITHUB_TOKEN: ${{ secrets.AIRO_LITERTLM_TOKEN }}
+        run: |
+          cd app
+          defines=(--dart-define=APP_VARIANT=full --dart-define=APP_PLATFORM=mobileFull)
+          flutter build apk --config-only --release \
+            --target=lib/main.dart --target-platform=android-arm64 "${defines[@]}"
+          encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
+          cd android
+          ./gradlew :app:lintRelease \
+            -Ptarget=lib/main.dart \
+            -Ptarget-platform=android-arm64 \
+            -Pdart-defines="$(encode APP_VARIANT=full),$(encode APP_PLATFORM=mobileFull)"
+
+      - name: Upload lint report
+        if: always() && steps.scope.outputs.should_lint == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-lint-report
+          path: app/build/app/reports/lint-results-release.*
+          if-no-files-found: ignore
 
   # ============================================
   # SonarCloud CI-based Analysis

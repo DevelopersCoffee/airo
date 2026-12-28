@@ -101,12 +101,14 @@ class ChannelAutoScanController extends StateNotifier<ChannelAutoScanState> {
       for (final channel in channels)
         if (_cachedAvailabilityByChannelId[channel.id] != null)
           channel.id: _cachedAvailabilityByChannelId[channel.id]!,
-      if (playingChannel != null)
-        playingChannel.id: StreamAvailability.available,
     };
     if (playingChannel != null) {
-      _cachedAvailabilityByChannelId[playingChannel.id] =
-          StreamAvailability.available;
+      // The selected channel is not probed, to leave its stream alone. The
+      // player may already have found that it does not play.
+      final playback = _playbackByChannelId[playingChannel.id];
+      availability[playingChannel.id] =
+          _cachedAvailabilityByChannelId[playingChannel.id] =
+              playback ?? StreamAvailability.available;
     }
     state = ChannelAutoScanState(
       scopeId: scopeId,
@@ -135,6 +137,7 @@ class ChannelAutoScanController extends StateNotifier<ChannelAutoScanState> {
       cancellation: cancellation,
       onResult: (result, completedProbeCount) {
         if (generation != _scanGeneration || cancellation.isCancelled) return;
+        if (_playbackByChannelId.containsKey(result.channelId)) return;
         _cachedAvailabilityByChannelId[result.channelId] = result.availability;
         _pendingAvailability[result.channelId] = result.availability;
         _scheduleAvailabilityFlush();
@@ -151,6 +154,21 @@ class ChannelAutoScanController extends StateNotifier<ChannelAutoScanState> {
       phase: ChannelAutoScanPhase.complete,
       completedCount: state.availabilityByChannelId.length,
     );
+  }
+
+  final Map<String, StreamAvailability> _playbackByChannelId = {};
+
+  /// Records what the player found, which outranks a probe: an address can
+  /// answer without its stream ever playing.
+  void recordPlayback(String channelId, {required bool played}) {
+    final result = played
+        ? StreamAvailability.available
+        : StreamAvailability.playbackFailed;
+    if (_playbackByChannelId[channelId] == result) return;
+    _playbackByChannelId[channelId] = result;
+    _cachedAvailabilityByChannelId[channelId] = result;
+    _pendingAvailability[channelId] = result;
+    _scheduleAvailabilityFlush();
   }
 
   /// Publishes coalesced probe results on the next turn of the event loop.

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:feature_iptv/application/mutable_xmltv_compact_epg_repository.dart';
 import 'package:feature_iptv/application/providers/guide_providers.dart';
 import 'package:feature_iptv/application/providers/iptv_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,6 +86,38 @@ void main() {
     addTearDown(subscription.close);
     return completer.future.timeout(const Duration(seconds: 5));
   }
+
+  test('an open empty guide loads as soon as a source delivers', () async {
+    final repository = MutableXmltvCompactEpgRepository();
+    addTearDown(repository.dispose);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        iptvChannelsProvider.overrideWith((ref) async => [channel]),
+        mutableXmltvCompactEpgRepositoryProvider.overrideWithValue(repository),
+        compactEpgRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+    addTearDown(container.dispose);
+    var builds = 0;
+    container.listen(guidePagedWindowProvider, (_, next) {
+      if (next.window == null) builds++;
+    });
+    await settleInitial(container);
+    expect(container.read(guidePagedWindowProvider).window?.entries, isEmpty);
+
+    builds = 0;
+    repository.updateNamedSource(
+      sourceId: 'xmltv-system-IN',
+      priority: 1,
+      repository: buildRepo(),
+    );
+    final loaded = await settleInitial(container);
+    expect(loaded.window?.entries, isNotEmpty);
+    expect(builds, greaterThan(0));
+  });
 
   test('initial load covers [now-30min floored, at least now+6h)', () async {
     final container = await buildContainer();

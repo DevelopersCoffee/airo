@@ -37,6 +37,8 @@ class ImportProgress extends Equatable {
   const ImportProgress({
     required this.stage,
     this.fraction = 0.0,
+    this.receivedBytes,
+    this.totalBytes,
     this.message,
     this.error,
   });
@@ -47,6 +49,12 @@ class ImportProgress extends Equatable {
   /// Progress within the stage, `0..1`.
   final double fraction;
 
+  /// Bytes received so far, set while downloading.
+  final int? receivedBytes;
+
+  /// Full download size, or null when the server did not announce it.
+  final int? totalBytes;
+
   /// Human-readable status for the current stage, if any.
   final String? message;
 
@@ -55,5 +63,12 @@ class ImportProgress extends Equatable {
   final Object? error;
 
   @override
-  List<Object?> get props => [stage, fraction, message, error];
+  List<Object?> get props => [
+    stage,
+    fraction,
+    receivedBytes,
+    totalBytes,
+    message,
+    error,
+  ];
 }

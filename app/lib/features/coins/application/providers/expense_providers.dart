@@ -2,6 +2,7 @@ import 'package:feature_coins_core/feature_coins_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
 import 'coins_currency_provider.dart';
 import '../../../money/application/providers/money_provider.dart';
@@ -99,6 +100,23 @@ final addExpenseUseCaseProvider = Provider<AddExpenseUseCase>((ref) {
   return AddExpenseUseCase(ref.watch(transactionRepositoryProvider));
 });
 
+final updateExpenseUseCaseProvider = Provider<UpdateExpenseUseCase>((ref) {
+  return UpdateExpenseUseCase(ref.watch(transactionRepositoryProvider));
+});
+
+final deleteExpenseUseCaseProvider = Provider<DeleteExpenseUseCase>((ref) {
+  return DeleteExpenseUseCase(ref.watch(transactionRepositoryProvider));
+});
+
+/// Refreshes the one-shot expense queries after an expense changed.
+void invalidateExpenseTotals(void Function(ProviderOrFamily) invalidate) {
+  invalidate(allExpensesProvider);
+  invalidate(recentExpensesProvider);
+  invalidate(spentTodayProvider);
+  invalidate(spentThisMonthProvider);
+  invalidate(monthlySpendingByCategoryProvider);
+}
+
 final financeMessageParserProvider = Provider<FinanceMessageParser>((ref) {
   return const FinanceMessageParser();
 });
@@ -152,7 +170,7 @@ final spentTodayProvider = FutureProvider<int>((ref) async {
   final repo = ref.watch(transactionRepositoryProvider);
   final now = DateTime.now();
   final startOfDay = DateTime(now.year, now.month, now.day);
-  final endOfDay = startOfDay.add(const Duration(days: 1));
+  final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
   final result = await repo.getTotalSpent(startOfDay, endOfDay);
   return result.data ?? 0;
 });
@@ -162,7 +180,7 @@ final spentThisMonthProvider = FutureProvider<int>((ref) async {
   final repo = ref.watch(transactionRepositoryProvider);
   final now = DateTime.now();
   final startOfMonth = DateTime(now.year, now.month, 1);
-  final endOfMonth = DateTime(now.year, now.month + 1, 0);
+  final endOfMonth = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
   final result = await repo.getTotalSpent(startOfMonth, endOfMonth);
   return result.data ?? 0;
 });
@@ -174,7 +192,7 @@ final monthlySpendingByCategoryProvider = FutureProvider<Map<String, int>>((
   final repo = ref.watch(transactionRepositoryProvider);
   final now = DateTime.now();
   final startOfMonth = DateTime(now.year, now.month, 1);
-  final endOfMonth = DateTime(now.year, now.month + 1, 0);
+  final endOfMonth = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
   final result = await repo.getSpentByCategory(startOfMonth, endOfMonth);
   return result.data ?? {};
 });
@@ -213,10 +231,24 @@ class AddExpenseNotifier extends StateNotifier<AsyncValue<void>> {
         state = AsyncValue.error(result.error!, StackTrace.current);
         return;
       }
-      _ref.invalidate(allExpensesProvider);
-      _ref.invalidate(recentExpensesProvider);
-      _ref.invalidate(spentTodayProvider);
-      _ref.invalidate(spentThisMonthProvider);
+      invalidateExpenseTotals(_ref.invalidate);
+      state = const AsyncValue.data(null);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<void> updateExpense(UpdateExpenseParams params) async {
+    state = const AsyncValue.loading();
+    try {
+      final result = await _ref
+          .read(updateExpenseUseCaseProvider)
+          .execute(params);
+      if (result.error != null) {
+        state = AsyncValue.error(result.error!, StackTrace.current);
+        return;
+      }
+      invalidateExpenseTotals(_ref.invalidate);
       state = const AsyncValue.data(null);
     } catch (e, st) {
       state = AsyncValue.error(e, st);

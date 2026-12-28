@@ -24,6 +24,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../../application/providers/multiview_provider.dart';
 import '../../application/channel_metadata_enrichment.dart';
 import '../../application/channel_warmup_policy.dart';
+import '../../domain/advertised_playback_quality.dart';
 import 'sections/bottom_nav_bar.dart';
 import 'sections/channel_info_bar.dart';
 import 'sections/channel_library_grid.dart';
@@ -65,6 +66,7 @@ class AiroTvShell extends ConsumerStatefulWidget {
     this.videoStageHasOwnActions = false,
     this.showStreamGlow = true,
     this.onSearch,
+    this.hasFloatingNav = true,
   });
 
   final List<IPTVChannel> channels;
@@ -133,6 +135,10 @@ class AiroTvShell extends ConsumerStatefulWidget {
   /// Compact phone Search chip opens this instead of [SearchOverlay].
   final VoidCallback? onSearch;
 
+  /// Whether the host overlays the floating phone nav, so the list keeps room
+  /// to scroll its last tile clear of it.
+  final bool hasFloatingNav;
+
   @override
   ConsumerState<AiroTvShell> createState() => _AiroTvShellState();
 }
@@ -159,6 +165,32 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
     sheet.whenComplete(() {
       if (mounted) setState(() => _sheetOpen = false);
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Fires immediately so a failure in fullscreen, where this shell is not
+    // mounted, still reaches the channel's dot.
+    ref.listenManual(
+      streamingStateProvider.select((async) {
+        final state = async.asData?.value;
+        final played = switch (state?.playbackState) {
+          PlaybackState.playing => true,
+          PlaybackState.error => false,
+          _ => null,
+        };
+        return (state?.currentChannel?.id, played);
+      }),
+      (_, next) {
+        final (channelId, played) = next;
+        if (channelId == null || played == null) return;
+        ref
+            .read(channelAutoScanProvider.notifier)
+            .recordPlayback(channelId, played: played);
+      },
+      fireImmediately: true,
+    );
   }
 
   @override
@@ -217,6 +249,15 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
         widget.currentChannel != null &&
         playbackStats != null &&
         playbackStats.hasValues;
+    final qualityMismatch = showStats
+        ? qualityMismatchNotice(
+            advertised: parseAdvertisedQuality(
+              name: widget.currentChannel?.name,
+              qualityUrls: widget.currentChannel?.qualityUrls,
+            ),
+            decodedHeight: playbackStats.height,
+          )
+        : null;
     final showHotbar =
         rowVisibility.isVisible(AiroTvControlRow.hotbar) && hasHotbar;
     final showFilter = rowVisibility.isVisible(AiroTvControlRow.filter);
@@ -308,7 +349,8 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
               !ref.watch(iptvCastProvider.select((state) => state.isCasting))
           ? ref.watch(iptvAdPlacementsProvider).browseCard
           : null,
-      floatingNavScrollClearance: widget.onSearch == null
+      floatingNavScrollClearance:
+          widget.onSearch == null || !widget.hasFloatingNav
           ? 0
           : kIptvPhoneFloatingNavExtent,
     );
@@ -503,7 +545,10 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
             _ExplorerSection(
               label: 'STATS',
               height: 48,
-              child: PlaybackStatsBar(stats: playbackStats),
+              child: PlaybackStatsBar(
+                stats: playbackStats,
+                mismatchNotice: qualityMismatch,
+              ),
             ),
           if (showHotbar)
             _ExplorerSection(label: 'HOTBAR', height: 56, child: hotbar),
@@ -518,7 +563,13 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
           const _OfflineBanner(),
           if (showInfoBar) infoBarFor(true),
           if (showStats)
-            SizedBox(height: 48, child: PlaybackStatsBar(stats: playbackStats)),
+            SizedBox(
+              height: 48,
+              child: PlaybackStatsBar(
+                stats: playbackStats,
+                mismatchNotice: qualityMismatch,
+              ),
+            ),
           if (showHotbar) hotbar,
           if (showFilter) filterRowFor(true),
         ];

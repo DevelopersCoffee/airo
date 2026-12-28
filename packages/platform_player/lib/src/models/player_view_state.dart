@@ -22,18 +22,26 @@ class PlayerViewState extends Equatable {
     this.title = '',
     this.subtitle = '',
     this.failover,
+    this.qualityMismatchNotice,
   });
 
   final PlaybackState playback;
   final LiveStreamState liveState;
   final NetworkQuality networkQuality;
   final int bufferSeconds;
+
+  /// Prefer the actual decoded resolution label when known (e.g. `720p`);
+  /// otherwise the selected quality preference (`Auto`, `1080p`, …).
   final String qualityLabel;
   final String title;
   final String subtitle;
 
   /// Non-null while a source switch is in flight → drives the failover toast.
   final FailoverProgress? failover;
+
+  /// Short notice when the channel is labeled higher than the decoded size,
+  /// e.g. `Labeled 4K, playing 720p`. Null when unknown or matched.
+  final String? qualityMismatchNotice;
 
   PlayerViewState copyWith({
     PlaybackState? playback,
@@ -45,6 +53,8 @@ class PlayerViewState extends Equatable {
     String? subtitle,
     FailoverProgress? failover,
     bool clearFailover = false,
+    String? qualityMismatchNotice,
+    bool clearQualityMismatchNotice = false,
   }) {
     return PlayerViewState(
       playback: playback ?? this.playback,
@@ -55,6 +65,9 @@ class PlayerViewState extends Equatable {
       title: title ?? this.title,
       subtitle: subtitle ?? this.subtitle,
       failover: clearFailover ? null : (failover ?? this.failover),
+      qualityMismatchNotice: clearQualityMismatchNotice
+          ? null
+          : (qualityMismatchNotice ?? this.qualityMismatchNotice),
     );
   }
 
@@ -68,5 +81,6 @@ class PlayerViewState extends Equatable {
     title,
     subtitle,
     failover,
+    qualityMismatchNotice,
   ];
 }

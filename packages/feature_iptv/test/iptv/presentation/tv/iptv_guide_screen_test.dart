@@ -1,6 +1,8 @@
 import 'package:leak_tracker_flutter_testing/leak_tracker_flutter_testing.dart';
 import 'package:core_ui/core_ui.dart';
+import 'package:feature_iptv/application/content_load_tracker.dart';
 import 'package:feature_iptv/application/epg_reminder_scheduler.dart';
+import 'package:feature_iptv/application/mutable_xmltv_compact_epg_repository.dart';
 import 'package:feature_iptv/application/providers/epg_reminder_providers.dart';
 import 'package:feature_iptv/application/providers/guide_providers.dart';
 import 'package:feature_iptv/application/providers/iptv_providers.dart';
@@ -132,6 +134,36 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  testWidgets('an empty guide shows the running guide download', (
+    tester,
+  ) async {
+    final repository = MutableXmltvCompactEpgRepository();
+    addTearDown(repository.dispose);
+    await pumpScreen(
+      tester,
+      extraOverrides: [
+        mutableXmltvCompactEpgRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+    expect(find.textContaining('No guide data available'), findsOneWidget);
+
+    final load = repository.loadTracker.begin()
+      ..report(
+        ContentLoadProgress.download(
+          label: 'Downloading guide...',
+          receivedBytes: 42,
+          totalBytes: 100,
+        ),
+      );
+    await tester.pump();
+    expect(find.text('Downloading guide... 42%'), findsOneWidget);
+    expect(find.textContaining('No guide data available'), findsNothing);
+
+    load.end();
+    await tester.pump();
+    expect(find.textContaining('No guide data available'), findsOneWidget);
+  });
 
   String focusedLabel() {
     final context = FocusManager.instance.primaryFocus?.context;

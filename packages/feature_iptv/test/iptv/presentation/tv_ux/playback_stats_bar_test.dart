@@ -24,7 +24,7 @@ void main() {
     );
 
     expect(find.text('H264'), findsOneWidget);
-    expect(find.text('1920x1080'), findsOneWidget);
+    expect(find.text('1080p'), findsOneWidget);
     expect(find.text('5000 kbps'), findsOneWidget);
   });
 

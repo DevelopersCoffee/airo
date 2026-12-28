@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_playlist_import/platform_playlist_import.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +16,7 @@ void main() {
   late HttpServer server;
   late String body;
   late Duration responseDelay;
+  late bool contentLength;
   late List<String?> ifNoneMatchSeen;
 
   String playlist(String name) =>
@@ -37,6 +39,7 @@ void main() {
     cacheDir = await Directory.systemTemp.createTemp('m3u_resilience_test_');
     body = playlist('First News');
     responseDelay = Duration.zero;
+    contentLength = false;
     ifNoneMatchSeen = [];
 
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -49,6 +52,7 @@ void main() {
         request.response.statusCode = HttpStatus.notModified;
       } else {
         request.response.headers.set(HttpHeaders.etagHeader, etag);
+        if (contentLength) request.response.contentLength = body.length;
         request.response.write(body);
       }
       await request.response.close();
@@ -64,6 +68,60 @@ void main() {
   });
 
   String url() => 'http://${server.address.address}:${server.port}/p.m3u';
+
+  test(
+    'reports download percent when the size is known, then parsing',
+    () async {
+      contentLength = true;
+      final parser = newParser();
+      await parser.setPlaylistUrl(url());
+      final seen = <ImportProgress>[];
+
+      await parser.fetchPlaylistOutcome(onProgress: seen.add);
+
+      expect(seen.first.stage, ImportStage.download);
+      final finished = seen.lastWhere((p) => p.stage == ImportStage.download);
+      expect(finished.fraction, 1);
+      expect(finished.totalBytes, body.length);
+      expect(seen.last.stage, ImportStage.parse);
+
+      seen.clear();
+      await newParser().fetchPlaylistOutcome(onProgress: seen.add);
+      expect(seen, isEmpty, reason: 'a cache hit downloads nothing');
+    },
+  );
+
+  test('reports bytes without a percentage when the size is unknown', () async {
+    final parser = newParser();
+    await parser.setPlaylistUrl(url());
+    final seen = <ImportProgress>[];
+
+    await parser.fetchPlaylistOutcome(onProgress: seen.add);
+
+    final received = seen.where((p) => p.receivedBytes != null);
+    expect(received, isNotEmpty);
+    expect(received.every((p) => p.totalBytes == null), isTrue);
+    expect(received.every((p) => p.fraction == 0), isTrue);
+  });
+
+  test('a Retry that joins a running download gets its progress', () async {
+    responseDelay = const Duration(milliseconds: 300);
+    final parser = newParser(loadTimeout: const Duration(milliseconds: 50));
+    await parser.setPlaylistUrl(url());
+    final first = <ImportProgress>[];
+    await parser.fetchPlaylistOutcome(onProgress: first.add);
+    final countAtTimeout = first.length;
+
+    final second = <ImportProgress>[];
+    final outcome = await newParser().fetchPlaylistOutcome(
+      onProgress: second.add,
+    );
+
+    expect(outcome.channels, hasLength(1));
+    expect(second.first.stage, ImportStage.download);
+    expect(second.last.stage, ImportStage.parse);
+    expect(first, hasLength(countAtTimeout));
+  });
 
   test('a stale cache loads at once and refreshes in the background', () async {
     final parser = newParser();

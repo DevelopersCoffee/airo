@@ -11,6 +11,10 @@ enum StreamAvailability {
   restricted,
   unverified,
   cancelled,
+
+  /// The address answers, but this device last failed to play it. The probe
+  /// never returns this; the player reports it.
+  playbackFailed,
 }
 
 /// Redacted input for a stream reachability request.

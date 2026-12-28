@@ -25,6 +25,7 @@ import '../../features/coins/presentation/screens/add_split_expense_screen.dart'
 import '../../features/life_track/presentation/screens/track_detail_screen.dart';
 import '../../features/life_track/presentation/screens/track_list_screen.dart';
 import '../../core/auth/auth_service.dart';
+import '../../core/auth/password_hasher.dart';
 import '../../core/app/app_shell.dart';
 import '../http/http_dog.dart';
 import 'route_names.dart';
@@ -62,7 +63,9 @@ class AppRouter {
       initialLocation: initialLocation,
       redirect: (context, state) async {
         // Initialize auth service if not already done
-        await AuthService.instance.initialize();
+        await AuthService.instance.initialize(
+          passwordHasher: const Pbkdf2PasswordHasher(),
+        );
 
         final isLoggedIn = AuthService.instance.isLoggedIn;
         final isLoginRoute =

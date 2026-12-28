@@ -36,30 +36,36 @@ final groupSettlementsProvider =
       return repo.watchByGroup(groupId);
     });
 
-/// Watch pending settlements for current user
-final pendingSettlementsProvider = StreamProvider<List<Settlement>>((ref) {
-  // TODO: Get current user ID from auth
-  const currentUserId = 'current_user_id';
-  final repo = ref.watch(settlementRepositoryProvider);
-  return repo.watchPendingForUser(currentUserId);
-});
-
-/// Balance summary for a group
+/// Balance summary for a group, recalculated whenever its expenses or
+/// settlements change.
 final groupBalanceSummaryProvider =
     FutureProvider.family<BalanceSummary, String>((ref, groupId) async {
-      final groupRepo = ref.watch(groupRepositoryProvider);
-      final settlementRepo = ref.watch(settlementRepositoryProvider);
       final engine = ref.watch(balanceEngineProvider);
-
-      final expensesResult = await groupRepo.getExpenses(groupId);
-      final settlementsResult = await settlementRepo.findByGroup(groupId);
+      final (expenses, settlements) = await (
+        ref.watch(groupExpensesProvider(groupId).future),
+        ref.watch(groupSettlementsProvider(groupId).future),
+      ).wait;
 
       return engine.calculateBalanceSummary(
         groupId: groupId,
-        expenses: expensesResult.data ?? [],
-        settlements: settlementsResult.data ?? [],
+        expenses: expenses,
+        settlements: settlements,
       );
     });
+
+/// How many payments would settle every active group: the "X owes Y" rows the
+/// group screens list. Recorded settlements are already taken off the balances.
+final outstandingDebtCountProvider = FutureProvider<int>((ref) async {
+  final groups = await ref.watch(activeGroupsProvider.future);
+  final summaries = await Future.wait([
+    for (final group in groups)
+      ref.watch(groupBalanceSummaryProvider(group.id).future),
+  ]);
+  return summaries.fold<int>(
+    0,
+    (count, summary) => count + summary.simplifiedDebts.length,
+  );
+});
 
 /// Record settlement state notifier
 final recordSettlementProvider =

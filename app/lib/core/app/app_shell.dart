@@ -48,10 +48,37 @@ class AppShell extends ConsumerWidget {
       );
     }
 
+    // Every screen states its own system bar icons: Android otherwise keeps
+    // whatever it fell back to when a fullscreen player hid the bars. The two
+    // styles differ in nav bar color so leaving fullscreen always resends one
+    // (Flutter drops a style equal to the last it sent).
+    Widget withSystemBars(Widget child, {required bool fullscreen}) => Builder(
+      builder: (context) {
+        final dark =
+            fullscreen || Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+              .copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: fullscreen
+                    ? Colors.black
+                    : Colors.transparent,
+                systemNavigationBarIconBrightness: dark
+                    ? Brightness.light
+                    : Brightness.dark,
+              ),
+          child: child,
+        );
+      },
+    );
+
     // In fullscreen mode, return just the navigation shell content without app bar or bottom nav
     if (isFullscreen) {
       return applyShellTheme(
-        Scaffold(body: AiroAmbientBackground(child: navigationShell)),
+        withSystemBars(
+          Scaffold(body: AiroAmbientBackground(child: navigationShell)),
+          fullscreen: true,
+        ),
       );
     }
 
@@ -68,84 +95,98 @@ class AppShell extends ConsumerWidget {
       navigationLayout,
     );
 
-    return applyShellTheme(
-      Scaffold(
-        appBar: headerMode == AppShellHeaderMode.shell
-            ? AppShellChrome(
-                title: Text(currentPageName),
-                user: user,
-                config: chromeConfig,
-                onHomeTap: () {
-                  ref.read(currentNavigationTabProvider.notifier).state =
-                      AppNavigationTab.home.index;
-                  navigationShell.goBranch(AppNavigationTab.home.index);
-                },
-                onNotificationsTap: () =>
-                    context.push('/assistant/notifications'),
-                onProfileTap: () => context.push('/assistant/profile'),
-                onLogoutTap: () async {
-                  if (user?.isGoogleUser == true) {
-                    await GoogleAuthService.instance.signOut();
-                  }
-                  await AuthService.instance.logout();
-                  if (context.mounted) {
-                    context.go(RouteNames.login);
-                  }
-                },
-              )
-            : null,
-        body: AiroAmbientBackground(
-          child: _ContextAwareMiniPlayers(
-            currentIndex: navigationShell.currentIndex,
-            child: navigationShell,
-          ),
+    final scaffold = Scaffold(
+      appBar: headerMode == AppShellHeaderMode.shell
+          ? AppShellChrome(
+              title: Text(currentPageName),
+              user: user,
+              config: chromeConfig,
+              onHomeTap: () {
+                ref.read(currentNavigationTabProvider.notifier).state =
+                    AppNavigationTab.home.index;
+                navigationShell.goBranch(AppNavigationTab.home.index);
+              },
+              onNotificationsTap: () =>
+                  context.push('/assistant/notifications'),
+              onProfileTap: () => context.push('/assistant/profile'),
+              onLogoutTap: () async {
+                if (user?.isGoogleUser == true) {
+                  await GoogleAuthService.instance.signOut();
+                }
+                await AuthService.instance.logout();
+                if (context.mounted) {
+                  context.go(RouteNames.login);
+                }
+              },
+            )
+          : null,
+      body: AiroAmbientBackground(
+        child: _ContextAwareMiniPlayers(
+          currentIndex: navigationShell.currentIndex,
+          currentLocation: currentLocation,
+          child: navigationShell,
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: selectedNavIndex,
-          onDestinationSelected: (index) {
-            if (navigationLayout.usesOverflow &&
-                index == navigationLayout.persistentTabs.length) {
-              _showOverflowDestinations(
-                context,
-                ref,
-                navigationShell,
-                navigationLayout,
-                navigationTabs,
-              );
-              return;
-            }
-
-            final selectedTab = navigationLayout.persistentTabs[index];
-            _goToTab(ref, navigationShell, selectedTab.index);
-          },
-          destinations: [
-            for (final tab in navigationLayout.persistentTabs)
-              NavigationDestination(
-                key: ValueKey('app_nav_${tab.name}'),
-                icon: Icon(tab.icon),
-                selectedIcon: Icon(tab.selectedIcon),
-                label: tab.label,
-              ),
-            if (navigationLayout.usesOverflow)
-              NavigationDestination(
-                key: const ValueKey('app_nav_overflow'),
-                icon: Icon(navigationLayout.overflow.icon),
-                selectedIcon: Icon(navigationLayout.overflow.selectedIcon),
-                label: navigationLayout.overflow.label,
-              ),
-          ],
-        ),
-        // Sleep timer overlay
-        floatingActionButton: sleepTimer > 0
-            ? FloatingActionButton.extended(
-                onPressed: () {
-                  ref.read(sleepTimerProvider.notifier).cancelSleepTimer();
-                },
-                label: Text('Sleep in $sleepTimer min'),
-                icon: const Icon(Icons.timer),
-              )
-            : null,
       ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedNavIndex,
+        onDestinationSelected: (index) {
+          if (navigationLayout.usesOverflow &&
+              index == navigationLayout.persistentTabs.length) {
+            _showOverflowDestinations(
+              context,
+              ref,
+              navigationShell,
+              navigationLayout,
+              navigationTabs,
+            );
+            return;
+          }
+
+          final selectedTab = navigationLayout.persistentTabs[index];
+          _goToTab(ref, navigationShell, selectedTab.index);
+        },
+        destinations: [
+          for (final tab in navigationLayout.persistentTabs)
+            NavigationDestination(
+              key: ValueKey('app_nav_${tab.name}'),
+              icon: Icon(tab.icon),
+              selectedIcon: Icon(tab.selectedIcon),
+              label: tab.label,
+            ),
+          if (navigationLayout.usesOverflow)
+            NavigationDestination(
+              key: const ValueKey('app_nav_overflow'),
+              icon: Icon(navigationLayout.overflow.icon),
+              selectedIcon: Icon(navigationLayout.overflow.selectedIcon),
+              label: navigationLayout.overflow.label,
+            ),
+        ],
+      ),
+      // Sleep timer overlay
+      floatingActionButton: sleepTimer > 0
+          ? FloatingActionButton.extended(
+              onPressed: () {
+                ref.read(sleepTimerProvider.notifier).cancelSleepTimer();
+              },
+              label: Text('Sleep in $sleepTimer min'),
+              icon: const Icon(Icons.timer),
+            )
+          : null,
+    );
+
+    // Back on a tab's first screen returns to the start tab, as Android apps
+    // do, and only leaves the app from there.
+    return PopScope<void>(
+      canPop: currentTab == AppNavigationTab.coins,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (currentTab == AppNavigationTab.live && currentLocation == '/vod') {
+          navigationShell.goBranch(currentTab.index, initialLocation: true);
+          return;
+        }
+        _goToTab(ref, navigationShell, AppNavigationTab.coins.index);
+      },
+      child: applyShellTheme(withSystemBars(scaffold, fullscreen: false)),
     );
   }
 
@@ -230,10 +271,12 @@ void restoreChromeAfterFullscreen() {
 /// Context-aware mini players shown only on their owning media tabs.
 class _ContextAwareMiniPlayers extends ConsumerWidget {
   final int currentIndex;
+  final String currentLocation;
   final Widget child;
 
   const _ContextAwareMiniPlayers({
     required this.currentIndex,
+    required this.currentLocation,
     required this.child,
   });
 
@@ -245,7 +288,13 @@ class _ContextAwareMiniPlayers extends ConsumerWidget {
       children: [
         Expanded(child: child),
         if (visibility.showMusicPlayer) const MiniPlayer(),
-        if (visibility.showIptvPlayer) const IPTVMiniPlayer(),
+        // /iptv already shows the player itself; only the tab's other screens
+        // (Movies & Shows) need the way back to it.
+        if (visibility.showIptvPlayer && !currentLocation.startsWith('/iptv'))
+          IPTVMiniPlayer(
+            forceVisible: true,
+            onWatch: () => context.go(AppNavigationTab.live.path),
+          ),
       ],
     );
   }

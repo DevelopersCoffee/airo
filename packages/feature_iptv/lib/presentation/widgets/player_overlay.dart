@@ -194,11 +194,33 @@ class _PlayerOverlayState extends State<PlayerOverlay> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                _buildQualityPill(state),
-                if (state.liveState == LiveStreamState.live) ...[
-                  const SizedBox(width: 8),
-                  _buildLivePill(),
-                ],
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildQualityPill(state),
+                        if (state.liveState == LiveStreamState.live) ...[
+                          const SizedBox(width: 8),
+                          _buildLivePill(),
+                        ],
+                      ],
+                    ),
+                    if (state.qualityMismatchNotice case final notice?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        notice,
+                        key: const ValueKey('player-overlay-quality-mismatch'),
+                        style: const TextStyle(
+                          color: Colors.orangeAccent,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
           ),
