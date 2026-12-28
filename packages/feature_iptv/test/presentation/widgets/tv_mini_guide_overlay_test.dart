@@ -30,6 +30,11 @@ const _movies = IPTVChannel(
   category: ChannelCategory.movies,
 );
 
+const _all = QuickBrowseSection(
+  label: 'All',
+  channels: [_news, _sports, _movies],
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -44,7 +49,7 @@ void main() {
     ValueChanged<IPTVChannel>? onSelected,
     VoidCallback? onMoveToControls,
     void Function({bool fromBack})? onDismiss,
-    List<IPTVChannel> channels = const [_news, _sports, _movies],
+    List<QuickBrowseSection> sections = const [_all],
     String currentChannelId = 'news-1',
   }) async {
     tester.view.physicalSize = const Size(1280, 720);
@@ -59,7 +64,7 @@ void main() {
             body: Stack(
               children: [
                 TvMiniGuideOverlay(
-                  channels: channels,
+                  sections: sections,
                   currentChannelId: currentChannelId,
                   onSelected: onSelected ?? (_) {},
                   onMoveToControls: onMoveToControls ?? () {},
@@ -135,7 +140,67 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('Up asks the parent to show controls and Down asks it to close', (
+  String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
+
+  testWidgets('tabs switch category, and Down goes to its channels', (
+    tester,
+  ) async {
+    IPTVChannel? selected;
+    await pumpOverlay(
+      tester,
+      previewFactory: _RecordingPreviewService.new,
+      onSelected: (channel) => selected = channel,
+      sections: [
+        const QuickBrowseSection(label: 'Similar', channels: [_news]),
+        const QuickBrowseSection(label: 'Sports', channels: [_sports]),
+        const QuickBrowseSection(label: 'Movies', channels: [_movies]),
+      ],
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(focused(), 'quick browse tab Similar');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(focused(), 'quick browse tab Sports');
+    expect(find.text('Stadium Sports'), findsOneWidget);
+    expect(find.text('City News Live'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    expect(selected?.id, 'sports-1');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a long category opens on the playing channel', (tester) async {
+    final channels = [
+      for (var i = 0; i < 1000; i++)
+        IPTVChannel(
+          id: 'n$i',
+          name: 'News $i',
+          streamUrl: 'https://example.com/$i.m3u8',
+        ),
+    ];
+    await pumpOverlay(
+      tester,
+      previewFactory: _RecordingPreviewService.new,
+      currentChannelId: 'n700',
+      sections: [QuickBrowseSection(label: 'News', channels: channels)],
+    );
+    expect(focused(), 'quick browse card 700');
+    expect(find.text('News 700'), findsOneWidget);
+    for (var i = 0; i < 20; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(focused(), 'quick browse card 720');
+    expect(find.text('News 720'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Up from the tabs shows controls and Down from cards closes', (
     tester,
   ) async {
     var moved = 0;
@@ -146,10 +211,13 @@ void main() {
       onMoveToControls: () => moved++,
       onDismiss: ({bool fromBack = false}) => dismissed++,
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    expect(moved, 1);
     expect(dismissed, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(moved, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    expect(moved, 1);
   });
 
   testWidgets(
@@ -165,7 +233,7 @@ void main() {
         },
       );
 
-      expect(find.text('Mini guide'), findsOneWidget);
+      expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
       expect(find.text('City News Live'), findsWidgets);
       expect(previews, isEmpty);
       expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -238,7 +306,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await flushAsync(tester);
 
-    expect(find.text('Mini guide'), findsOneWidget);
+    expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
     expect(find.text('Preview unavailable'), findsOneWidget);
     expect(find.text('City News Live'), findsWidgets);
   });
@@ -258,7 +326,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await flushAsync(tester);
 
-    expect(find.text('Mini guide'), findsOneWidget);
+    expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
     expect(main.stopCount, 0);
     expect(main.currentState.currentChannel?.id, 'news-1');
     expect(main.currentState.playbackState, PlaybackState.playing);
@@ -287,12 +355,12 @@ void main() {
     await flushAsync(tester);
 
     expect(previews, hasLength(1));
-    expect(find.text('Mini guide'), findsOneWidget);
+    expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await flushAsync(tester);
 
-    expect(find.text('Mini guide'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsNothing);
     expect(previews.single.stopCount, 1);
     expect(previews.single.disposed, isTrue);
     expect(main.stopCount, 0);
@@ -330,7 +398,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await flushAsync(tester);
 
-    expect(find.text('Mini guide'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsNothing);
     expect(previews.single.stopCount, greaterThanOrEqualTo(1));
     expect(previews.single.disposed, isTrue);
     expect(main.currentState.currentChannel?.id, 'sports-1');
@@ -355,7 +423,7 @@ void main() {
     await openMiniGuideFromVideo(tester);
     await tester.pump();
 
-    expect(find.text('Mini guide'), findsOneWidget);
+    expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
     final guide = tester.getRect(find.byType(TvMiniGuideOverlay));
     final player = tester.getRect(find.byType(VideoPlayerWidget));
     expect(guide.height, lessThan(player.height * 0.5));
@@ -366,7 +434,7 @@ void main() {
     await main.stop();
   });
 
-  testWidgets('Down opens the Mini Guide from recent channels', (tester) async {
+  testWidgets('Down opens the overlay with recent channels', (tester) async {
     final main = _RecordingMainService();
     await pumpPlayer(
       tester,
@@ -377,8 +445,8 @@ void main() {
     await openMiniGuideFromVideo(tester);
     await tester.pump();
 
-    expect(find.text('Mini guide'), findsOneWidget);
-    expect(find.text('Recently watched'), findsNothing);
+    expect(find.byType(TvMiniGuideOverlay), findsOneWidget);
+    expect(find.text('Recent'), findsOneWidget);
     expect(find.text('Stadium Sports'), findsOneWidget);
     expect(main.stopCount, 0);
 

@@ -619,7 +619,7 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
 
         return Container(
           key: const ValueKey('airo-tv-explorer-wide-shell'),
-          color: Colors.black,
+          color: widget.showVideoStage ? Colors.black : null,
           child: Column(
             children: [
               if (widget.showVideoStage)
@@ -654,10 +654,15 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
                     key: const ValueKey('airo-tv-explorer-panel'),
                     constraints: BoxConstraints(maxWidth: panelWidth),
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF020419),
-                        border: Border.all(color: Colors.white12),
-                      ),
+                      // Only a panel when it floats under the video. Alone it
+                      // fills the screen, where a tint and outline read as a
+                      // frame around the page.
+                      decoration: widget.showVideoStage
+                          ? BoxDecoration(
+                              color: const Color(0xFF020419),
+                              border: Border.all(color: Colors.white12),
+                            )
+                          : const BoxDecoration(),
                       // One traversal group across LIVE bar / stats / hotbar
                       // / filter chips / grid: Flutter's directional focus
                       // search is unreliable across separately-scoped

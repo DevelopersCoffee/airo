@@ -154,4 +154,36 @@ void main() {
       },
     );
   });
+
+  group('VideoPlayerStreamingService failure state', () {
+    test('stopping the failed player does not wipe the error', () async {
+      fakePlatform.scriptedInitError = PlatformException(
+        code: 'VideoError',
+        message: 'Source error, Response code: 404',
+      );
+
+      await service.playChannel(channel());
+      // The engine reports "stopped" after the error is already on screen.
+      await pumpEventQueue();
+
+      expect(service.currentState.playbackState, PlaybackState.error);
+      expect(
+        service.currentState.diagnostic?.code,
+        AiroPlaybackDiagnosticCode.providerNotFound,
+      );
+    });
+
+    test('waiting for an automatic retry stays in loading', () async {
+      fakePlatform.scriptedInitError = PlatformException(
+        code: 'VideoError',
+        message: 'Source error, Response code: 503',
+      );
+
+      await service.playChannel(channel());
+      await pumpEventQueue();
+
+      expect(service.currentState.playbackState, PlaybackState.loading);
+      expect(service.currentState.retryCount, 1);
+    });
+  });
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:feature_iptv/presentation/widgets/tv_mini_guide_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,6 +43,29 @@ class _RecordingStreamingService extends VideoPlayerStreamingService {
     : super(engine: FakeAiroPlaybackEngine());
 
   final List<IPTVChannel> played;
+  int stopCount = 0;
+  final calls = <String>[];
+  bool playing = false;
+
+  @override
+  StreamingState get currentState => playing
+      ? StreamingState(
+          playbackState: PlaybackState.playing,
+          currentChannel: _channels.single,
+          isLiveStream: true,
+        )
+      : super.currentState;
+
+  @override
+  Future<void> pause() async => calls.add('pause');
+
+  @override
+  Future<void> resume() async => calls.add('resume');
+
+  @override
+  Future<void> stop() async {
+    stopCount++;
+  }
 
   @override
   Future<void> playChannel(IPTVChannel channel) async {
@@ -196,6 +220,10 @@ void main() {
       await tester.pump();
       expect(rawBackResult, KeyEventResult.ignored);
       expect(container.read(isFullscreenModeProvider), isTrue);
+      final service =
+          container.read(iptvStreamingServiceProvider)
+              as _RecordingStreamingService;
+      expect(service.stopCount, 0);
 
       final handled = await tester.binding.handlePopRoute();
       await tester.pump(const Duration(milliseconds: 400));
@@ -212,6 +240,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(container.read(isFullscreenModeProvider), isFalse);
       expect(find.byKey(const ValueKey('iptv-browse-grid')), findsOneWidget);
+      expect(
+        service.stopCount,
+        1,
+        reason:
+            'the ten-foot grid shows no video, so leaving the player must not '
+            'leave its sound running',
+      );
 
       final immediateDuplicateHandled = await tester.binding.handlePopRoute();
       await tester.pump();
@@ -232,6 +267,120 @@ void main() {
           reason: 'a delayed duplicate Fire OS BACK must not close the app',
         );
       }
+    },
+  );
+
+  testWidgets('television: leaving the app pauses at once and retunes after', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const pipChannel = MethodChannel('com.airo.player/picture_in_picture');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      pipChannel,
+      // As on Fire OS: claims support, never opens a window.
+      (call) async => call.method == 'isSupported',
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(pipChannel, null));
+
+    final played = <IPTVChannel>[];
+    final service = _RecordingStreamingService(played: played);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          iptvChannelsProvider.overrideWith((ref) async => _channels),
+          streamProbeTransportProvider.overrideWithValue(_FakeProbeTransport()),
+          recentlyWatchedChannelsProvider.overrideWith((ref) async => const []),
+          streamingStateProvider.overrideWith(
+            (ref) => Stream.value(
+              StreamingState(
+                playbackState: PlaybackState.playing,
+                currentChannel: _channels.single,
+                isLiveStream: true,
+              ),
+            ),
+          ),
+          iptvStreamingServiceProvider.overrideWith((ref) {
+            ref.onDispose(service.dispose);
+            return service;
+          }),
+        ],
+        child: const MaterialApp(
+          home: IPTVScreen(tenFootMode: true, suspendInBackground: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    service.playing = true;
+
+    // Under the Fire OS launcher the activity stays PAUSED, so `inactive` is
+    // the only signal. No frame is pumped: a backgrounded app draws none.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.idle();
+    expect(service.calls, ['pause']);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.idle();
+    expect(service.calls, ['pause']);
+    expect(played, [_channels.single]);
+  });
+
+  testWidgets(
+    'tenFootMode on a tablet: leaving the app keeps the stream playing',
+    (tester) async {
+      tester.view.physicalSize = const Size(960, 540);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const pipChannel = MethodChannel('com.airo.player/picture_in_picture');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(pipChannel, (call) async => false);
+      addTearDown(() => messenger.setMockMethodCallHandler(pipChannel, null));
+
+      final played = <IPTVChannel>[];
+      final service = _RecordingStreamingService(played: played);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            iptvChannelsProvider.overrideWith((ref) async => _channels),
+            streamProbeTransportProvider.overrideWithValue(
+              _FakeProbeTransport(),
+            ),
+            recentlyWatchedChannelsProvider.overrideWith(
+              (ref) async => const [],
+            ),
+            streamingStateProvider.overrideWith(
+              (ref) => Stream.value(
+                StreamingState(
+                  playbackState: PlaybackState.playing,
+                  currentChannel: _channels.single,
+                  isLiveStream: true,
+                ),
+              ),
+            ),
+            iptvStreamingServiceProvider.overrideWith((ref) {
+              ref.onDispose(service.dispose);
+              return service;
+            }),
+          ],
+          child: const MaterialApp(home: IPTVScreen(tenFootMode: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      service.playing = true;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.idle();
+      expect(service.calls, isNot(contains('pause')));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.idle();
+      expect(played, isEmpty);
     },
   );
 
@@ -499,13 +648,13 @@ void main() {
       // the transport. Either way the guide proves the key reached the player.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
-      if (find.text('Mini guide').evaluate().isEmpty) {
+      if (find.byType(TvMiniGuideOverlay).evaluate().isEmpty) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pump();
       }
 
       expect(
-        find.text('Mini guide'),
+        find.byType(TvMiniGuideOverlay),
         findsOneWidget,
         reason:
             'Down must still reach the player\'s TvInputHandler after '

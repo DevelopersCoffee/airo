@@ -539,14 +539,22 @@ void main() {
     );
     expect(transform.transform.getMaxScaleOnAxis(), closeTo(1.04, 0.001));
 
-    final decoratedBox = tester.widget<DecoratedBox>(
-      find.descendant(
-        of: find.byType(TvFocusable),
-        matching: find.byType(DecoratedBox),
-      ),
+    final decoratedBoxes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(TvFocusable),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .toList();
+    expect(decoratedBoxes, isNotEmpty);
+    expect(
+      decoratedBoxes.any((box) {
+        final decoration = box.decoration as BoxDecoration;
+        return decoration.border != null;
+      }),
+      isTrue,
     );
-    final decoration = decoratedBox.decoration as BoxDecoration;
-    expect(decoration.border, isNotNull);
   });
 
   testWidgets(
@@ -563,20 +571,69 @@ void main() {
       );
       expect(transform.transform.getMaxScaleOnAxis(), closeTo(1.0, 0.001));
 
-      final decoratedBox = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: find.byType(TvFocusable),
-          matching: find.byType(DecoratedBox),
-        ),
-      );
-      final decoration = decoratedBox.decoration as BoxDecoration;
+      final decoratedBoxes = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(TvFocusable),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .toList();
       expect(
-        decoration.border,
-        isNotNull,
+        decoratedBoxes.any((box) {
+          final decoration = box.decoration as BoxDecoration;
+          return decoration.border != null;
+        }),
+        isTrue,
         reason: 'reduced motion must not remove focus visibility',
       );
     },
   );
+
+  testWidgets('focus glow is an outside stroke and paints no interior wash', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(disableAnimations: true));
+    await tester.pumpAndSettle();
+
+    final decoratedBoxes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(TvFocusable),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .toList();
+
+    BoxDecoration? glow;
+    BoxDecoration? inner;
+    for (final box in decoratedBoxes) {
+      final decoration = box.decoration as BoxDecoration;
+      expect(
+        decoration.boxShadow,
+        isNull,
+        reason: 'glow must not use BoxShadow (washes the child interior)',
+      );
+      final border = decoration.border;
+      if (border is Border &&
+          border.top.strokeAlign == BorderSide.strokeAlignOutside) {
+        glow = decoration;
+      } else if (border != null) {
+        inner = decoration;
+      }
+    }
+
+    expect(inner, isNotNull, reason: 'inner focus border must remain');
+    expect(glow, isNotNull, reason: 'outside glow ring must be present');
+    expect(
+      (glow!.border! as Border).top.width,
+      TvFocusConstants.focusGlowSpread,
+    );
+    expect(
+      (glow.border! as Border).top.color.a,
+      closeTo(TvFocusConstants.focusGlowOpacity, 0.001),
+    );
+  });
 
   // Excluding descendant focus is right for a Material button, but a text
   // field that cannot take focus can never receive typed input -- on a TV that

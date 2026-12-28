@@ -1,11 +1,12 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:platform_channels/platform_channels.dart';
 
-import '../widgets/channel_logo.dart';
+import '../../product_identity.dart';
 
 /// Loading state shown while a channel list or a stream is being resolved.
 ///
-/// When [channel] is known, its logo is shown above the spinner. When
+/// When [channel] is known, its logo is shown above the progress bar. When
 /// [ready] flips from `false` to `true` (the stream has started), the logo
 /// plays a short zoom-out/fade-out transition rather than disappearing
 /// abruptly.
@@ -20,7 +21,7 @@ class TvLoadingScreen extends StatefulWidget {
   final String message;
 
   /// The channel this loading screen is loading, if known. Null shows a
-  /// spinner-only state (e.g. the channel list itself is still loading).
+  /// wordmark-only state (e.g. the channel list itself is still loading).
   final IPTVChannel? channel;
 
   /// Whether the stream has finished loading. Flipping this from `false` to
@@ -34,12 +35,16 @@ class TvLoadingScreen extends StatefulWidget {
 }
 
 class _TvLoadingScreenState extends State<TvLoadingScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _controller;
   late CurvedAnimation _scaleCurve;
   late CurvedAnimation _opacityCurve;
   late Animation<double> _scale;
   late Animation<double> _opacity;
+
+  late final AnimationController _pulseController;
+  late final CurvedAnimation _pulseCurve;
+  late final Animation<double> _pulseOpacity;
 
   @override
   void initState() {
@@ -52,10 +57,32 @@ class _TvLoadingScreenState extends State<TvLoadingScreen>
     _opacityCurve = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
     _scale = Tween<double>(begin: 1, end: 0.6).animate(_scaleCurve);
     _opacity = Tween<double>(begin: 1, end: 0).animate(_opacityCurve);
+
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _pulseCurve = CurvedAnimation(
+      parent: _pulseController,
+      curve: Curves.easeInOut,
+    );
+    _pulseOpacity = Tween<double>(begin: 0.55, end: 1).animate(_pulseCurve);
+
     if (widget.ready) {
       // Started already-ready (e.g. hot-restored mid-flow): jump to the end
       // state rather than animating from a fresh mount.
       _controller.value = 1;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AiroMotion.isReduced(context)) {
+      _pulseController.stop();
+      _pulseController.value = 1;
+    } else if (!_pulseController.isAnimating && !widget.ready) {
+      _pulseController.repeat(reverse: true);
     }
   }
 
@@ -65,24 +92,28 @@ class _TvLoadingScreenState extends State<TvLoadingScreen>
 
     if (widget.channel?.id != oldWidget.channel?.id) {
       // A new channel supersedes whatever transition was in flight for the
-      // old one. `SingleTickerProviderStateMixin` allows only one ticker for
-      // the life of this State, so the controller itself is never replaced
-      // -- it is stopped and rewound here, then re-driven from the new
-      // channel's `ready` state. The controller is only ever disposed in
-      // [dispose].
+      // old one. The ready-transition controller is stopped and rewound here,
+      // then re-driven from the new channel's `ready` state.
       _controller
         ..stop()
         ..reset();
       if (widget.ready) {
+        _pulseController.stop();
         _controller.forward();
+      } else if (!AiroMotion.isReduced(context)) {
+        _pulseController.repeat(reverse: true);
       }
       return;
     }
 
     if (!oldWidget.ready && widget.ready) {
+      _pulseController.stop();
       _controller.forward(from: 0);
     } else if (oldWidget.ready && !widget.ready) {
       _controller.reset();
+      if (!AiroMotion.isReduced(context)) {
+        _pulseController.repeat(reverse: true);
+      }
     }
   }
 
@@ -91,59 +122,91 @@ class _TvLoadingScreenState extends State<TvLoadingScreen>
     _scaleCurve.dispose();
     _opacityCurve.dispose();
     _controller.dispose();
+    _pulseCurve.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final channel = widget.channel;
+    final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF05060F), Color(0xFF141B33)],
+          colors: [Theme.of(context).scaffoldBackgroundColor, colors.surface],
         ),
       ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (channel != null)
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, child) {
-                  return FadeTransition(
-                    key: const ValueKey('tv-loading-screen-logo-fade'),
-                    opacity: _opacity,
-                    child: Transform.scale(
-                      key: const ValueKey('tv-loading-screen-logo-transform'),
-                      scale: _scale.value,
+            AnimatedBuilder(
+              animation: Listenable.merge([_controller, _pulseController]),
+              builder: (context, child) {
+                return FadeTransition(
+                  key: const ValueKey('tv-loading-screen-logo-fade'),
+                  opacity: _opacity,
+                  child: Transform.scale(
+                    key: const ValueKey('tv-loading-screen-logo-transform'),
+                    scale: _scale.value,
+                    child: Opacity(
+                      opacity: widget.ready ? 1 : _pulseOpacity.value,
                       child: child,
                     ),
-                  );
-                },
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: ChannelLogo(
-                    logoUrl: channel.effectiveLogoUrl,
-                    channelName: channel.name,
-                    size: 64,
-                    isAudioOnly: channel.isAudioOnly,
                   ),
-                ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: channel != null
+                    ? Column(
+                        children: [
+                          SizedBox(
+                            width: 220,
+                            height: 110,
+                            child: AiroChannelArtwork(
+                              logoUrl: channel.effectiveLogoUrl,
+                              name: channel.name,
+                              showBackground: false,
+                            ),
+                          ),
+                          const SizedBox(height: AiroSpacing.md),
+                          Text(
+                            channel.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(color: colors.onSurface),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        TvStoreProduct.displayName,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
               ),
-            const SizedBox(
-              width: 40,
-              height: 40,
-              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
+            SizedBox(
+              width: 220,
+              child: LinearProgressIndicator(
+                minHeight: 3,
+                backgroundColor: colors.onSurface.withValues(alpha: 0.12),
+                color: colors.primary,
+              ),
             ),
             const SizedBox(height: 24),
             Text(
               widget.message,
               style: Theme.of(
                 context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+              ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
         ),

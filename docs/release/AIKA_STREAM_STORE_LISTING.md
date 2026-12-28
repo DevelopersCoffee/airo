@@ -70,6 +70,14 @@ Paste into Play Console → Internal testing → Release notes. Keep under 500
 characters. Do not claim bundled channels or Aika Stream Pro.
 
 ```text
+0.0.4 (32)
+• New TV home: a row for each category with View all, a search bar, and a live preview
+• While watching, press Up or Down to see similar channels and switch category
+• Search results can be picked with the remote
+• Back returns to the channel you came from and stops the sound
+• Offline channels now show a message
+• Full-screen look, sharper logos, and higher starting quality when available
+
 0.0.3 (25)
 • Two-pane live split no longer paints a fat black divider
 • Videos meet; drag still uses a 48dp (phone) / 24dp (TV) hit
