@@ -76,12 +76,11 @@ app/lib/features/coins/domain/services/split_calculator.dart	1	app	feature_coins
 app/test/features/assistant/chat_screen_finance_ingestion_test.dart	5	app	feature_coins_core
 app/test/features/assistant/chat_screen_finance_ingestion_test.dart	6	app	feature_coins_core
 app/test/features/assistant/chat_screen_finance_ingestion_test.dart	7	app	feature_coins_core
-app/test/features/coins/application/services/android_finance_import_preferences_test.dart	2	app	feature_coins_core
+app/test/features/coins/application/services/android_finance_import_service_test.dart	1	app	feature_coins_core
 app/test/features/coins/application/services/android_finance_import_service_test.dart	2	app	feature_coins_core
 app/test/features/coins/application/services/android_finance_import_service_test.dart	3	app	feature_coins_core
 app/test/features/coins/application/services/android_finance_import_service_test.dart	4	app	feature_coins_core
 app/test/features/coins/application/services/android_finance_import_service_test.dart	5	app	feature_coins_core
-app/test/features/coins/application/services/android_finance_import_service_test.dart	6	app	feature_coins_core
 app/test/features/coins/application/services/coins_invite_link_service_test.dart	1	app	feature_coins_core
 app/test/features/coins/application/services/finance_chat_ingestion_service_test.dart	1	app	feature_coins_core
 app/test/features/coins/application/services/finance_chat_ingestion_service_test.dart	2	app	feature_coins_core

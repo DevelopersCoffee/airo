@@ -7,9 +7,10 @@ import '../../domain/services/music_service.dart';
 import '../music_duration_format.dart';
 import '../widgets/beats_search_bar.dart';
 import '../widgets/beats_search_results.dart';
+import '../widgets/track_credits.dart';
 import '../../../../shared/widgets/responsive_center.dart';
 
-/// Music player screen with Spotify Top 20 India
+/// Music player screen
 class MusicScreen extends ConsumerWidget {
   const MusicScreen({super.key});
 
@@ -283,7 +284,10 @@ class MusicScreen extends ConsumerWidget {
               onTrackSelected: musicController.playTrack,
             ),
             const SizedBox(height: 24),
-            Text('Top 20 India', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              'Sample tracks',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 12),
             ListView.separated(
               shrinkWrap: true,
@@ -327,6 +331,7 @@ class MusicScreen extends ConsumerWidget {
                 );
               },
             ),
+            TrackCredits(tracks: tracks),
           ],
         ),
       ),

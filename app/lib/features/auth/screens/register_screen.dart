@@ -2,6 +2,7 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/password_hasher.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 import '../../../shared/widgets/responsive_center.dart';
@@ -41,6 +42,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final result = await AuthService.instance.register(
         _usernameController.text,
         _passwordController.text,
+        passwordHasher: const Pbkdf2PasswordHasher(),
       );
 
       if (result.success) {
