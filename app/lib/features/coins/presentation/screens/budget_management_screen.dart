@@ -151,9 +151,7 @@ class _BudgetCard extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        onTap: () {
-          // TODO: Navigate to budget detail
-        },
+        onTap: () => _edit(context),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -167,7 +165,8 @@ class _BudgetCard extends ConsumerWidget {
                     budget.categoryId,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  PopupMenuButton(
+                  PopupMenuButton<String>(
+                    tooltip: 'Budget options',
                     itemBuilder: (context) => [
                       const PopupMenuItem(value: 'edit', child: Text('Edit')),
                       const PopupMenuItem(
@@ -175,9 +174,9 @@ class _BudgetCard extends ConsumerWidget {
                         child: Text('Delete'),
                       ),
                     ],
-                    onSelected: (value) {
-                      // TODO: Handle menu actions
-                    },
+                    onSelected: (value) => value == 'edit'
+                        ? _edit(context)
+                        : _confirmDelete(context, ref),
                   ),
                 ],
               ),
@@ -193,18 +192,22 @@ class _BudgetCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${formatter.formatCents(status.spentCents)} spent ($percentUsed%)',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  Text(
-                    '${formatter.formatCents(budget.limitCents)} limit',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 12,
+                  children: [
+                    Text(
+                      '${formatter.formatCents(status.spentCents)} spent ($percentUsed%)',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Text(
+                      '${formatter.formatCents(budget.limitCents)} limit',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 4),
               if (status.isOverBudget)
@@ -224,6 +227,40 @@ class _BudgetCard extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+
+  void _edit(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => AddBudgetScreen(budget: status.budget)),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final repository = ref.read(budgetRepositoryProvider);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete the ${status.budget.categoryId} budget?'),
+        content: const Text('Your expenses stay. Only the limit is removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final result = await repository.delete(status.budget.id);
+    messenger.showSnackBar(
+      SnackBar(content: Text(result.error ?? 'Budget deleted')),
     );
   }
 }

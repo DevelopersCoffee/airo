@@ -146,6 +146,20 @@ void main() {
     expect((await datasource.getBudgetByCategory('food'))?.id, 'b2');
   });
 
+  test('deleting a budget does not bring back an older month', () async {
+    final lastMonth = DateTime(now.year, now.month - 1);
+    await datasource.insertBudget(
+      BudgetMapper().toEntity(budget(40000, start: lastMonth)),
+    );
+    await datasource.insertBudget(
+      BudgetMapper().toEntity(budget(60000, id: 'b2')),
+    );
+
+    await container.read(budgetRepositoryProvider).delete('b2');
+
+    expect(await statuses(), isEmpty);
+  });
+
   test('deleted expenses leave every total', () async {
     await save(budget(40000));
     await spend('groceries', 'food', 42000);

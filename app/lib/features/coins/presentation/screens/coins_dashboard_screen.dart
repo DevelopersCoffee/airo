@@ -17,6 +17,7 @@ import '../../domain/services/finance_insight_service.dart';
 import '../../domain/services/quick_add_expense_parser.dart';
 import '../widgets/expense_card.dart';
 import 'add_expense_screen.dart';
+import 'all_expenses_screen.dart';
 import 'groups_list_screen.dart';
 import 'budget_management_screen.dart';
 
@@ -935,8 +936,27 @@ class _RecentTransactionsSection extends StatelessWidget {
               const Text('Add your first expense to begin tracking spending.')
             else
               ...transactions.take(5).map((transaction) {
-                return ExpenseCard(transaction: transaction);
+                return ExpenseCard(
+                  transaction: transaction,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AddExpenseScreen(expense: transaction),
+                    ),
+                  ),
+                );
               }),
+            if (transactions.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AllExpensesScreen(),
+                    ),
+                  ),
+                  child: const Text('View all'),
+                ),
+              ),
           ],
         ),
       ),

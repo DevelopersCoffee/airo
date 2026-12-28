@@ -14,6 +14,7 @@ import '../../domain/entities/transaction.dart';
 import '../../domain/services/quick_add_expense_parser.dart';
 import '../../application/providers/expense_providers.dart';
 import '../../application/use_cases/add_expense_use_case.dart';
+import '../../application/use_cases/update_expense_use_case.dart';
 
 /// Provider for receipt parser service
 final _receiptParserProvider = Provider<ReceiptParserService>((ref) {
@@ -35,7 +36,10 @@ final _receiptParserProvider = Provider<ReceiptParserService>((ref) {
 class AddExpenseScreen extends ConsumerStatefulWidget {
   final QuickExpenseDraft? initialDraft;
 
-  const AddExpenseScreen({super.key, this.initialDraft});
+  /// The saved expense to change, or null to add one.
+  final Transaction? expense;
+
+  const AddExpenseScreen({super.key, this.initialDraft, this.expense});
 
   @override
   ConsumerState<AddExpenseScreen> createState() => _AddExpenseScreenState();
@@ -57,6 +61,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   TransactionType _transactionType = TransactionType.expense;
   bool _isRecurring = false;
 
+  static const _recurringTag = 'recurring';
+
+  /// Tags with a colon, such as `source:chat`, are written by the app and must
+  /// survive an edit.
+  static bool _isBudgetTag(String tag) =>
+      tag != _recurringTag && !tag.contains(':');
+
   // Receipt scanning state
   bool _isScanning = false;
   ParsedReceipt? _scannedReceipt;
@@ -65,6 +76,22 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   @override
   void initState() {
     super.initState();
+    final expense = widget.expense;
+    if (expense != null) {
+      _descriptionController.text = expense.description;
+      _amountController.text = (expense.amountCents.abs() / 100)
+          .toStringAsFixed(2);
+      _notesController.text = expense.notes ?? '';
+      _budgetTagController.text =
+          expense.tags.where(_isBudgetTag).firstOrNull ?? '';
+      _selectedCategoryId = expense.categoryId;
+      _selectedAccountId = expense.accountId;
+      _selectedDate = expense.transactionDate;
+      _transactionType = expense.type;
+      _isRecurring = expense.tags.contains(_recurringTag);
+      _receiptImagePath = expense.receiptId;
+      return;
+    }
     final draft = widget.initialDraft;
     if (draft == null) return;
 
@@ -89,6 +116,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.expense != null;
     final addExpenseState = ref.watch(addExpenseProvider);
     final categories = ref.watch(expenseCategoryOptionsProvider);
     final accountsAsync = ref.watch(expenseAccountOptionsProvider);
@@ -107,7 +135,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         data: (_) {
           Navigator.of(context).pop();
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Expense added successfully')),
+            SnackBar(
+              content: Text(
+                isEditing ? 'Expense updated' : 'Expense added successfully',
+              ),
+            ),
           );
         },
       );
@@ -115,8 +147,14 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Add Expense'),
+        title: Text(isEditing ? 'Edit Expense' : 'Add Expense'),
         actions: [
+          if (isEditing)
+            IconButton(
+              tooltip: 'Delete expense',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: addExpenseState.isLoading ? null : _deleteExpense,
+            ),
           TextButton(
             onPressed: addExpenseState.isLoading ? null : _saveExpense,
             child: addExpenseState.isLoading
@@ -311,8 +349,30 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     final tags = <String>[
       if (_budgetTagController.text.trim().isNotEmpty)
         _budgetTagController.text.trim(),
-      if (_isRecurring) 'recurring',
+      if (_isRecurring) _recurringTag,
+      ...?widget.expense?.tags.where((tag) => tag.contains(':')),
     ];
+
+    final expense = widget.expense;
+    if (expense != null) {
+      ref
+          .read(addExpenseProvider.notifier)
+          .updateExpense(
+            UpdateExpenseParams(
+              id: expense.id,
+              description: _descriptionController.text,
+              amountCents: amountCents,
+              type: _transactionType,
+              categoryId: _selectedCategoryId,
+              accountId: _selectedAccountId,
+              transactionDate: _selectedDate,
+              notes: _notesController.text,
+              receiptId: _receiptImagePath,
+              tags: tags,
+            ),
+          );
+      return;
+    }
 
     ref
         .read(addExpenseProvider.notifier)
@@ -329,6 +389,36 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             tags: tags,
           ),
         );
+  }
+
+  Future<void> _deleteExpense() async {
+    final expense = widget.expense!;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    // Undo runs after this screen is gone, so it cannot go through [ref].
+    final container = ProviderScope.containerOf(context, listen: false);
+    final useCase = container.read(deleteExpenseUseCaseProvider);
+
+    final result = await useCase.execute(expense.id);
+    if (result.error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(result.error!)));
+      return;
+    }
+    invalidateExpenseTotals(container.invalidate);
+    if (mounted) navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Deleted ${expense.description}'),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await useCase.restore(expense.id);
+            invalidateExpenseTotals(container.invalidate);
+          },
+        ),
+      ),
+    );
   }
 
   /// Build the receipt scanning section

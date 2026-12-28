@@ -362,7 +362,15 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
 
   @override
   Future<void> deleteBudget(String id) async {
-    await (_db.delete(_db.budgetEntries)..where((b) => b.uuid.equals(id))).go();
+    final entry = await (_db.select(
+      _db.budgetEntries,
+    )..where((b) => b.uuid.equals(id))).getSingleOrNull();
+    if (entry == null) return;
+    // Older rows of the category go too: with this one gone, the previous
+    // month's budget would carry over and come back.
+    await (_db.delete(
+      _db.budgetEntries,
+    )..where((b) => b.tag.equals(entry.tag))).go();
   }
 
   @override
