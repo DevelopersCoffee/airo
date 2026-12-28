@@ -10,6 +10,7 @@ import '../widgets/favorite_reimport_review_banner.dart';
 import '../widgets/favorites_backup_menu.dart';
 import '../widgets/iptv_icon_placeholder.dart';
 import '../widgets/channel_load_error_view.dart';
+import '../widgets/labeled_loading_indicator.dart';
 
 /// Lists channels the user has favorited on TV, with a way to unfavorite
 /// and jump straight into playback. See CV-021 / issue #826.
@@ -64,7 +65,8 @@ class TvFavoritesScreen extends ConsumerWidget {
           const SizedBox(height: 20),
           Expanded(
             child: favoritesAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () =>
+                  const LabeledLoadingIndicator(label: 'Loading favorites...'),
               error: (error, _) => ChannelLoadErrorView(
                 message: 'Could not load favorites: $error',
                 onRetry: () {

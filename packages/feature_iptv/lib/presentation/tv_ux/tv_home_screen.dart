@@ -17,6 +17,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../../product_identity.dart';
 import '../widgets/channel_initials.dart';
 import '../widgets/channel_load_error_view.dart';
+import '../widgets/labeled_loading_indicator.dart';
 import '../widgets/tv_playlist_qr_dialog.dart';
 import '../widgets/tv_mini_guide_overlay.dart';
 import '../../application/channel_search.dart';
@@ -76,7 +77,8 @@ class TvHomeScreen extends ConsumerWidget {
           : Theme.of(context).colorScheme.surface,
       padding: EdgeInsets.zero,
       body: channelsAsync.when(
-        loading: () => const _TvHomeLoadingSkeleton(),
+        loading: () =>
+            const _TvHomeLoadingSkeleton(label: 'Loading channels...'),
         error: (error, _) => ChannelLoadErrorView(
           message: 'Could not load channels: $error',
           onRetry: () => invalidateChannelLibraries(ref),
@@ -86,7 +88,7 @@ class TvHomeScreen extends ConsumerWidget {
             return _TvHomeEmptyLanding(onPlayChannel: onPlayChannel);
           }
           if (recentsAsync.isLoading || favoritesAsync.isLoading) {
-            return const _TvHomeLoadingSkeleton();
+            return const _TvHomeLoadingSkeleton(label: 'Loading home rails...');
           }
           return _TvHomeDashboard(
             channels: channels,
@@ -109,10 +111,26 @@ class _HeaderFocus {
 }
 
 class _TvHomeLoadingSkeleton extends StatelessWidget {
-  const _TvHomeLoadingSkeleton();
+  const _TvHomeLoadingSkeleton({required this.label});
+
+  /// What is loading, shown over the placeholder rails.
+  final String label;
 
   @override
   Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _buildPlaceholder(),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: LabeledLoadingIndicator(label: label),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlaceholder() {
     return AiroSkeletonPulse(
       child: SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),

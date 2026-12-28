@@ -141,7 +141,9 @@ class AiroPlaybackDiagnosticMapper {
   AiroPlaybackDiagnosticCode _codeForHttpStatus(int status) {
     if (status == 401) return AiroPlaybackDiagnosticCode.providerAuthDenied;
     if (status == 403) return AiroPlaybackDiagnosticCode.regionRestricted;
-    if (status == 404) return AiroPlaybackDiagnosticCode.providerNotFound;
+    if (status == 404 || status == 410) {
+      return AiroPlaybackDiagnosticCode.providerNotFound;
+    }
     if (status == 429) return AiroPlaybackDiagnosticCode.providerRateLimited;
     if (status >= 500) return AiroPlaybackDiagnosticCode.providerServerError;
     return AiroPlaybackDiagnosticCode.unknown;
