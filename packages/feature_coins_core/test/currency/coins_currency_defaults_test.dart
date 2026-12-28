@@ -26,6 +26,33 @@ void main() {
       );
     });
 
+    test('a recognised time zone outranks the en_US factory locale', () {
+      String resolve(String zone, Duration offset) =>
+          CoinsCurrencyDefaults.resolve(
+            platformLocale: 'en_US',
+            timeZoneName: zone,
+            timeZoneOffset: offset,
+          );
+
+      const india = Duration(hours: 5, minutes: 30);
+      expect(resolve('IST', india), 'INR');
+      expect(resolve('Asia/Kolkata', india), 'INR');
+      expect(resolve('PST', const Duration(hours: -8)), 'USD');
+      // Israel Standard Time shares the abbreviation.
+      expect(resolve('IST', const Duration(hours: 2)), 'USD');
+    });
+
+    test('a chosen region still wins over the time zone', () {
+      expect(
+        CoinsCurrencyDefaults.resolve(
+          platformLocale: 'en_GB',
+          timeZoneName: 'IST',
+          timeZoneOffset: const Duration(hours: 5, minutes: 30),
+        ),
+        'GBP',
+      );
+    });
+
     test('falls back to timezone when locale is ambiguous', () {
       expect(
         CoinsCurrencyDefaults.resolve(

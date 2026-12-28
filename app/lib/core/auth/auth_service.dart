@@ -37,6 +37,12 @@ class DemoCredentials {
   }
 }
 
+/// One-way password storage. Implemented by `Pbkdf2PasswordHasher`.
+abstract interface class PasswordHasher {
+  Future<String> hash(String password);
+  Future<bool> verify(String password, String stored);
+}
+
 /// Authentication service for the super app
 class AuthService {
   static const String _keyCurrentUser = 'current_user';
@@ -50,9 +56,52 @@ class AuthService {
 
   SharedPreferences? _prefs;
 
-  /// Initialize the auth service
-  Future<void> initialize() async {
-    _prefs = await SharedPreferences.getInstance();
+  /// Initialize the auth service.
+  ///
+  /// Earlier releases stored passwords as plain text. This removes them
+  /// from the signed-in user's record, and with a [passwordHasher] also hashes
+  /// the ones in the account list.
+  Future<void> initialize({PasswordHasher? passwordHasher}) async {
+    final prefs = await SharedPreferences.getInstance();
+    _prefs = prefs;
+
+    final currentJson = prefs.getString(_keyCurrentUser);
+    if (currentJson != null && currentJson.contains('"password"')) {
+      final user = currentUser;
+      if (user != null) {
+        await prefs.setString(_keyCurrentUser, jsonEncode(user.toJson()));
+      }
+    }
+    if (passwordHasher != null) {
+      await _hashPlainTextPasswords(passwordHasher);
+    }
+  }
+
+  Future<void>? _hashing;
+
+  /// Shared between callers, because every route change initializes auth.
+  Future<void> _hashPlainTextPasswords(PasswordHasher hasher) {
+    final accounts = _readAccounts();
+    if (!accounts.any((account) => account.containsKey('password'))) {
+      return Future.value();
+    }
+    return _hashing ??= _hashAccounts(
+      accounts,
+      hasher,
+    ).whenComplete(() => _hashing = null);
+  }
+
+  Future<void> _hashAccounts(
+    List<Map<String, dynamic>> accounts,
+    PasswordHasher hasher,
+  ) async {
+    for (final account in accounts) {
+      final plainText = account.remove('password') as String?;
+      if (plainText != null) {
+        account['passwordHash'] = await hasher.hash(plainText);
+      }
+    }
+    await _writeAccounts(accounts);
   }
 
   /// Check if user is currently logged in
@@ -74,7 +123,11 @@ class AuthService {
   }
 
   /// Login with username and password
-  Future<AuthResult> login(String username, String password) async {
+  Future<AuthResult> login(
+    String username,
+    String password, {
+    required PasswordHasher passwordHasher,
+  }) async {
     try {
       if (username.trim().isEmpty || password.trim().isEmpty) {
         return AuthResult.failure('Username and password are required');
@@ -94,16 +147,19 @@ class AuthService {
       }
 
       // Check registered users
-      final users = await _getRegisteredUsers();
-      final user = users.firstWhere(
-        (u) => u.username.toLowerCase() == username.toLowerCase(),
+      await _hashPlainTextPasswords(passwordHasher);
+      final account = _readAccounts().firstWhere(
+        (a) =>
+            (a['username'] as String).toLowerCase() == username.toLowerCase(),
         orElse: () => throw Exception('User not found'),
       );
 
-      // Simple password check (in production, use proper hashing)
-      if (user.password != password) {
+      final passwordHash = account['passwordHash'] as String?;
+      if (passwordHash == null ||
+          !await passwordHasher.verify(password, passwordHash)) {
         return AuthResult.failure('Invalid password');
       }
+      final user = User.fromJson(account);
 
       await _setCurrentUser(user);
       return AuthResult.success(user);
@@ -113,7 +169,11 @@ class AuthService {
   }
 
   /// Register a new user
-  Future<AuthResult> register(String username, String password) async {
+  Future<AuthResult> register(
+    String username,
+    String password, {
+    required PasswordHasher passwordHasher,
+  }) async {
     try {
       if (username.trim().isEmpty || password.trim().isEmpty) {
         return AuthResult.failure('Username and password are required');
@@ -128,8 +188,7 @@ class AuthService {
       }
 
       // Check if username already exists
-      final users = await _getRegisteredUsers();
-      if (users.any(
+      if (_getRegisteredUsers().any(
             (u) => u.username.toLowerCase() == username.toLowerCase(),
           ) ||
           username.toLowerCase() == 'admin') {
@@ -140,14 +199,16 @@ class AuthService {
       final newUser = User(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         username: username.trim(),
-        password: password, // In production, hash this
         isAdmin: false,
         createdAt: DateTime.now(),
       );
 
       // Save user
-      users.add(newUser);
-      await _saveRegisteredUsers(users);
+      final passwordHash = await passwordHasher.hash(password);
+      await _writeAccounts([
+        ..._readAccounts(),
+        {...newUser.toJson(), 'passwordHash': passwordHash},
+      ]);
 
       // Auto-login after registration
       await _setCurrentUser(newUser);
@@ -182,29 +243,32 @@ class AuthService {
       return false;
     }
 
-    final users = await _getRegisteredUsers();
-    users.removeWhere((u) => u.id == userId);
-    await _saveRegisteredUsers(users);
+    await _writeAccounts(
+      _readAccounts()..removeWhere((account) => account['id'] == userId),
+    );
     return true;
   }
 
-  /// Private methods
-  Future<List<User>> _getRegisteredUsers() async {
+  List<User> _getRegisteredUsers() =>
+      _readAccounts().map(User.fromJson).toList();
+
+  /// The stored account list: [User] fields plus `passwordHash`, which never
+  /// leaves this class.
+  List<Map<String, dynamic>> _readAccounts() {
     final usersJson = _prefs?.getString(_keyUsers);
-    if (usersJson != null) {
-      try {
-        final List<dynamic> usersList = jsonDecode(usersJson);
-        return usersList.map((json) => User.fromJson(json)).toList();
-      } catch (e) {
-        debugPrint('Error parsing users: $e');
-      }
+    if (usersJson == null) return [];
+    try {
+      return (jsonDecode(usersJson) as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .toList();
+    } catch (e) {
+      debugPrint('Error parsing users: $e');
+      return [];
     }
-    return [];
   }
 
-  Future<void> _saveRegisteredUsers(List<User> users) async {
-    final usersJson = jsonEncode(users.map((u) => u.toJson()).toList());
-    await _prefs?.setString(_keyUsers, usersJson);
+  Future<void> _writeAccounts(List<Map<String, dynamic>> accounts) async {
+    await _prefs?.setString(_keyUsers, jsonEncode(accounts));
   }
 
   Future<void> _setCurrentUser(User user) async {
@@ -217,7 +281,6 @@ class AuthService {
 class User {
   final String id;
   final String username;
-  final String? password; // Only stored for demo purposes
   final String? email;
   final String? photoUrl;
   final bool isAdmin;
@@ -227,7 +290,6 @@ class User {
   const User({
     required this.id,
     required this.username,
-    this.password,
     this.email,
     this.photoUrl,
     required this.isAdmin,
@@ -239,7 +301,6 @@ class User {
     return {
       'id': id,
       'username': username,
-      'password': password,
       'email': email,
       'photoUrl': photoUrl,
       'isAdmin': isAdmin,
@@ -252,7 +313,6 @@ class User {
     return User(
       id: json['id'],
       username: json['username'],
-      password: json['password'],
       email: json['email'],
       photoUrl: json['photoUrl'],
       isAdmin: json['isAdmin'] ?? false,
@@ -264,7 +324,6 @@ class User {
   User copyWith({
     String? id,
     String? username,
-    String? password,
     String? email,
     String? photoUrl,
     bool? isAdmin,
@@ -274,7 +333,6 @@ class User {
     return User(
       id: id ?? this.id,
       username: username ?? this.username,
-      password: password ?? this.password,
       email: email ?? this.email,
       photoUrl: photoUrl ?? this.photoUrl,
       isAdmin: isAdmin ?? this.isAdmin,

@@ -6,11 +6,14 @@ class CoinsCurrencyDefaults {
 
   /// When [userSelectedCode] is non-null, it always wins.
   ///
-  /// Otherwise prefers [platformLocale], then [timeZoneName], then INR.
+  /// Otherwise prefers [platformLocale], then [timeZoneName], then INR. The
+  /// exception is `en_US`: phones ship with it everywhere, so it says little
+  /// about where the user is, and a recognised time zone outranks it.
   static String resolve({
     String? userSelectedCode,
     required String platformLocale,
     required String timeZoneName,
+    Duration? timeZoneOffset,
   }) {
     final trimmedChoice = userSelectedCode?.trim();
     if (trimmedChoice != null && trimmedChoice.isNotEmpty) {
@@ -18,11 +21,12 @@ class CoinsCurrencyDefaults {
     }
 
     final fromLocale = _currencyForLocale(platformLocale);
-    if (fromLocale != null) {
+    final fromTimeZone = _currencyForTimeZone(timeZoneName, timeZoneOffset);
+    if (fromLocale != null &&
+        !(fromTimeZone != null && _isFactoryDefaultLocale(platformLocale))) {
       return fromLocale;
     }
 
-    final fromTimeZone = _currencyForTimeZone(timeZoneName);
     if (fromTimeZone != null) {
       return fromTimeZone;
     }
@@ -46,9 +50,19 @@ class CoinsCurrencyDefaults {
     return _languageToCurrency[language];
   }
 
-  static String? _currencyForTimeZone(String timeZoneName) {
+  static bool _isFactoryDefaultLocale(String locale) =>
+      locale.replaceAll('-', '_').toLowerCase().startsWith('en_us');
+
+  static String? _currencyForTimeZone(String timeZoneName, Duration? offset) {
     final normalized = timeZoneName.trim();
     if (normalized.isEmpty) return null;
+
+    // Android reports abbreviations, and Israel and Ireland use "IST" too.
+    if (normalized == 'IST' &&
+        offset != null &&
+        offset != const Duration(hours: 5, minutes: 30)) {
+      return null;
+    }
 
     for (final entry in _timeZoneCurrencyEntries) {
       if (normalized.contains(entry.pattern) ||
