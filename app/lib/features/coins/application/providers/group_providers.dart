@@ -34,9 +34,8 @@ final allGroupsProvider = StreamProvider<List<Group>>((ref) {
 
 /// Watch active (non-archived) groups
 final activeGroupsProvider = FutureProvider<List<Group>>((ref) async {
-  final repo = ref.watch(groupRepositoryProvider);
-  final result = await repo.findActive();
-  return result.data ?? [];
+  final groups = await ref.watch(allGroupsProvider.future);
+  return groups.where((group) => !group.isArchived).toList();
 });
 
 /// Watch a specific group by ID
