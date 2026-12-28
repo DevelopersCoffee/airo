@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_ai/core_ai.dart';
 import 'package:core_data/core_data.dart';
 import 'package:feature_mind/src/agent_chat/data/services/assistant_runtime_service.dart';
@@ -6,6 +8,7 @@ import 'package:feature_mind/src/agent_chat/domain/models/assistant_runtime_ids.
 import 'package:feature_mind/src/agent_chat/presentation/screens/model_library_screen.dart';
 import 'package:feature_mind/src/services/gguf_load_outcome.dart';
 import 'package:feature_mind/src/services/llama_gguf_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1534,6 +1537,35 @@ void main() {
         traces.where((trace) => trace.detail == 'stream-chunk'),
         hasLength(2),
       );
+    });
+
+    test('reports a failed Gemini Nano stream as unavailable', () async {
+      for (final error in <Object>[
+        PlatformException(code: 'GENERATION_ERROR', message: 'busy'),
+        TimeoutException('stalled'),
+      ]) {
+        final service = AssistantRuntimeService(
+          isGeminiNanoSupported: () async => true,
+          initializeGeminiNano: () async => true,
+          generateGeminiNanoStream: (_) => Stream<String>.error(error),
+        );
+
+        await expectLater(
+          service
+              .generateTextStream(
+                selectedModelId: geminiNanoAssistantModelId,
+                prompt: 'hello',
+              )
+              .drain<void>(),
+          throwsA(
+            isA<AssistantRuntimeUnavailableException>().having(
+              (error) => error.message,
+              'message',
+              geminiNanoReplyFailedMessage,
+            ),
+          ),
+        );
+      }
     });
 
     test('reports empty Gemini Nano streams as unavailable', () async {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:platform_channels/platform_channels.dart';
 import 'package:platform_epg/platform_epg.dart';
 
+import '../../application/content_load_tracker.dart';
 import '../../application/epg_reminder_scheduler.dart';
 import '../../application/providers/epg_reminder_providers.dart';
 import '../../application/providers/channel_filters_provider.dart';
@@ -14,7 +15,7 @@ import '../../application/providers/iptv_providers.dart';
 import '../widgets/epg_touch_timeline_grid.dart';
 import '../widgets/epg_timeline_grid.dart';
 import '../widgets/epg_match_override_sheet.dart';
-import '../widgets/labeled_loading_indicator.dart';
+import '../widgets/channel_load_progress_builder.dart';
 import '../widgets/richer_context_prototype.dart';
 import '../widgets/channel_load_error_view.dart';
 import 'tv_search_field.dart';
@@ -103,8 +104,9 @@ class _IptvGuideScreenState extends ConsumerState<IptvGuideScreen> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: channelsAsync.when(
-          loading: () =>
-              const LabeledLoadingIndicator(label: 'Loading guide...'),
+          loading: () => const ChannelLoadProgressBuilder(
+            fallbackLabel: 'Loading guide...',
+          ),
           error: (error, _) => ChannelLoadErrorView(
             message: 'Could not load the guide: $error',
             onRetry: () => invalidateChannelLibraries(ref),
@@ -399,7 +401,23 @@ class _GuideAvailabilityBanner extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final message = availability == CompactEpgAvailability.stale
+    return ValueListenableBuilder(
+      valueListenable: ref
+          .watch(mutableXmltvCompactEpgRepositoryProvider)
+          .loadTracker,
+      builder: (context, progress, _) =>
+          _buildBanner(context, availability, progress),
+    );
+  }
+
+  Widget _buildBanner(
+    BuildContext context,
+    CompactEpgAvailability availability,
+    ContentLoadProgress? progress,
+  ) {
+    final message = progress != null
+        ? [progress.label, ?progress.detail].join(' ')
+        : availability == CompactEpgAvailability.stale
         ? 'Guide data is out of date — refresh your XMLTV source in Settings.'
         : 'No guide data available yet — add an XMLTV source in Settings to see programme times.';
 
