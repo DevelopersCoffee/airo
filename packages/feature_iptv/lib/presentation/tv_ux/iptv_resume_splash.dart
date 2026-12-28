@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
+
+import '../../product_identity.dart';
 
 class IptvResumeSplash extends StatefulWidget {
   const IptvResumeSplash({
@@ -22,20 +25,46 @@ class IptvResumeSplash extends StatefulWidget {
   State<IptvResumeSplash> createState() => _IptvResumeSplashState();
 }
 
-class _IptvResumeSplashState extends State<IptvResumeSplash> {
+class _IptvResumeSplashState extends State<IptvResumeSplash>
+    with SingleTickerProviderStateMixin {
   Timer? _minTimer;
   Timer? _capTimer;
   var _minElapsed = false;
   var _finished = false;
 
+  late final AnimationController _pulseController;
+  late final CurvedAnimation _pulseCurve;
+  late final Animation<double> _pulseOpacity;
+
   @override
   void initState() {
     super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _pulseCurve = CurvedAnimation(
+      parent: _pulseController,
+      curve: Curves.easeInOut,
+    );
+    _pulseOpacity = Tween<double>(begin: 0.55, end: 1).animate(_pulseCurve);
+
     _minTimer = Timer(widget.minDisplay, () {
       _minElapsed = true;
       _finishIfReady();
     });
     _capTimer = Timer(widget.maxDisplay, _finish);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AiroMotion.isReduced(context)) {
+      _pulseController.stop();
+      _pulseController.value = 1;
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -64,11 +93,14 @@ class _IptvResumeSplashState extends State<IptvResumeSplash> {
   void dispose() {
     _minTimer?.cancel();
     _capTimer?.cancel();
+    _pulseCurve.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Focus(
       autofocus: true,
       onKeyEvent: (_, event) {
@@ -79,29 +111,40 @@ class _IptvResumeSplashState extends State<IptvResumeSplash> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _finish(skipped: true),
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF05060F), Color(0xFF141B33)],
+              colors: [
+                Theme.of(context).scaffoldBackgroundColor,
+                colors.surface,
+              ],
             ),
           ),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'Aika Stream',
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
+                AnimatedBuilder(
+                  animation: _pulseOpacity,
+                  builder: (context, child) =>
+                      Opacity(opacity: _pulseOpacity.value, child: child),
+                  child: Text(
+                    TvStoreProduct.displayName,
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 24),
-                const SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                SizedBox(
+                  width: 220,
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    backgroundColor: colors.onSurface.withValues(alpha: 0.12),
+                    color: colors.primary,
+                  ),
                 ),
               ],
             ),

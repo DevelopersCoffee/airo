@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../application/providers/channel_filters_provider.dart';
 import '../../../application/providers/local_iptv_search_providers.dart';
 import '../../../application/providers/iptv_org_api_providers.dart';
+import '../../tv/tv_search_field.dart';
 import '../../widgets/local_search_results_panel.dart';
 import 'filter_dialogs.dart';
 
@@ -33,6 +34,11 @@ class SearchOverlay extends ConsumerStatefulWidget {
 
 class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   late final TextEditingController _controller;
+  final _resultsFocus = FocusNode(
+    debugLabel: 'Search results',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   @override
   void initState() {
@@ -47,6 +53,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   @override
   void dispose() {
     _controller.dispose();
+    _resultsFocus.dispose();
     super.dispose();
   }
 
@@ -56,10 +63,19 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
     Navigator.of(context).pop();
   }
 
-  void _clearSearch() {
-    _controller.clear();
-    ref.read(localIptvSearchQueryProvider.notifier).state = '';
-    widget.notifier.setSearch('');
+  void _setQuery(String value) {
+    ref.read(localIptvSearchQueryProvider.notifier).state = value;
+    if (value.isEmpty) widget.notifier.setSearch('');
+  }
+
+  Future<bool> _focusFirstResult() async {
+    try {
+      await ref.read(localIptvSearchResultsProvider.future);
+    } on Object {
+      return false; // The panel already shows that the search failed.
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    return mounted && focusFirstInRegion(_resultsFocus);
   }
 
   Future<void> _browseBy({
@@ -95,7 +111,6 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final filters = ref.watch(channelFiltersProvider);
-    final localQuery = ref.watch(localIptvSearchQueryProvider);
     final dimensions = widget.dimensions;
     final countries = ref.watch(iptvOrgCountryByCodeProvider);
     final languages = ref.watch(iptvOrgLanguageByCodeProvider);
@@ -225,48 +240,27 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                 ),
                 const SizedBox(height: 20),
               ],
-              TvFocusable(
-                semanticLabel: 'Search field',
-                borderRadius: 10,
-                onSelect: () {},
-                // The field itself must be able to take focus, otherwise it
-                // can never receive typed input.
-                descendantsAreFocusable: true,
-                child: TextField(
-                  key: const ValueKey('search-overlay-field'),
-                  controller: _controller,
-                  autofocus:
-                      dimensions.categories.isEmpty &&
-                      dimensions.countries.isEmpty &&
-                      dimensions.languages.isEmpty,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: 'Type a channel name',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: localQuery.trim().isEmpty
-                        ? null
-                        : TvFocusable(
-                            semanticLabel: 'Clear search text',
-                            onSelect: _clearSearch,
-                            borderRadius: 20,
-                            child: IconButton(
-                              key: const ValueKey('search-overlay-clear'),
-                              tooltip: 'Clear search text',
-                              onPressed: _clearSearch,
-                              icon: const Icon(Icons.close),
-                            ),
-                          ),
-                  ),
-                  textInputAction: TextInputAction.search,
-                  onChanged: (value) =>
-                      ref.read(localIptvSearchQueryProvider.notifier).state =
-                          value,
-                  onSubmitted: (_) => _close(),
-                ),
+              TvSearchField(
+                fieldKey: const ValueKey('search-overlay-field'),
+                clearKey: const ValueKey('search-overlay-clear'),
+                controller: _controller,
+                label: 'Search channels',
+                hint: 'Type a channel name',
+                autofocus:
+                    dimensions.categories.isEmpty &&
+                    dimensions.countries.isEmpty &&
+                    dimensions.languages.isEmpty,
+                onChanged: _setQuery,
+                onMoveToResults: _focusFirstResult,
               ),
               const SizedBox(height: 12),
               Expanded(
-                child: LocalSearchResultsPanel(onChannelSelected: _close),
+                child: Focus(
+                  focusNode: _resultsFocus,
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  child: LocalSearchResultsPanel(onChannelSelected: _close),
+                ),
               ),
             ],
           ),

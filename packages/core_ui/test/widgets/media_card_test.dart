@@ -49,12 +49,12 @@ void main() {
     final (standardWidth, standardHeight) = await dimensionsOf(
       MediaCardVariant.standard,
     );
-    expect(standardWidth, 172);
-    expect(standardHeight, 104);
+    expect(standardWidth, MediaCard.landscapeWidth);
+    expect(standardHeight, MediaCard.landscapeThumbHeight);
 
     final (liveWidth, liveHeight) = await dimensionsOf(MediaCardVariant.live);
-    expect(liveWidth, 172);
-    expect(liveHeight, 104);
+    expect(liveWidth, MediaCard.landscapeWidth);
+    expect(liveHeight, MediaCard.landscapeThumbHeight);
 
     final (compactWidth, compactHeight) = await dimensionsOf(
       MediaCardVariant.compact,
@@ -73,9 +73,21 @@ void main() {
   });
 
   test('railHeightFor derives from each variant\'s thumbnail height', () {
-    expect(MediaCard.railHeightFor(MediaCardVariant.compact), 84 + 65);
-    expect(MediaCard.railHeightFor(MediaCardVariant.standard), 104 + 65);
-    expect(MediaCard.railHeightFor(MediaCardVariant.live), 104 + 65);
-    expect(MediaCard.railHeightFor(MediaCardVariant.hero), 180 + 65);
+    expect(
+      MediaCard.railHeightFor(MediaCardVariant.compact),
+      84 + MediaCard.landscapeTextBlockHeight,
+    );
+    expect(
+      MediaCard.railHeightFor(MediaCardVariant.standard),
+      MediaCard.landscapeThumbHeight + MediaCard.landscapeTextBlockHeight,
+    );
+    expect(
+      MediaCard.railHeightFor(MediaCardVariant.live),
+      MediaCard.landscapeThumbHeight + MediaCard.landscapeTextBlockHeight,
+    );
+    expect(
+      MediaCard.railHeightFor(MediaCardVariant.hero),
+      180 + MediaCard.landscapeTextBlockHeight,
+    );
   });
 }

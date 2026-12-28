@@ -217,7 +217,7 @@ class AiroPlaybackDiagnosticMapper {
       AiroPlaybackDiagnosticCode.codecUnsupported =>
         'This stream format is not supported on this device.',
       AiroPlaybackDiagnosticCode.playerInitFailed =>
-        'Playback could not start on this device.',
+        'This channel could not be played. It may be offline.',
       AiroPlaybackDiagnosticCode.sourceInvalid =>
         'This channel address looks invalid. Check your playlist.',
       AiroPlaybackDiagnosticCode.adInsertionUnsupported =>

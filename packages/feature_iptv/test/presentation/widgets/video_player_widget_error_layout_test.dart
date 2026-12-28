@@ -21,6 +21,7 @@ void main() {
     WidgetTester tester, {
     int retryCount = 0,
     List<IPTVChannel>? channels,
+    VoidCallback? onBack,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -69,12 +70,16 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(
+        child: MaterialApp(
           home: Scaffold(
             body: SizedBox(
               width: 960,
               height: viewportHeight,
-              child: VideoPlayerWidget(),
+              child: VideoPlayerWidget(
+                initiallyFullscreen: onBack != null,
+                ownsPlatformBack: onBack != null,
+                onBack: onBack,
+              ),
             ),
           ),
         ),
@@ -84,6 +89,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     return container;
   }
+
+  testWidgets('Back leaves a fullscreen player that is showing an error', (
+    tester,
+  ) async {
+    var exits = 0;
+    await pumpErrorPlayer(tester, onBack: () => exits++);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+
+    expect(exits, 1);
+  });
 
   testWidgets('diagnostic error message stays in the upper band, clear of the '
       'bottom transport controls', (tester) async {

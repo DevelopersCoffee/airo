@@ -600,7 +600,7 @@ void main() {
     tester,
   ) async {
     final manyChannels = List<IPTVChannel>.generate(
-      40,
+      80,
       (index) => IPTVChannel(
         id: 'channel-$index',
         name: 'Channel $index',
@@ -616,7 +616,7 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 900,
-            height: 260,
+            height: 220,
             child: ChannelLibraryGrid(
               channels: manyChannels,
               metadataByChannelId: const {},
@@ -703,7 +703,7 @@ void main() {
       tester.widget<SliverGrid>(find.byType(SliverGrid));
 
   testWidgets('grid gains a column at a representative TV width after the tile '
-      'compaction (172px cards fit 10 columns at 1920px, 155px cards fit 11)', (
+      'compaction (144px landscape cards fit 12 columns at 1920px)', (
     tester,
   ) async {
     // The default test surface (800x600) is smaller than the 1920px width
@@ -732,7 +732,7 @@ void main() {
     final delegate =
         gridSliver(tester).gridDelegate
             as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 11);
+    expect(delegate.crossAxisCount, 12);
   });
 
   testWidgets(
@@ -1243,7 +1243,8 @@ void main() {
 
 /// Avoids starting buffer/live-edge timers in grid peek widget tests.
 class _NoOpPeekPreview extends VideoPlayerStreamingService {
-  _NoOpPeekPreview() : super(engine: FakeAiroPlaybackEngine(), mixWithOthers: true);
+  _NoOpPeekPreview()
+    : super(engine: FakeAiroPlaybackEngine(), mixWithOthers: true);
 
   @override
   Future<void> playChannel(IPTVChannel channel) async {}

@@ -8,15 +8,25 @@ import 'package:platform_player/platform_player.dart';
 import '../widgets/tv_mini_guide_overlay.dart';
 
 /// One muted preview decoder for the TV library grid — same session class as
-/// [TvMiniGuideOverlay], owned by [ChannelLibraryGrid] instead of Watch.
+/// [TvMiniGuideOverlay], owned by [ChannelLibraryGrid] or TV Home instead of
+/// Watch.
 class BrowseGridTvPeekController {
-  BrowseGridTvPeekController({required TvMiniGuidePreviewFactory previewFactory})
-    : _previewFactory = previewFactory;
+  BrowseGridTvPeekController({
+    required TvMiniGuidePreviewFactory previewFactory,
+    this.settle = settleDuration,
+    this.startTimeout = firstFrameTimeout,
+    this.onChanged,
+  }) : _previewFactory = previewFactory;
 
   static const settleDuration = Duration(milliseconds: 500);
   static const firstFrameTimeout = Duration(seconds: 4);
 
   final TvMiniGuidePreviewFactory _previewFactory;
+  final Duration settle;
+  final Duration startTimeout;
+
+  /// Called when [previewView] may have become available or gone away.
+  final VoidCallback? onChanged;
 
   Timer? _settleTimer;
   Timer? _firstFrameTimer;
@@ -36,13 +46,19 @@ class BrowseGridTvPeekController {
   Widget? get previewView =>
       _previewHasFrame && !_previewFailed ? _preview?.buildVideoView() : null;
 
-  void onTileFocused(IPTVChannel channel, LayerLink anchorLink) {
+  void onTileFocused(IPTVChannel channel, [LayerLink? anchorLink]) {
     if (_focusedChannel?.id == channel.id && _anchorLink == anchorLink) {
       return;
     }
     _focusedChannel = channel;
     _anchorLink = anchorLink;
     _schedulePreview(channel);
+  }
+
+  /// Previews the focused channel again after [releaseBeforePlay].
+  void restart() {
+    final channel = _focusedChannel;
+    if (channel != null) _schedulePreview(channel);
   }
 
   void onTileUnfocused() {
@@ -78,7 +94,7 @@ class BrowseGridTvPeekController {
     _previewHasFrame = false;
     _previewFailed = false;
     unawaited(_stopPreviewSession());
-    _settleTimer = Timer(settleDuration, () {
+    _settleTimer = Timer(settle, () {
       unawaited(_startPreview(channel, epoch));
     });
   }
@@ -129,9 +145,10 @@ class BrowseGridTvPeekController {
         _previewHasFrame = true;
         _firstFrameTimer?.cancel();
       }
+      onChanged?.call();
     });
 
-    _firstFrameTimer = Timer(firstFrameTimeout, () {
+    _firstFrameTimer = Timer(startTimeout, () {
       if (epoch != _epoch || _preview != preview) return;
       if (!_previewHasFrame) {
         _previewFailed = true;

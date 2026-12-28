@@ -48,6 +48,53 @@ void main() {
     );
   });
 
+  test('skip rules out a later resume', () async {
+    final played = <String>[];
+    final container = makeContainer(
+      resumeTarget: channel('aajtak'),
+      playedIds: played,
+    );
+
+    final controller = container.read(
+      resumeLastChannelControllerProvider.notifier,
+    )..skip();
+    await controller.attemptResume();
+
+    expect(played, isEmpty);
+    expect(
+      container.read(resumeLastChannelControllerProvider),
+      ResumeStatus.noTarget,
+    );
+  });
+
+  test('skip cancels a resume that is still looking up its channel', () async {
+    final played = <String>[];
+    final lookup = Completer<IPTVChannel?>();
+    final container = ProviderContainer(
+      overrides: [
+        resumeChannelProvider.overrideWith((ref) => lookup.future),
+        playChannelDelegateProvider.overrideWithValue(
+          (channel) async => played.add(channel.id),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      resumeLastChannelControllerProvider.notifier,
+    );
+    final resuming = controller.attemptResume();
+    controller.skip();
+    lookup.complete(channel('aajtak'));
+    await resuming;
+
+    expect(played, isEmpty);
+    expect(
+      container.read(resumeLastChannelControllerProvider),
+      ResumeStatus.noTarget,
+    );
+  });
+
   test('no stored target lands in noTarget without tuning', () async {
     final played = <String>[];
     final container = makeContainer(resumeTarget: null, playedIds: played);

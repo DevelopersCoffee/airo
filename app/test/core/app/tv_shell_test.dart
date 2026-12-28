@@ -999,6 +999,39 @@ void main() {
     expect(_railDestinationHasPrimaryFocus(), isFalse);
   });
 
+  testWidgets('RIGHT from the rail enters the content when the last focused '
+      'control is gone', (tester) async {
+    Widget button(String label) => TvFocusable(
+      key: ValueKey(label),
+      autofocus: true,
+      semanticLabel: label,
+      onSelect: () {},
+      child: SizedBox(width: 120, height: 56, child: Text(label)),
+    );
+    await _pumpTvShellWithContent(
+      tester,
+      child: Align(alignment: Alignment.topLeft, child: button('Old')),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(_railDestinationHasPrimaryFocus(), isTrue);
+
+    await _pumpTvShellWithContent(
+      tester,
+      child: Align(alignment: Alignment.bottomRight, child: button('New')),
+    );
+    expect(_railDestinationHasPrimaryFocus(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<TvFocusable>()
+          ?.semanticLabel,
+      'New',
+    );
+  });
+
   testWidgets('BACK from Home does not focus the rail', (tester) async {
     _setTenFootView(tester);
 
@@ -1043,7 +1076,7 @@ void main() {
   });
 
   testWidgets(
-    'rail is ~80 collapsed and ~240 expanded with labels only when focused',
+    'rail is ~64+inset collapsed and ~240 expanded with labels only when focused',
     (tester) async {
       final contentFocus = FocusNode(debugLabel: 'leading-content');
       addTearDown(contentFocus.dispose);
@@ -1066,7 +1099,7 @@ void main() {
       );
 
       expect(contentFocus.hasPrimaryFocus, isTrue);
-      expect(tester.getSize(_tvSidebar()).width, closeTo(80, 4));
+      expect(tester.getSize(_tvSidebar()).width, closeTo(64, 4));
       expect(
         find.descendant(of: _tvSidebar(), matching: find.text('Home')),
         findsNothing,

@@ -1,16 +1,21 @@
 import 'dart:async';
 
+import 'package:feature_iptv/application/providers/guide_providers.dart';
 import 'package:feature_iptv/application/providers/tv_playlist_pairing_provider.dart';
 import 'package:feature_iptv/application/services/tv_playlist_pairing_server.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:feature_iptv/feature_iptv.dart';
 import 'package:feature_iptv/presentation/tv_ux/tv_home_screen.dart';
 import 'package:feature_iptv/presentation/tv_ux/tv_playlist_import_success_dialog.dart';
 import 'package:feature_iptv/presentation/tv_ux/tv_playlist_url_dialog.dart';
 import 'package:feature_iptv/presentation/tv_ux/sections/filter_row.dart';
+import 'package:feature_iptv/presentation/widgets/tv_mini_guide_overlay.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:platform_device_profile/platform_device_profile.dart';
 import 'package:platform_history/platform_history.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -69,6 +74,18 @@ void main() {
           tvPlaylistPairingServerFactoryProvider.overrideWithValue(
             pairingFactory ?? () => _FakePairingServer(never: true),
           ),
+          regionResolutionProvider.overrideWith(
+            (ref) async => RegionResolution(
+              countryCode: 'IN',
+              source: RegionResolutionSource.locale,
+              resolvedAt: DateTime.utc(2026, 7, 27),
+            ),
+          ),
+          iptvStreamingServiceProvider.overrideWithValue(_FakePreview()),
+          if (extraOverrides.isEmpty)
+            tvMiniGuidePreviewFactoryProvider.overrideWithValue(
+              _FakePreview.new,
+            ),
           ...extraOverrides,
         ],
         child: MaterialApp(
@@ -112,8 +129,9 @@ void main() {
     expect(find.text('Your Favorites'), findsNothing);
     expect(find.text('Recently Added'), findsNothing);
     expect(find.text('Live TV'), findsOneWidget);
-    expect(find.text('BBC One HD'), findsOneWidget);
-    expect(find.text('See all'), findsOneWidget);
+    // Header + rail card both show the focused/default channel name.
+    expect(find.text('BBC One HD'), findsWidgets);
+    expect(find.text('View all'), findsWidgets);
     expect(find.byType(FilterRow), findsNothing);
     expect(find.text('Your media. Your player.'), findsNothing);
   });
@@ -125,17 +143,61 @@ void main() {
     expect(find.text('CNN International'), findsWidgets);
     expect(find.text('Live TV'), findsOneWidget);
     expect(find.text('Recently Added'), findsNothing);
-    expect(find.text('RESUME'), findsOneWidget);
+    // The rail title and header say it; a pill would cover the logo.
+    expect(find.text('RESUME'), findsNothing);
+    expect(
+      find.text('Press OK to resume  ·  Hold OK to remove'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('focused Continue Watching tile shows long-press remove hint', (
+  testWidgets('Home suppresses Continue Watching long-press toast', (
     tester,
   ) async {
     await pumpHome(tester, channels: const [_bbc], recents: const [_bbc]);
 
+    // Bounded pumps: LIVE badge / entrance tickers never idle.
     await tester.pump();
-    expect(find.textContaining('Long press'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Long press'), findsNothing);
+    expect(find.textContaining('Hold OK to remove'), findsOneWidget);
   });
+
+  testWidgets('immersive header defaults to first live and follows focus', (
+    tester,
+  ) async {
+    await pumpHome(tester, channels: const [_bbc, _cnn], recents: const []);
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Press OK to watch'), findsOneWidget);
+    // Header + rail both show the default channel name.
+    expect(find.text('BBC One HD'), findsWidgets);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    // Header crossfades to the newly focused live channel.
+    expect(find.text('CNN International'), findsWidgets);
+    expect(find.text('Press OK to watch'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Continue Watching focus updates header resume hint without toast',
+    (tester) async {
+      await pumpHome(
+        tester,
+        channels: const [_bbc, _cnn],
+        recents: const [_cnn],
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.textContaining('Hold OK to remove'), findsOneWidget);
+      expect(find.textContaining('Long press'), findsNothing);
+      expect(find.text('CNN International'), findsWidgets);
+    },
+  );
 
   testWidgets('long-press remove drops channel from Continue Watching row', (
     tester,
@@ -146,27 +208,48 @@ void main() {
     await storage.addToRecent(_bbc);
     await storage.addToRecent(_cnn);
 
-    await pumpHome(
-      tester,
-      channels: const [_bbc, _cnn],
-      recents: await storage.getRecentlyWatched(),
-      extraOverrides: [
-        recentlyWatchedStorageProvider.overrideWithValue(storage),
-        recentlyWatchedChannelsProvider.overrideWith((ref) async {
-          return ref.watch(recentlyWatchedStorageProvider).getRecentlyWatched(
-            limit: 10,
-          );
-        }),
-      ],
-    );
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
 
-    expect(find.text('BBC One HD'), findsWidgets);
-    await tester.longPress(find.text('BBC One HD').first);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          iptvChannelsProvider.overrideWith((ref) async => const [_bbc, _cnn]),
+          favoriteChannelsProvider.overrideWith((ref) async => const []),
+          localMediaLibraryCapabilitiesProvider.overrideWith(
+            (ref) async => const LocalMediaLibraryCapabilities(
+              removableStorage: true,
+              dlnaUpnp: true,
+            ),
+          ),
+          tvPlaylistPairingServerFactoryProvider.overrideWithValue(
+            () => _FakePairingServer(never: true),
+          ),
+          tvMiniGuidePreviewFactoryProvider.overrideWithValue(_FakePreview.new),
+          recentlyWatchedStorageProvider.overrideWithValue(storage),
+          recentlyWatchedChannelsProvider.overrideWith((ref) async {
+            return ref
+                .watch(recentlyWatchedStorageProvider)
+                .getRecentlyWatched(limit: 10);
+          }),
+        ],
+        child: const MaterialApp(home: TvHomeScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byKey(const ValueKey('cw-bbc')), findsOneWidget);
+    await tester.longPress(find.byKey(const ValueKey('cw-bbc')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('BBC One HD'), findsNothing);
-    expect(find.text('CNN International'), findsWidgets);
+    expect(find.byKey(const ValueKey('cw-bbc')), findsNothing);
+    expect(find.byKey(const ValueKey('cw-cnn')), findsOneWidget);
   });
 
   testWidgets(
@@ -352,7 +435,7 @@ void main() {
     expect(cancelRect.bottom, lessThanOrEqualTo(keyboardTop));
   });
 
-  testWidgets('See all Live TV invokes the Guide callback', (tester) async {
+  testWidgets('View all Live TV invokes the Guide callback', (tester) async {
     var sawGuide = false;
     await pumpHome(
       tester,
@@ -360,15 +443,224 @@ void main() {
       onSeeAllLiveTv: () => sawGuide = true,
     );
 
-    await tester.tap(find.text('See all'));
+    await tester.tap(find.text('View all').first);
     await tester.pump();
     expect(sawGuide, isTrue);
+  });
+
+  group('category rails', () {
+    IPTVChannel channel(String group, int i) => IPTVChannel(
+      id: '$group-$i',
+      name: '$group $i',
+      streamUrl: 'https://example.com/$group/$i.m3u8',
+      group: group,
+    );
+    final library = [
+      for (final group in ['Zumba', 'Music', 'News', 'Movies', 'Sports'])
+        for (var i = 0; i < 15; i++) channel(group, i),
+    ];
+
+    String focusedName() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      return context?.findAncestorWidgetOfExactType<MediaCard>()?.name ??
+          context
+              ?.findAncestorWidgetOfExactType<TvFocusable>()
+              ?.semanticLabel ??
+          '';
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('Down walks every row and Up walks back', (tester) async {
+      await pumpHome(
+        tester,
+        channels: library,
+        recents: [library.first],
+        favorites: [library[20]],
+        size: const Size(960, 540),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final seen = [focusedName()];
+      for (var i = 0; i < 7; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        seen.add(focusedName());
+      }
+      // Continue Watching, Favorites, categories by familiarity, everything.
+      expect(seen, [
+        'Zumba 0',
+        'Music 5',
+        'News 0',
+        'Movies 0',
+        'Sports 0',
+        'Music 0',
+        'Zumba 0',
+        'Zumba 0',
+      ]);
+
+      // Going up, each category row first offers its View all.
+      const titles = ['Live TV', 'Zumba', 'Music', 'Sports', 'Movies', 'News'];
+      for (final (i, title) in titles.indexed) {
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(focusedName(), startsWith('View all $title'));
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(focusedName(), seen.reversed.elementAt(i + 1));
+      }
+    });
+
+    testWidgets(
+      'View all is the last card and opens the Guide on its category',
+      (tester) async {
+        var opened = 0;
+        await pumpHome(
+          tester,
+          channels: library,
+          onSeeAllLiveTv: () => opened++,
+          size: const Size(960, 540),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(TvHomeScreen)),
+        );
+        container.read(guideSearchQueryProvider.notifier).state = 'old search';
+
+        for (var i = 0; i < 12; i++) {
+          await press(tester, LogicalKeyboardKey.arrowRight);
+        }
+        expect(focusedName(), 'View all News, 15 channels');
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        expect(focusedName(), 'View all News, 15 channels');
+        await press(tester, LogicalKeyboardKey.select);
+
+        expect(opened, 1);
+        expect(container.read(guideCategoryFilterProvider), 'News');
+        expect(container.read(guideSearchQueryProvider), isEmpty);
+      },
+    );
+  });
+
+  testWidgets('shows the viewer country', (tester) async {
+    await pumpHome(tester, channels: const [_bbc]);
+    await tester.pump();
+    expect(find.textContaining('India'), findsOneWidget);
+  });
+
+  testWidgets('search from Home: type, submit, pick a result, Back', (
+    tester,
+  ) async {
+    IPTVChannel? played;
+    await pumpHome(
+      tester,
+      channels: const [_bbc, _cnn],
+      size: const Size(960, 540),
+      onPlayChannel: (channel) => played = channel,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    String? focused() => FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<TvFocusable>()
+        ?.semanticLabel;
+
+    for (var i = 0; i < 4 && focused() != 'Search channels'; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(focused(), 'Search channels');
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    tester.testTextInput.enterText('cnn');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Results for "cnn"'), findsOneWidget);
+    expect(find.text('Live TV'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(played?.id, 'cnn');
+
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Live TV'), findsOneWidget);
+  });
+
+  group('header preview', () {
+    late List<_FakePreview> previews;
+    setUp(() => previews = []);
+    // Cancelling a stream completes outside the test's fake clock.
+    Future<void> settleTeardown(WidgetTester tester) async {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+
+    Future<void> pumpWithPreview(
+      WidgetTester tester, {
+      ValueChanged<IPTVChannel>? onPlayChannel,
+    }) => pumpHome(
+      tester,
+      channels: const [_bbc, _cnn],
+      onPlayChannel: onPlayChannel,
+      extraOverrides: [
+        tvMiniGuidePreviewFactoryProvider.overrideWithValue(() {
+          final preview = _FakePreview();
+          previews.add(preview);
+          return preview;
+        }),
+      ],
+    );
+
+    testWidgets('waits for focus to rest, then plays muted', (tester) async {
+      await pumpWithPreview(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(previews, isEmpty);
+
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(previews.single.played, ['cnn']);
+      expect(previews.single.currentState.isMuted, isTrue);
+      expect(find.text('preview video'), findsOneWidget);
+    });
+
+    testWidgets('stops before the channel opens and when the app is left', (
+      tester,
+    ) async {
+      var stoppedFirst = false;
+      await pumpWithPreview(
+        tester,
+        onPlayChannel: (_) => stoppedFirst = previews.last.isDisposed,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(previews, hasLength(1));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await settleTeardown(tester);
+      expect(previews.single.isDisposed, isTrue);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(previews, hasLength(2));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await settleTeardown(tester);
+      expect(stoppedFirst, isTrue);
+    });
   });
 
   testWidgets('channel names are one line with ellipsis', (tester) async {
     await pumpHome(tester, channels: const [_longName]);
 
-    final name = tester.widget<Text>(find.text(_longName.name));
+    final name = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(MediaCard),
+        matching: find.text(_longName.name),
+      ),
+    );
     expect(name.maxLines, 1);
     expect(name.overflow, TextOverflow.ellipsis);
   });
@@ -409,4 +701,42 @@ class _FakePairingServer implements TvPlaylistPairingServer {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakePreview extends VideoPlayerStreamingService {
+  _FakePreview() : super(engine: FakeAiroPlaybackEngine(), mixWithOthers: true);
+
+  final played = <String>[];
+  var isDisposed = false;
+  final _states = StreamController<StreamingState>.broadcast(sync: true);
+  var _current = StreamingState();
+
+  @override
+  Stream<StreamingState> get stateStream => _states.stream;
+
+  @override
+  StreamingState get currentState => _current;
+
+  @override
+  Future<void> setVolume(double volume) async {}
+
+  @override
+  Future<void> toggleMute() async =>
+      _current = _current.copyWith(isMuted: !_current.isMuted);
+
+  @override
+  Future<void> playChannel(IPTVChannel channel) async {
+    played.add(channel.id);
+    _current = _current.copyWith(playbackState: PlaybackState.playing);
+    _states.add(_current);
+  }
+
+  @override
+  Widget buildVideoView() => const Text('preview video');
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> dispose() async => isDisposed = true;
 }

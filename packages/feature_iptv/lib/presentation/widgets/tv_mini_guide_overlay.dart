@@ -9,6 +9,7 @@ import 'package:platform_media/platform_media.dart';
 import 'package:platform_player/platform_player.dart';
 
 import '../../application/providers/iptv_providers.dart';
+import '../../application/providers/quick_browse_provider.dart';
 import 'channel_logo.dart';
 import 'watch_remote_contract.dart';
 
@@ -25,12 +26,14 @@ final tvMiniGuidePreviewFactoryProvider = Provider<TvMiniGuidePreviewFactory>((
   );
 });
 
-/// Watch Mini Guide: logos on every card, one muted preview on the focused
-/// card after a short settle. Closing the overlay always releases the preview.
+/// Channel switcher over the playing video: a row of tabs (similar, recent and
+/// every category) above the cards of the selected tab, with one muted preview
+/// on the focused card after a short settle. Closing the overlay always
+/// releases the preview.
 class TvMiniGuideOverlay extends StatefulWidget {
   const TvMiniGuideOverlay({
     super.key,
-    required this.channels,
+    required this.sections,
     required this.currentChannelId,
     required this.onSelected,
     required this.onMoveToControls,
@@ -41,7 +44,8 @@ class TvMiniGuideOverlay extends StatefulWidget {
 
   static const defaultSettleDuration = Duration(milliseconds: 500);
 
-  final List<IPTVChannel> channels;
+  /// At least one, each with at least one channel.
+  final List<QuickBrowseSection> sections;
   final String? currentChannelId;
   final ValueChanged<IPTVChannel> onSelected;
   final VoidCallback onMoveToControls;
@@ -57,8 +61,16 @@ class TvMiniGuideOverlay extends StatefulWidget {
 }
 
 class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
-  late List<FocusNode> _focusNodes;
-  late int _focusedIndex;
+  static const _cardWidth = 160.0;
+  static const _cardExtent = _cardWidth + AiroSpacing.sm;
+
+  late List<FocusNode> _tabNodes;
+
+  /// Created as cards are reached: a category can hold a thousand channels.
+  final _cardNodes = <int, FocusNode>{};
+  late ScrollController _cardScroll;
+  int _sectionIndex = 0;
+  int _focusedIndex = 0;
   Timer? _settleTimer;
   int _epoch = 0;
   VideoPlayerStreamingService? _preview;
@@ -70,17 +82,20 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
   bool _hintVisible = true;
   Timer? _hintTimer;
 
-  static const _hintText = '←→ Browse    OK Switch    Back Close';
+  static const _hintText = '↑ Categories    OK Switch    Back Close';
   static const _hintDuration = Duration(seconds: 4);
 
-  String get _channelSignature =>
-      widget.channels.map((channel) => channel.id).join('|');
+  List<IPTVChannel> get _channels => widget.sections[_sectionIndex].channels;
+
+  bool get _onTabs => _tabNodes[_sectionIndex].hasFocus;
 
   @override
   void initState() {
     super.initState();
-    _createFocusNodes();
-    _requestInitialFocus();
+    _createTabNodes();
+    _resetCards();
+    _cardScroll = ScrollController(initialScrollOffset: _focusedCardOffset);
+    _requestCardFocus();
     _armHint();
   }
 
@@ -98,18 +113,14 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
   @override
   void didUpdateWidget(covariant TvMiniGuideOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldSignature = oldWidget.channels
-        .map((channel) => channel.id)
-        .join('|');
-    if (oldSignature == _channelSignature &&
-        oldWidget.currentChannelId == widget.currentChannelId) {
-      return;
-    }
-    for (final node in _focusNodes) {
+    if (identical(oldWidget.sections, widget.sections)) return;
+    for (final node in _tabNodes) {
       node.dispose();
     }
-    _createFocusNodes();
-    _requestInitialFocus();
+    _createTabNodes();
+    _sectionIndex = 0;
+    _resetCards();
+    _requestCardFocus();
   }
 
   @override
@@ -118,83 +129,137 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
     _settleTimer?.cancel();
     _hintTimer?.cancel();
     _stopPreviewSession();
-    for (final node in _focusNodes) {
+    for (final node in [..._tabNodes, ..._cardNodes.values]) {
       node.dispose();
     }
+    _cardScroll.dispose();
     super.dispose();
   }
 
-  void _createFocusNodes() {
-    _focusedIndex = widget.channels.indexWhere(
-      (channel) => channel.id == widget.currentChannelId,
-    );
-    if (_focusedIndex < 0) _focusedIndex = 0;
-    _focusNodes = [
-      for (final channel in widget.channels)
-        FocusNode(debugLabel: 'quick browse ${channel.name}'),
+  void _createTabNodes() {
+    _tabNodes = [
+      for (final section in widget.sections)
+        FocusNode(debugLabel: 'quick browse tab ${section.label}'),
     ];
   }
 
-  void _requestInitialFocus() {
+  FocusNode _cardNode(int index) => _cardNodes.putIfAbsent(
+    index,
+    () => FocusNode(debugLabel: 'quick browse card $index'),
+  );
+
+  /// Starts a tab on the playing channel when it is there.
+  void _resetCards() {
+    final old = _cardNodes.values.toList();
+    _cardNodes.clear();
+    // The old cards still hold these until the next frame has replaced them.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _focusNodes.isEmpty) return;
-      _focusNodes[_focusedIndex].requestFocus();
+      for (final node in old) {
+        node.dispose();
+      }
+    });
+    final index = _channels.indexWhere(
+      (channel) => channel.id == widget.currentChannelId,
+    );
+    _focusedIndex = index < 0 ? 0 : index;
+  }
+
+  /// Keeps one earlier card in view, as a hint that Left goes somewhere.
+  double get _focusedCardOffset =>
+      _focusedIndex == 0 ? 0 : (_focusedIndex - 1) * _cardExtent;
+
+  void _requestCardFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _cardNode(_focusedIndex).requestFocus();
     });
   }
 
-  KeyEventResult _handleBrowseKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent || widget.channels.isEmpty) {
-      return KeyEventResult.ignored;
+  void _selectTab(int index) {
+    _tabNodes[index].requestFocus();
+    if (index == _sectionIndex) return;
+    _cancelPreview();
+    setState(() {
+      _sectionIndex = index;
+      _resetCards();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_cardScroll.hasClients) return;
+      _cardScroll.jumpTo(
+        _focusedCardOffset.clamp(0, _cardScroll.position.maxScrollExtent),
+      );
+    });
+  }
+
+  void _moveToCard(int index) {
+    _focusedIndex = index;
+    final node = _cardNode(index);
+    if (node.context != null) {
+      node.requestFocus();
+      return;
     }
+    // Holding Left or Right outruns the scroll animation, and a card that is
+    // not built yet cannot take focus.
+    _cardScroll.jumpTo(
+      _focusedCardOffset.clamp(0, _cardScroll.position.maxScrollExtent),
+    );
+    _requestCardFocus();
+  }
+
+  KeyEventResult _handleBrowseKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = TvInputHandler.mapLogicalKeyToTvInput(event.logicalKey);
-    final nextIndex = switch (key) {
-      TvInputKey.left => (_focusedIndex - 1).clamp(
-        0,
-        widget.channels.length - 1,
-      ),
-      TvInputKey.right => (_focusedIndex + 1).clamp(
-        0,
-        widget.channels.length - 1,
-      ),
-      _ => null,
-    };
-    if (nextIndex != null) {
+    if (key == TvInputKey.left || key == TvInputKey.right) {
+      final step = key == TvInputKey.left ? -1 : 1;
       _armHint();
-      _focusedIndex = nextIndex;
-      _focusNodes[_focusedIndex].requestFocus();
+      if (_onTabs) {
+        _selectTab((_sectionIndex + step).clamp(0, _tabNodes.length - 1));
+      } else {
+        _moveToCard((_focusedIndex + step).clamp(0, _channels.length - 1));
+      }
       return KeyEventResult.handled;
     }
-    final action = watchRemoteAction(
-      zone: WatchFocusZone.miniGuide,
-      key: key ?? TvInputKey.home,
-    );
     if (key == null) return KeyEventResult.ignored;
-    switch (action) {
-      case WatchRemoteAction.moveChannel:
-        return KeyEventResult
-            .ignored; // Left/Right already requested focus above.
+    if (event is KeyRepeatEvent && key != TvInputKey.select) {
+      // Holding the key that opened the overlay must not also leave it.
+      return KeyEventResult.handled;
+    }
+    if (key == TvInputKey.up && !_onTabs) {
+      _armHint();
+      _cancelPreview();
+      _tabNodes[_sectionIndex].requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (key == TvInputKey.down && _onTabs) {
+      _armHint();
+      _cardNode(_focusedIndex).requestFocus();
+      return KeyEventResult.handled;
+    }
+    switch (watchRemoteAction(zone: WatchFocusZone.miniGuide, key: key)) {
       case WatchRemoteAction.showControls:
-        _armHint();
         widget.onMoveToControls();
         return KeyEventResult.handled;
       case WatchRemoteAction.closeGuide:
-        _armHint();
         widget.onDismiss(fromBack: key == TvInputKey.back);
         return KeyEventResult.handled;
-      case WatchRemoteAction.switchFocusedChannel:
-      case WatchRemoteAction.moreActions:
-        return KeyEventResult.ignored; // Select and Menu stay with the parent.
       default:
+        // Select and Menu stay with the focused item and the parent.
         return KeyEventResult.ignored;
     }
   }
 
   void _onCardFocused(int index) {
-    if (index < 0 || index >= widget.channels.length) return;
-    final channel = widget.channels[index];
+    if (index < 0 || index >= _channels.length) return;
+    final channel = _channels[index];
     _focusedIndex = index;
     if (_scheduledChannelId == channel.id) return;
     _schedulePreview(channel);
+  }
+
+  void _cancelPreview() {
+    _settleTimer?.cancel();
+    _epoch++;
+    _scheduledChannelId = null;
+    _stopPreviewSession();
   }
 
   void _schedulePreview(IPTVChannel channel) {
@@ -292,9 +357,6 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final onSurface = Colors.white;
-    final muted = Colors.white54;
-
     return SizedBox(
       width: double.infinity,
       child: Focus(
@@ -305,7 +367,7 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
           child: Container(
             padding: const EdgeInsets.fromLTRB(
               AiroSpacing.lg,
-              AiroSpacing.md,
+              AiroSpacing.xl,
               AiroSpacing.lg,
               AiroSpacing.md,
             ),
@@ -313,9 +375,12 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
+                // Solid behind the cards: news tickers run right under them.
+                stops: const [0, 0.7, 1],
                 colors: [
-                  Colors.black.withValues(alpha: 0.97),
-                  Colors.black.withValues(alpha: 0.0),
+                  Colors.black.withValues(alpha: 0.95),
+                  Colors.black.withValues(alpha: 0.85),
+                  Colors.black.withValues(alpha: 0),
                 ],
               ),
             ),
@@ -324,55 +389,123 @@ class _TvMiniGuideOverlayState extends State<TvMiniGuideOverlay> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Mini guide',
-                      style: AiroTypography.titleSmall.copyWith(
-                        color: onSurface,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.all(AiroSpacing.xs),
+                          itemCount: widget.sections.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(width: AiroSpacing.sm),
+                          itemBuilder: (context, index) => _QuickBrowseTab(
+                            label: widget.sections[index].label,
+                            selected: index == _sectionIndex,
+                            focusNode: _tabNodes[index],
+                            onSelect: () {
+                              _selectTab(index);
+                              _requestCardFocus();
+                            },
+                          ),
+                        ),
                       ),
                     ),
-                    Text(
-                      _hintVisible ? _hintText : '',
-                      style: AiroTypography.labelSmall.copyWith(color: muted),
-                    ),
+                    if (_hintVisible) ...[
+                      const SizedBox(width: AiroSpacing.md),
+                      Text(
+                        _hintText,
+                        style: AiroTypography.labelMedium.copyWith(
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: AiroSpacing.sm),
                 SizedBox(
                   height: 132,
-                  child: ListView.separated(
+                  child: ListView.builder(
+                    key: ValueKey('quick-browse-cards-$_sectionIndex'),
+                    controller: _cardScroll,
+                    clipBehavior: Clip.none,
                     scrollDirection: Axis.horizontal,
-                    itemCount: widget.channels.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(width: AiroSpacing.sm),
+                    itemExtent: _cardExtent,
+                    itemCount: _channels.length,
                     itemBuilder: (context, index) {
-                      final channel = widget.channels[index];
-                      return _MiniGuideCard(
-                        channel: channel,
-                        isCurrent: channel.id == widget.currentChannelId,
-                        showError: _errorChannelId == channel.id,
-                        showSpinner:
-                            index == _focusedIndex &&
-                            _previewChannelId == channel.id &&
-                            !_previewHasFrame &&
-                            _errorChannelId != channel.id,
-                        showPreview:
-                            index == _focusedIndex &&
-                            _previewChannelId == channel.id &&
-                            _previewHasFrame &&
-                            _errorChannelId != channel.id,
-                        previewView: _preview?.buildVideoView(),
-                        focusNode: _focusNodes[index],
-                        onFocus: () => _onCardFocused(index),
-                        onSelect: () => _selectChannel(channel),
+                      final channel = _channels[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(right: AiroSpacing.sm),
+                        child: _MiniGuideCard(
+                          channel: channel,
+                          isCurrent: channel.id == widget.currentChannelId,
+                          showError: _errorChannelId == channel.id,
+                          showSpinner:
+                              index == _focusedIndex &&
+                              _previewChannelId == channel.id &&
+                              !_previewHasFrame &&
+                              _errorChannelId != channel.id,
+                          showPreview:
+                              index == _focusedIndex &&
+                              _previewChannelId == channel.id &&
+                              _previewHasFrame &&
+                              _errorChannelId != channel.id,
+                          previewView: _preview?.buildVideoView(),
+                          focusNode: _cardNode(index),
+                          onFocus: () => _onCardFocused(index),
+                          onSelect: () => _selectChannel(channel),
+                        ),
                       );
                     },
                   ),
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickBrowseTab extends StatelessWidget {
+  const _QuickBrowseTab({
+    required this.label,
+    required this.selected,
+    required this.focusNode,
+    required this.onSelect,
+  });
+
+  final String label;
+  final bool selected;
+  final FocusNode focusNode;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return TvFocusable(
+      focusNode: focusNode,
+      onSelect: onSelect,
+      semanticLabel: selected ? '$label, selected' : label,
+      semanticButton: true,
+      borderRadius: AiroSpacing.radiusMd,
+      // The selected tab is already green.
+      focusColor: Colors.white,
+      showScaleEffect: false,
+      child: Container(
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: AiroSpacing.md),
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.primary
+              : Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AiroSpacing.radiusMd),
+        ),
+        child: Text(
+          label,
+          style: AiroTypography.labelLarge.copyWith(
+            color: selected ? colors.onPrimary : Colors.white,
           ),
         ),
       ),
@@ -412,7 +545,6 @@ class _MiniGuideCard extends StatelessWidget {
       onFocus: onFocus,
       onSelect: onSelect,
       child: Container(
-        width: 160,
         padding: const EdgeInsets.all(AiroSpacing.sm),
         decoration: BoxDecoration(
           color: isCurrent
