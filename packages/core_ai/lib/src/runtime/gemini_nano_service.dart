@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../device/device_capability_service.dart' show DeviceInfo;
+import 'gemini_nano_stream.dart';
 
 /// Wrapper service for Google's AI Edge SDK (Gemini Nano)
 /// Provides on-device AI inference for Pixel 9 devices
@@ -198,14 +199,9 @@ class GeminiNanoService {
     }
 
     try {
-      // Start streaming generation
-      await _channel
-          .invokeMethod('generateContentStream', {'prompt': prompt})
-          .timeout(operationTimeout);
-
-      // Listen to event channel for chunks
-      await for (final chunk in _eventChannel.receiveBroadcastStream()) {
-        yield chunk.toString();
+      // Not `yield*`: that forwards errors past this catch.
+      await for (final text in _streamContent(prompt)) {
+        yield text;
       }
     } catch (e) {
       debugPrint('Error generating content stream: $e');
@@ -223,13 +219,15 @@ class GeminiNanoService {
       throw StateError('Gemini Nano is not initialized.');
     }
 
-    await _channel
-        .invokeMethod('generateContentStream', {'prompt': prompt})
-        .timeout(operationTimeout);
-    await for (final chunk in _eventChannel.receiveBroadcastStream()) {
-      yield chunk.toString();
-    }
+    yield* _streamContent(prompt);
   }
+
+  Stream<String> _streamContent(String prompt) => streamGeminiNanoContent(
+    methodChannel: _channel,
+    eventChannel: _eventChannel,
+    prompt: prompt,
+    idleTimeout: operationTimeout,
+  );
 
   /// Fallback response for web platform
   String _getWebFallbackResponse(String prompt) {

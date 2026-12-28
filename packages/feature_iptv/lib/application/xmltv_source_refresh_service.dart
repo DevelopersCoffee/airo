@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:platform_epg/platform_epg.dart';
 import 'package:platform_worker_jobs/platform_worker_jobs.dart';
 
+import 'content_load_tracker.dart';
 import 'mutable_xmltv_compact_epg_repository.dart';
 import 'xmltv_source_store.dart';
 
@@ -44,6 +45,7 @@ class XmltvSourceRefreshService {
     String url, {
     XmltvSourceKind kind = XmltvSourceKind.user,
     String? expectedSha256,
+    String position = '',
   }) async {
     final trimmedUrl = url.trim();
     final uri = Uri.tryParse(trimmedUrl);
@@ -73,6 +75,7 @@ class XmltvSourceRefreshService {
       final parsed = await _downloadAndParse(
         trimmedUrl,
         expectedSha256: expectedSha256,
+        position: position,
       );
       repository.updateNamedSource(
         sourceId: 'xmltv-${kind.name}',
@@ -159,16 +162,20 @@ class XmltvSourceRefreshService {
   }
 
   Future<void> refreshConfiguredSources() async {
-    for (final config in await sourceStore.loadAll()) {
-      // A system row recorded by [refreshSystemGuidesForCountries] holds the
-      // manifest URL, not an XMLTV file. Refreshing it as XMLTV always fails
-      // and would mark a healthy guide as broken; the manifest path owns it.
-      if (isSystemManifestSource(config)) continue;
+    // A system row recorded by [refreshSystemGuidesForCountries] holds the
+    // manifest URL, not an XMLTV file. Refreshing it as XMLTV always fails
+    // and would mark a healthy guide as broken; the manifest path owns it.
+    final configs = [
+      for (final config in await sourceStore.loadAll())
+        if (!isSystemManifestSource(config)) config,
+    ];
+    for (final (index, config) in configs.indexed) {
       try {
         await refresh(
           config.url,
           kind: config.kind,
           expectedSha256: config.expectedSha256,
+          position: ContentLoadProgress.position(index, configs.length),
         );
       } on Object {
         // Per-source state already records the error. A failed system guide
@@ -223,6 +230,7 @@ class XmltvSourceRefreshService {
     var anySucceeded = false;
     var anyAttempted = false;
     Object? lastFailure;
+    final guides = <(String, Uri)>[];
     for (final country in countries) {
       final normalizedCountry = country.trim().toUpperCase();
       if (normalizedCountry.isEmpty) continue;
@@ -231,13 +239,16 @@ class XmltvSourceRefreshService {
         manifestUri: manifestUri,
         country: normalizedCountry,
       );
-      if (guideUri == null) continue;
+      if (guideUri != null) guides.add((normalizedCountry, guideUri));
+    }
+    for (final (index, (normalizedCountry, guideUri)) in guides.indexed) {
       final checksum = _checksumFor(manifest, country: normalizedCountry)!;
       anyAttempted = true;
       try {
         final parsed = await _downloadAndParse(
           guideUri.toString(),
           expectedSha256: checksum,
+          position: ContentLoadProgress.position(index, guides.length),
         );
         repository.updateNamedSource(
           sourceId: 'xmltv-system-$normalizedCountry',
@@ -339,8 +350,17 @@ class XmltvSourceRefreshService {
   Future<XmltvCompactEpgRepository> _downloadAndParse(
     String url, {
     String? expectedSha256,
+    String position = '',
   }) async {
     XmltvIngestGuard.assertSafeUrl(Uri.parse(url));
+    final load = repository.loadTracker.begin();
+    void reportDownload(int received, int total) => load.report(
+      ContentLoadProgress.download(
+        label: 'Downloading guide$position...',
+        receivedBytes: received,
+        totalBytes: total,
+      ),
+    );
     final downloadDirectory = await downloadDirectoryProvider();
     await downloadDirectory.create(recursive: true);
     final token = DateTime.now().microsecondsSinceEpoch;
@@ -349,6 +369,7 @@ class XmltvSourceRefreshService {
     );
     final guideFile = File('${downloadDirectory.path}/xmltv_source_$token.xml');
     try {
+      reportDownload(0, -1);
       await dio.download(
         url,
         downloadFile.path,
@@ -363,8 +384,10 @@ class XmltvSourceRefreshService {
           if (total > 0) {
             XmltvIngestGuard.assertSafeLength(compressedBytes: total);
           }
+          reportDownload(received, total);
         },
       );
+      load.report(ContentLoadProgress(label: 'Reading guide$position...'));
       XmltvIngestGuard.assertSafeLength(
         compressedBytes: await downloadFile.length(),
       );
@@ -400,6 +423,7 @@ class XmltvSourceRefreshService {
         naiveOffset: naiveOffsetProvider(),
       );
     } finally {
+      load.end();
       if (await guideFile.exists()) {
         await guideFile.delete();
       }

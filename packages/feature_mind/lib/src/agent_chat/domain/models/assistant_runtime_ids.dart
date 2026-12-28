@@ -9,6 +9,8 @@ const String geminiNanoUnavailableMessage =
     'Gemini Nano is not available on this device. Open Model Library and choose a runnable model.';
 const String geminiNanoInitializationFailedMessage =
     'Gemini Nano did not initialize on this device. Open Model Library and choose another model.';
+const String geminiNanoReplyFailedMessage =
+    'Gemini Nano could not finish this reply. Try again, or choose another model in Model Library.';
 const String litertGemmaUnavailableMessage =
     'LiteRT-LM is not configured. Install a local model or set LITERT_LM_MODEL_PATH to a verified local artifact.';
 const String litertWebRuntimeInitFailedMessage =

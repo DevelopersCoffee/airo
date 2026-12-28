@@ -1,15 +1,17 @@
 import 'package:core_app_shell/core_app_shell.dart';
-import 'package:airo_app/features/coins/application/providers/android_import_permission_provider.dart';
+import 'package:airo_app/core/routing/route_names.dart';
 import 'package:airo_app/features/coins/application/providers/coins_currency_provider.dart';
 import 'package:feature_coins_core/feature_coins_core.dart';
 import 'package:airo_app/features/coins/application/providers/dashboard_providers.dart';
 import 'package:airo_app/features/coins/application/providers/expense_providers.dart';
 import 'package:airo_app/features/coins/presentation/screens/add_expense_screen.dart';
 import 'package:airo_app/features/coins/presentation/screens/coins_dashboard_screen.dart';
+import 'package:airo_app/features/coins/presentation/screens/coins_settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../coins_currency_test_overrides.dart';
@@ -278,7 +280,7 @@ void main() {
     expect(find.text('Pending Review'), findsOneWidget);
   });
 
-  testWidgets('shows Android import permission education when not enabled', (
+  testWidgets('says Airo does not read SMS and links the currency setting', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -288,53 +290,32 @@ void main() {
             (ref) async => const DashboardData(),
           ),
         ]),
-        child: const MaterialApp(home: CoinsDashboardScreen()),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.text('Android SMS & notification import'), findsOneWidget);
-    expect(
-      find.textContaining(
-        'Import bank, UPI, and card alerts only after you enable access',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Permission disabled'), findsOneWidget);
-  });
-
-  testWidgets('persists the Android import toggle from the dashboard', (
-    tester,
-  ) async {
-    final container = ProviderContainer(
-      overrides: _dashboardOverrides(coinsTestPrefs, [
-        dashboardDataProvider.overrideWith(
-          (ref) async => const DashboardData(),
+        child: MaterialApp.router(
+          routerConfig: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const CoinsDashboardScreen(),
+              ),
+              GoRoute(
+                path: RouteNames.coinsSettingsPath,
+                builder: (_, _) => const CoinsSettingsScreen(),
+              ),
+            ],
+          ),
         ),
-      ]),
-    );
-    addTearDown(container.dispose);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const MaterialApp(home: CoinsDashboardScreen()),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Permission disabled'), findsOneWidget);
+    expect(find.textContaining('Airo does not read your SMS'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
 
-    final switchFinder = find.byType(Switch);
-    await tester.ensureVisible(switchFinder);
-    await tester.tap(switchFinder);
+    expect(find.text('Amounts show in INR (₹)'), findsOneWidget);
+    await tester.ensureVisible(find.text('Currency'));
+    await tester.tap(find.text('Currency'));
     await tester.pumpAndSettle();
-
-    expect(find.text('Permission enabled'), findsOneWidget);
-    expect(
-      container.read(androidFinanceImportPermissionControllerProvider).value,
-      AndroidFinanceImportPermission.enabled,
-    );
+    expect(find.byType(CoinsSettingsScreen), findsOneWidget);
   });
 }
 

@@ -61,6 +61,7 @@ void main() {
     List<IPTVChannel> Function()? channelLoader,
     List<Override> extraOverrides = const [],
     bool tenFootMode = false,
+    bool hostOwnsBottomNavigation = false,
   }) {
     SharedPreferences.setMockInitialValues(initialPreferences);
     return FutureBuilder<SharedPreferences>(
@@ -101,6 +102,7 @@ void main() {
           ],
           child: MaterialApp(
             home: IPTVScreen(
+              hostOwnsBottomNavigation: hostOwnsBottomNavigation,
               onOpenVod: onOpenVod,
               onSettings: onSettings,
               onPickLocalMediaForTv: onPickLocalMediaForTv,
@@ -231,6 +233,21 @@ void main() {
       expect(find.byType(Drawer), findsNothing);
     },
   );
+
+  testWidgets('a host with its own bottom bar gets Search and My Aika in the '
+      'app bar', (tester) async {
+    tester.view.physicalSize = const Size(412, 923);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(createWidget(hostOwnsBottomNavigation: true));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(IptvBottomNavBar), findsNothing);
+    expect(find.byKey(const ValueKey('iptv-app-bar-search')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('iptv-app-bar-my-aika')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('iptv-my-aika-guide')), findsOneWidget);
+  });
 
   testWidgets('Home keeps active browse filters', (tester) async {
     await tester.pumpWidget(createWidget());
@@ -1595,5 +1612,6 @@ class _ImmediateM3uSourceParser extends M3UParserService {
   @override
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
   }) async => PlaylistFetchOutcome.loaded(channels);
 }

@@ -370,6 +370,21 @@ class _GuideHealthPanelState extends ConsumerState<GuideHealthPanel> {
           },
         ),
         const SizedBox(height: 8),
+        ValueListenableBuilder(
+          valueListenable: ref
+              .watch(mutableXmltvCompactEpgRepositoryProvider)
+              .loadTracker,
+          builder: (context, progress, _) => progress == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    [progress.label, ?progress.detail].join(' '),
+                    key: const ValueKey('guide-refresh-progress'),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+        ),
         Wrap(
           spacing: 12,
           runSpacing: 8,

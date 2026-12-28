@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../services/gguf_load_diagnostics.dart';
 import '../../../services/llama_gguf_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import '../../presentation/screens/model_library_screen.dart';
 import '../../domain/models/assistant_runtime_ids.dart';
 import 'package:core_ai/core_ai.dart';
@@ -921,11 +922,17 @@ class AssistantRuntimeService {
         _geminiNano.generateContentStreamStrict(
           _withSystemPrompt(constrainedPrompt, systemPrompt),
         );
-    await for (final chunk in stream) {
-      if (chunk.trim().isEmpty) continue;
-      yielded = true;
-      _emitResponseTrace(runtimeId, chunk, detail: 'stream-chunk');
-      yield chunk;
+    try {
+      await for (final chunk in stream) {
+        if (chunk.trim().isEmpty) continue;
+        yielded = true;
+        _emitResponseTrace(runtimeId, chunk, detail: 'stream-chunk');
+        yield chunk;
+      }
+    } on PlatformException catch (error) {
+      throw _geminiNanoStreamFailure(error);
+    } on TimeoutException catch (error) {
+      throw _geminiNanoStreamFailure(error);
     }
     if (!yielded) {
       _noteReliability(
@@ -1157,6 +1164,21 @@ class AssistantRuntimeService {
       isMacLike: defaultTargetPlatform == TargetPlatform.macOS,
     );
     throw AssistantRuntimeUnavailableException(runtimeId, copy.summary);
+  }
+
+  AssistantRuntimeUnavailableException _geminiNanoStreamFailure(Object error) {
+    debugPrint('Gemini Nano stream failed: $error');
+    _noteReliability(
+      FailureClassifier.recordChatCompletion(
+        executionId: geminiNanoAssistantModelId,
+        text: '',
+        engineOk: false,
+      ),
+    );
+    return AssistantRuntimeUnavailableException(
+      geminiNanoAssistantModelId,
+      geminiNanoReplyFailedMessage,
+    );
   }
 
   Future<void> _ensureGeminiNanoReady() async {

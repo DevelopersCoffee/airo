@@ -1,5 +1,23 @@
 import 'package:equatable/equatable.dart';
 
+/// Attribution that a track's licence requires wherever the track is offered.
+class TrackCredit extends Equatable {
+  const TrackCredit({
+    required this.author,
+    required this.licenseName,
+    required this.licenseUrl,
+    required this.sourceUrl,
+  });
+
+  final String author;
+  final String licenseName;
+  final String licenseUrl;
+  final String sourceUrl;
+
+  @override
+  List<Object?> get props => [author, licenseName, licenseUrl, sourceUrl];
+}
+
 /// Music track model
 class MusicTrack extends Equatable {
   final String id;
@@ -9,6 +27,9 @@ class MusicTrack extends Equatable {
   final Duration duration;
   final String? streamUrl;
 
+  /// Attribution to show with this track, when its licence requires one.
+  final TrackCredit? credit;
+
   const MusicTrack({
     required this.id,
     required this.title,
@@ -16,10 +37,19 @@ class MusicTrack extends Equatable {
     this.albumArt,
     required this.duration,
     this.streamUrl,
+    this.credit,
   });
 
   @override
-  List<Object?> get props => [id, title, artist, albumArt, duration, streamUrl];
+  List<Object?> get props => [
+    id,
+    title,
+    artist,
+    albumArt,
+    duration,
+    streamUrl,
+    credit,
+  ];
 }
 
 /// Music player state

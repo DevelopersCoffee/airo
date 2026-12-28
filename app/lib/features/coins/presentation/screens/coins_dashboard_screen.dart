@@ -1,20 +1,21 @@
+import 'package:core_app_shell/core_app_shell.dart' show CurrencyFormatter;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:feature_coin/feature_coin.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/routing/route_names.dart';
 import '../../application/providers/coins_currency_provider.dart';
-import '../../application/providers/android_import_permission_provider.dart';
 import '../../application/providers/dashboard_providers.dart';
 import '../../application/providers/expense_providers.dart';
-import '../../application/services/android_finance_import_service.dart';
 import '../../application/services/transaction_review_service.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/models/budget_status.dart';
+import '../../domain/models/safe_to_spend.dart';
 import '../../domain/services/finance_insight_service.dart';
 import '../../domain/services/quick_add_expense_parser.dart';
 import '../widgets/expense_card.dart';
 import 'add_expense_screen.dart';
+import 'all_expenses_screen.dart';
 import 'groups_list_screen.dart';
 import 'budget_management_screen.dart';
 
@@ -41,6 +42,7 @@ class CoinsDashboardScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: dashboardAsync.when(
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stack) => Center(
           child: Column(
@@ -89,7 +91,10 @@ class CoinsDashboardScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
 
-                  const _AndroidImportPermissionCard(),
+                  const _BankAlertTile(),
+                  const SizedBox(height: 16),
+
+                  const _CurrencyTile(),
                   const SizedBox(height: 16),
 
                   _TransactionReviewQueueSection(
@@ -142,75 +147,41 @@ class CoinsDashboardScreen extends ConsumerWidget {
   }
 }
 
-class _AndroidImportPermissionCard extends ConsumerWidget {
-  const _AndroidImportPermissionCard();
+class _CurrencyTile extends ConsumerWidget {
+  const _CurrencyTile();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final permissionState = ref.watch(
-      androidFinanceImportPermissionControllerProvider,
-    );
-    final permission = permissionState.value;
-    final enabled = permission == AndroidFinanceImportPermission.enabled;
+    final currency = ref.watch(coinsCurrencyFormatterProvider).currency;
     return Card(
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.sms_outlined, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Android SMS & notification import',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                Chip(
-                  label: Text(
-                    enabled ? 'Permission enabled' : 'Permission disabled',
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              enabled
-                  ? 'Airo can now parse supported bank, UPI, and card alerts locally and queue matches for review. OTP/auth messages stay ignored.'
-                  : 'Import bank, UPI, and card alerts only after you enable access. Airo parses locally, ignores OTP/auth messages, and queues matches for review.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SwitchListTile.adaptive(
-              value: enabled,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Allow local Android import'),
-              subtitle: const Text(
-                'This only flips Airo\'s local import gate. Android OS inbox/listener permissions are still a separate future step.',
-              ),
-              onChanged: permissionState.isLoading
-                  ? null
-                  : (value) {
-                      ref
-                          .read(
-                            androidFinanceImportPermissionControllerProvider
-                                .notifier,
-                          )
-                          .setEnabled(value);
-                    },
-            ),
-          ],
+      child: ListTile(
+        leading: const Icon(Icons.currency_exchange),
+        title: const Text('Currency'),
+        subtitle: Text('Amounts show in ${currency.code} (${currency.symbol})'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(RouteNames.coinsSettingsPath),
+      ),
+    );
+  }
+}
+
+/// Airo holds no SMS or notification permission, so this points at the import
+/// path that exists: pasting an alert into the Mind chat.
+class _BankAlertTile extends StatelessWidget {
+  const _BankAlertTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.sms_outlined),
+        title: const Text('Add from a bank alert'),
+        subtitle: const Text(
+          'Airo does not read your SMS or notifications. Copy a bank, UPI, or '
+          'card alert and paste it into AI Chat to record it.',
         ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.go(RouteNames.assistantChat),
       ),
     );
   }
@@ -481,9 +452,8 @@ class _SafeToSpendCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final formatter = ref.watch(coinsCurrencyFormatterProvider);
     final safeToSpend = data.safeToSpend;
-    final amount = safeToSpend == null
-        ? formatter.formatCents(0)
-        : formatter.formatCents(safeToSpend.amountCents);
+    final amountCents = safeToSpend?.amountCents ?? 0;
+    final amount = formatter.formatCents(amountCents < 0 ? 0 : amountCents);
 
     return Card(
       elevation: 0,
@@ -512,8 +482,7 @@ class _SafeToSpendCard extends ConsumerWidget {
             if (safeToSpend != null) ...[
               const SizedBox(height: 12),
               Text(
-                '${safeToSpend.daysRemaining} days left · '
-                '${formatter.formatCents(safeToSpend.remainingCents)} remain',
+                _budgetLine(safeToSpend, formatter),
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onPrimaryContainer,
                 ),
@@ -524,6 +493,15 @@ class _SafeToSpendCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+String _budgetLine(SafeToSpend safeToSpend, CurrencyFormatter formatter) {
+  if (!safeToSpend.hasBudget) return 'Set a budget to see what you can spend';
+  final remaining = safeToSpend.remainingCents;
+  final left = remaining < 0
+      ? '${formatter.formatCents(-remaining)} over budget'
+      : '${formatter.formatCents(remaining)} remain';
+  return '${safeToSpend.daysRemaining} days left · $left';
 }
 
 class _QuickAddExpenseCard extends StatefulWidget {
@@ -925,8 +903,27 @@ class _RecentTransactionsSection extends StatelessWidget {
               const Text('Add your first expense to begin tracking spending.')
             else
               ...transactions.take(5).map((transaction) {
-                return ExpenseCard(transaction: transaction);
+                return ExpenseCard(
+                  transaction: transaction,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AddExpenseScreen(expense: transaction),
+                    ),
+                  ),
+                );
               }),
+            if (transactions.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AllExpensesScreen(),
+                    ),
+                  ),
+                  child: const Text('View all'),
+                ),
+              ),
           ],
         ),
       ),
