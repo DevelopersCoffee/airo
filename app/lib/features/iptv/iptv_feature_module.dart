@@ -27,6 +27,7 @@ class IptvFeatureModule extends AppModule {
           path: '/iptv',
           name: 'iptv',
           builder: (context, state) => IPTVScreen(
+            hostOwnsBottomNavigation: true,
             onOpenVod: () => context.go('/vod'),
             onPickLocalMediaForTv: kEnablePhoneMediaReceiverExperimental
                 ? pickPhoneLocalMediaForTv
@@ -42,6 +43,7 @@ class IptvFeatureModule extends AppModule {
             final channelId = state.uri.queryParameters['channelId'];
             return IPTVScreen(
               key: channelId != null ? ValueKey<String>(channelId) : null,
+              hostOwnsBottomNavigation: true,
             );
           },
         ),

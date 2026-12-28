@@ -834,6 +834,7 @@ class _FakeSourceParser extends M3UParserService {
   @override
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
   }) async {
     fetchCalls++;
     if (error case final error?) throw error;

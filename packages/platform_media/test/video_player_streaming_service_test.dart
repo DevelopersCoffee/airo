@@ -712,6 +712,30 @@ void main() {
     );
   });
 
+  test('a channel that never starts stops retrying after its startup '
+      'budget', () async {
+    final scripted = _ScriptedOpenFailureEngine(
+      AiroPlaybackErrorCode.networkUnavailable,
+    );
+    final svc = VideoPlayerStreamingService(
+      engine: scripted,
+      startupBudget: Duration.zero,
+    );
+    addTearDown(svc.dispose);
+
+    await svc.playChannel(
+      const IPTVChannel(
+        id: 'chan-1',
+        name: 'Test Channel',
+        streamUrl: 'https://example.com/live.m3u8',
+      ),
+    );
+
+    expect(scripted.openCallCount, 1);
+    expect(svc.currentState.playbackState, PlaybackState.error);
+    expect(svc.currentState.diagnostic?.retryEligible, isFalse);
+  });
+
   group('VideoPlayerStreamingService retry debounce', () {
     // StreamingConfig.retryDelay existed but was never read anywhere --
     // retry() now uses it to rate-limit how fast a manual "Try Again" tap

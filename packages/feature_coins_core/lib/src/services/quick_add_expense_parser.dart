@@ -1,3 +1,4 @@
+import '../currency/coins_amount_input.dart';
 import 'regex_merchant_categorizer.dart';
 
 class QuickExpenseDraft {
@@ -32,12 +33,12 @@ class QuickAddExpenseParser {
     if (normalized.isEmpty) return null;
 
     final amountMatch = RegExp(
-      r'(?:₹|\$)?\s*(\d+(?:\.\d{1,2})?)',
+      r'(?:₹|\$)?\s*(\d+(?:[.,]\d+)*)',
     ).firstMatch(normalized);
     if (amountMatch == null) return null;
 
-    final amount = double.tryParse(amountMatch.group(1)!);
-    if (amount == null || amount <= 0) return null;
+    final amountCents = CoinsAmountInput.parseToCents(amountMatch.group(1)!);
+    if (amountCents == null) return null;
 
     final beforeAmount = normalized.substring(0, amountMatch.start).trim();
     final afterAmount = normalized.substring(amountMatch.end).trim();
@@ -55,7 +56,7 @@ class QuickAddExpenseParser {
 
     return QuickExpenseDraft(
       description: description.isEmpty ? 'Expense' : description,
-      amountCents: (amount * 100).round(),
+      amountCents: amountCents,
       categoryId: category.categoryId,
       budgetTag: category.budgetTag,
       isRecurring: isRecurring,
@@ -93,5 +94,4 @@ class QuickAddExpenseParser {
         .map((name) => name[0].toUpperCase() + name.substring(1))
         .toList(growable: false);
   }
-
 }

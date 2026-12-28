@@ -36,7 +36,8 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
               ..where(
                 (t) =>
                     t.timestamp.isBiggerOrEqualValue(start) &
-                    t.timestamp.isSmallerOrEqualValue(end),
+                    t.timestamp.isSmallerOrEqualValue(end) &
+                    t.syncStatus.equals('deleted').not(),
               )
               ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
             .get();
@@ -49,7 +50,11 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
   ) async {
     final results =
         await (_db.select(_db.transactionEntries)
-              ..where((t) => t.category.equals(categoryId))
+              ..where(
+                (t) =>
+                    t.category.equals(categoryId) &
+                    t.syncStatus.equals('deleted').not(),
+              )
               ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
             .get();
     return results.map(_mapTransactionEntry).toList();
@@ -61,7 +66,11 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
   ) async {
     final results =
         await (_db.select(_db.transactionEntries)
-              ..where((t) => t.accountId.equals(accountId))
+              ..where(
+                (t) =>
+                    t.accountId.equals(accountId) &
+                    t.syncStatus.equals('deleted').not(),
+              )
               ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
             .get();
     return results.map(_mapTransactionEntry).toList();
@@ -84,6 +93,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
   Future<List<TransactionEntity>> getRecentTransactions(int limit) async {
     final results =
         await (_db.select(_db.transactionEntries)
+              ..where((t) => t.syncStatus.equals('deleted').not())
               ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
               ..limit(limit))
             .get();
@@ -269,19 +279,37 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
 
   @override
   Future<BudgetEntity?> getBudgetByCategory(String categoryId) async {
-    final result = await (_db.select(
-      _db.budgetEntries,
-    )..where((b) => b.tag.equals(categoryId))).getSingleOrNull();
-    return result != null ? _mapBudgetEntry(result) : null;
+    final active = await _activeBudgetsQuery().get();
+    return _latestPerCategory(
+      active,
+    ).where((b) => b.tag == categoryId).map(_mapBudgetEntry).firstOrNull;
+  }
+
+  /// Budgets are monthly limits that carry over: a row applies from its month
+  /// until a newer row for the same category replaces it.
+  SimpleSelectStatement<$BudgetEntriesTable, BudgetEntry>
+  _activeBudgetsQuery() {
+    return _db.select(_db.budgetEntries)
+      ..where(
+        (b) =>
+            b.periodMonth.isSmallerOrEqualValue(_currentPeriodMonth) &
+            b.syncStatus.equals('archived').not(),
+      )
+      ..orderBy([
+        (b) => OrderingTerm.desc(b.periodMonth),
+        (b) => OrderingTerm.desc(b.id),
+      ]);
+  }
+
+  List<BudgetEntry> _latestPerCategory(List<BudgetEntry> newestFirst) {
+    final seen = <String>{};
+    return newestFirst.where((b) => seen.add(b.tag)).toList();
   }
 
   @override
   Future<List<BudgetEntity>> getActiveBudgets() async {
-    final currentPeriod = _currentPeriodMonth;
-    final results = await (_db.select(
-      _db.budgetEntries,
-    )..where((b) => b.periodMonth.equals(currentPeriod))).get();
-    return results.map(_mapBudgetEntry).toList();
+    final results = await _activeBudgetsQuery().get();
+    return _latestPerCategory(results).map(_mapBudgetEntry).toList();
   }
 
   @override
@@ -334,16 +362,22 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
 
   @override
   Future<void> deleteBudget(String id) async {
-    await (_db.delete(_db.budgetEntries)..where((b) => b.uuid.equals(id))).go();
+    final entry = await (_db.select(
+      _db.budgetEntries,
+    )..where((b) => b.uuid.equals(id))).getSingleOrNull();
+    if (entry == null) return;
+    // Older rows of the category go too: with this one gone, the previous
+    // month's budget would carry over and come back.
+    await (_db.delete(
+      _db.budgetEntries,
+    )..where((b) => b.tag.equals(entry.tag))).go();
   }
 
   @override
   Stream<List<BudgetEntity>> watchActiveBudgets() {
-    final currentPeriod = _currentPeriodMonth;
-    return (_db.select(_db.budgetEntries)
-          ..where((b) => b.periodMonth.equals(currentPeriod)))
-        .watch()
-        .map((rows) => rows.map(_mapBudgetEntry).toList());
+    return _activeBudgetsQuery().watch().map(
+      (rows) => _latestPerCategory(rows).map(_mapBudgetEntry).toList(),
+    );
   }
 
   @override

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/entities/group.dart';
-import '../../domain/entities/settlement.dart';
 import '../../domain/models/safe_to_spend.dart';
 import '../../domain/models/budget_status.dart';
 import '../../domain/services/finance_insight_service.dart';
@@ -51,8 +50,9 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
   final groups = await _listOrEmpty<Group>(
     ref.watch(activeGroupsProvider.future),
   );
-  final pendingSettlements = await _listOrEmpty<Settlement>(
-    ref.watch(pendingSettlementsProvider.future),
+  final pendingSettlements = await _valueOr(
+    ref.watch(outstandingDebtCountProvider.future),
+    0,
   );
   final spentTodayCents = await _valueOr(
     ref.watch(spentTodayProvider.future),
@@ -76,7 +76,7 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
     recentExpenses: recentExpenses,
     budgetStatuses: budgetStatuses,
     totalGroups: groups.length,
-    pendingSettlements: pendingSettlements.length,
+    pendingSettlements: pendingSettlements,
     spentTodayCents: spentTodayCents,
     spentThisMonthCents: spentThisMonthCents,
     pendingTransactionReviews: pendingTransactionReviews,
@@ -115,7 +115,8 @@ final dashboardRefreshProvider = FutureProvider<void>((ref) async {
   ref.invalidate(recentExpensesProvider);
   ref.invalidate(allBudgetStatusProvider);
   ref.invalidate(activeGroupsProvider);
-  ref.invalidate(pendingSettlementsProvider);
+  ref.invalidate(groupBalanceSummaryProvider);
+  ref.invalidate(outstandingDebtCountProvider);
   ref.invalidate(spentTodayProvider);
   ref.invalidate(spentThisMonthProvider);
   ref.invalidate(pendingTransactionReviewsProvider);

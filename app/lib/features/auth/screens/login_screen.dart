@@ -2,6 +2,7 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/password_hasher.dart';
 import '../../../core/auth/google_auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/firebase_status.dart';
@@ -55,6 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final result = await AuthService.instance.login(
         _usernameController.text,
         _passwordController.text,
+        passwordHasher: const Pbkdf2PasswordHasher(),
       );
 
       if (result.success) {
