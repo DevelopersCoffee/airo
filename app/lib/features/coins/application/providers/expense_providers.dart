@@ -152,7 +152,7 @@ final spentTodayProvider = FutureProvider<int>((ref) async {
   final repo = ref.watch(transactionRepositoryProvider);
   final now = DateTime.now();
   final startOfDay = DateTime(now.year, now.month, now.day);
-  final endOfDay = startOfDay.add(const Duration(days: 1));
+  final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
   final result = await repo.getTotalSpent(startOfDay, endOfDay);
   return result.data ?? 0;
 });
@@ -162,7 +162,7 @@ final spentThisMonthProvider = FutureProvider<int>((ref) async {
   final repo = ref.watch(transactionRepositoryProvider);
   final now = DateTime.now();
   final startOfMonth = DateTime(now.year, now.month, 1);
-  final endOfMonth = DateTime(now.year, now.month + 1, 0);
+  final endOfMonth = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
   final result = await repo.getTotalSpent(startOfMonth, endOfMonth);
   return result.data ?? 0;
 });
@@ -174,7 +174,7 @@ final monthlySpendingByCategoryProvider = FutureProvider<Map<String, int>>((
   final repo = ref.watch(transactionRepositoryProvider);
   final now = DateTime.now();
   final startOfMonth = DateTime(now.year, now.month, 1);
-  final endOfMonth = DateTime(now.year, now.month + 1, 0);
+  final endOfMonth = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
   final result = await repo.getSpentByCategory(startOfMonth, endOfMonth);
   return result.data ?? {};
 });

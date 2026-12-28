@@ -1,3 +1,4 @@
+import 'package:core_app_shell/core_app_shell.dart' show CurrencyFormatter;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:feature_coin/feature_coin.dart';
@@ -11,6 +12,7 @@ import '../../application/services/android_finance_import_service.dart';
 import '../../application/services/transaction_review_service.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/models/budget_status.dart';
+import '../../domain/models/safe_to_spend.dart';
 import '../../domain/services/finance_insight_service.dart';
 import '../../domain/services/quick_add_expense_parser.dart';
 import '../widgets/expense_card.dart';
@@ -41,6 +43,7 @@ class CoinsDashboardScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: dashboardAsync.when(
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stack) => Center(
           child: Column(
@@ -481,9 +484,8 @@ class _SafeToSpendCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final formatter = ref.watch(coinsCurrencyFormatterProvider);
     final safeToSpend = data.safeToSpend;
-    final amount = safeToSpend == null
-        ? formatter.formatCents(0)
-        : formatter.formatCents(safeToSpend.amountCents);
+    final amountCents = safeToSpend?.amountCents ?? 0;
+    final amount = formatter.formatCents(amountCents < 0 ? 0 : amountCents);
 
     return Card(
       elevation: 0,
@@ -512,8 +514,7 @@ class _SafeToSpendCard extends ConsumerWidget {
             if (safeToSpend != null) ...[
               const SizedBox(height: 12),
               Text(
-                '${safeToSpend.daysRemaining} days left · '
-                '${formatter.formatCents(safeToSpend.remainingCents)} remain',
+                _budgetLine(safeToSpend, formatter),
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onPrimaryContainer,
                 ),
@@ -524,6 +525,15 @@ class _SafeToSpendCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+String _budgetLine(SafeToSpend safeToSpend, CurrencyFormatter formatter) {
+  if (!safeToSpend.hasBudget) return 'Set a budget to see what you can spend';
+  final remaining = safeToSpend.remainingCents;
+  final left = remaining < 0
+      ? '${formatter.formatCents(-remaining)} over budget'
+      : '${formatter.formatCents(remaining)} remain';
+  return '${safeToSpend.daysRemaining} days left · $left';
 }
 
 class _QuickAddExpenseCard extends StatefulWidget {

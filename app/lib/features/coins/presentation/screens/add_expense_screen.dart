@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:feature_coins_core/feature_coins_core.dart'
+    show CoinsAmountInput;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -297,11 +299,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       return;
     }
 
-    final amountText = _amountController.text.replaceAll(',', '');
-    final amount = double.tryParse(amountText) ?? 0;
-    final amountCents = (amount * 100).round();
+    final amountCents = CoinsAmountInput.parseToCents(_amountController.text);
 
-    if (amountCents <= 0) {
+    if (amountCents == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a valid amount')),
       );

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers/coins_currency_provider.dart';
-import '../../domain/entities/budget.dart';
+import '../../domain/models/budget_status.dart';
 import '../../application/providers/budget_providers.dart';
 import 'add_budget_screen.dart';
 
@@ -20,7 +20,7 @@ class BudgetManagementScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final budgetsAsync = ref.watch(activeBudgetsProvider);
+    final budgetsAsync = ref.watch(allBudgetStatusProvider);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -38,6 +38,7 @@ class BudgetManagementScreen extends ConsumerWidget {
               ],
       ),
       body: budgetsAsync.when(
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
           child: Column(
@@ -48,7 +49,9 @@ class BudgetManagementScreen extends ConsumerWidget {
               Text('Error: $error'),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: () => ref.refresh(activeBudgetsProvider),
+                onPressed: () => ref
+                  ..invalidate(activeBudgetsProvider)
+                  ..invalidate(allBudgetStatusProvider),
                 child: const Text('Retry'),
               ),
             ],
@@ -62,7 +65,7 @@ class BudgetManagementScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             itemCount: budgets.length,
             itemBuilder: (context, index) {
-              return _BudgetCard(budget: budgets[index]);
+              return _BudgetCard(status: budgets[index]);
             },
           );
         },
@@ -131,14 +134,19 @@ class _EmptyBudgetsView extends StatelessWidget {
 }
 
 class _BudgetCard extends ConsumerWidget {
-  final Budget budget;
-  const _BudgetCard({required this.budget});
+  final BudgetStatus status;
+  const _BudgetCard({required this.status});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final formatter = ref.watch(coinsCurrencyFormatterProvider);
-    // TODO: Get actual budget status from provider
-    const percentUsed = 0.6; // Placeholder
+    final budget = status.budget;
+    final percentUsed = status.percentUsed.round();
+    final progressColor = status.isOverBudget
+        ? Colors.red
+        : status.isWarning
+        ? Colors.orange
+        : Colors.green;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -177,16 +185,11 @@ class _BudgetCard extends ConsumerWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
-                  value: percentUsed,
+                  value: (status.percentUsed / 100).clamp(0.0, 1.0),
+                  semanticsLabel: '${budget.categoryId} budget used',
                   minHeight: 8,
                   backgroundColor: Colors.grey[200],
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    percentUsed > 0.9
-                        ? Colors.red
-                        : percentUsed > 0.7
-                        ? Colors.orange
-                        : Colors.green,
-                  ),
+                  valueColor: AlwaysStoppedAnimation<Color>(progressColor),
                 ),
               ),
               const SizedBox(height: 8),
@@ -194,7 +197,7 @@ class _BudgetCard extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '${formatter.formatCents((budget.limitCents * percentUsed).round())} spent',
+                    '${formatter.formatCents(status.spentCents)} spent ($percentUsed%)',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   Text(
@@ -204,6 +207,13 @@ class _BudgetCard extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 4),
+              if (status.isOverBudget)
+                Text(
+                  '${formatter.formatCents(status.overBudgetCents)} over budget',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
               Text(
                 budget.period.displayName,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
