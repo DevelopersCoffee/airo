@@ -298,7 +298,9 @@ class AppRouter {
                     GoRoute(
                       path: 'new',
                       name: 'quest_new',
-                      builder: (context, state) => const QuestUploadScreen(),
+                      builder: (context, state) => QuestUploadScreen(
+                        forImage: state.uri.queryParameters['mode'] == 'image',
+                      ),
                     ),
                     GoRoute(
                       path: ':questId',

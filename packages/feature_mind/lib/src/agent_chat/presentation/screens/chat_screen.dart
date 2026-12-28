@@ -1352,6 +1352,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       ),
                     ],
                   );
+                  if (constraints.maxWidth < 600) {
+                    return _buildCompactModelBar(
+                      label: label,
+                      statusLine: statusLine,
+                      isLocal: isLocal,
+                    );
+                  }
                   final identityRow = Row(
                     children: [
                       MindPresencePip(isLocal: isLocal),
@@ -1359,15 +1366,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       Expanded(child: identity),
                     ],
                   );
-                  if (constraints.maxWidth < 600) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        identityRow,
-                        Align(alignment: Alignment.centerRight, child: actions),
-                      ],
-                    );
-                  }
                   return Row(
                     children: [
                       Expanded(child: identityRow),
@@ -1412,6 +1410,91 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         );
       },
       orElse: () => const SizedBox.shrink(),
+    );
+  }
+
+  /// One-row version of the bar for phones, so the chat gets the height.
+  ///
+  /// The two choices people change per chat stay visible; the rest move to a
+  /// labelled menu.
+  Widget _buildCompactModelBar({
+    required String label,
+    required String statusLine,
+    required bool isLocal,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    final hasMessages = _messages.isNotEmpty;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelLarge?.copyWith(color: MindPalette.ink),
+              ),
+              const SizedBox(height: 2),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  MindPresencePip(isLocal: isLocal),
+                  Text(
+                    statusLine,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: MindPalette.local,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          key: const Key('agent_chat_assistants_button'),
+          tooltip: _personaSession.pinned?.name ?? 'Assistants',
+          onPressed: _showPickAssistant,
+          icon: Icon(
+            _personaSession.isPinned ? Icons.badge : Icons.badge_outlined,
+            size: 20,
+          ),
+        ),
+        IconButton(
+          focusNode: _selectedModelBarFocusNode,
+          tooltip: 'Customize',
+          onPressed: _openChatCustomize,
+          icon: const Icon(Icons.tune, size: 20),
+        ),
+        PopupMenuButton<VoidCallback>(
+          key: const Key('agent_chat_more_button'),
+          tooltip: 'More chat options',
+          icon: const Icon(Icons.more_vert, size: 20),
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              key: const Key('agent_chat_model_config_button'),
+              value: _openModelConfig,
+              child: const Text('Model config'),
+            ),
+            PopupMenuItem(
+              key: const Key('agent_chat_copy_transcript_button'),
+              enabled: hasMessages,
+              value: _copyTranscript,
+              child: const Text('Copy transcript'),
+            ),
+            PopupMenuItem(
+              key: const Key('agent_chat_clear_conversation_button'),
+              enabled: hasMessages && !_isGenerating,
+              value: _confirmClearConversation,
+              child: const Text('Clear chat'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1528,6 +1611,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return true;
   }
 
+  /// True for the empty reply bubble that stands in until the first words.
+  bool _isAwaitingReply(AgentChatMessage message, int index) =>
+      _isGenerating &&
+      !message.isUser &&
+      index == _messages.length - 1 &&
+      message.text.trim().isEmpty;
+
   Widget _buildMessage(AgentChatMessage message, int index) {
     final colorScheme = Theme.of(context).colorScheme;
     final maxWidth =
@@ -1555,7 +1645,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 summary: message.reasoningSummary,
               ),
             Container(
-              margin: const EdgeInsets.symmetric(vertical: 8),
+              margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: message.isUser
@@ -1564,44 +1654,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 border: Border.all(color: colorScheme.outlineVariant),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _ChatMessageBody(
+              child: _isAwaitingReply(message, index)
+                  ? const _ThinkingIndicator()
+                  : _ChatMessageBody(
                       text: message.text,
-                      color: colorScheme.primary.withValues(alpha: 0.9),
+                      color: colorScheme.onSurface,
                       onCopyCode: _copyMessageText,
                     ),
+            ),
+            if (canCopy)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: ValueKey('agent_chat_message_actions_$index'),
+                    tooltip: 'Copy message',
+                    onPressed: () => _copyMessageText(message.text),
+                    icon: const Icon(Icons.copy_all, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    color: colorScheme.onSurfaceVariant,
                   ),
-                  if (canCopy) ...[
-                    const SizedBox(width: 8),
+                  if (!message.isUser)
                     IconButton(
-                      key: ValueKey('agent_chat_message_actions_$index'),
-                      tooltip: 'Copy message',
-                      onPressed: () => _copyMessageText(message.text),
-                      icon: const Icon(Icons.copy_all, size: 18),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 32,
-                        height: 32,
-                      ),
+                      tooltip: 'Read message aloud',
+                      onPressed: () => _readMessageAloud(message.text),
+                      icon: const Icon(Icons.volume_up_outlined, size: 18),
+                      visualDensity: VisualDensity.compact,
+                      color: colorScheme.onSurfaceVariant,
                     ),
-                    if (!message.isUser)
-                      IconButton(
-                        tooltip: 'Read message aloud',
-                        onPressed: () => _readMessageAloud(message.text),
-                        icon: const Icon(Icons.volume_up_outlined, size: 18),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 32,
-                          height: 32,
-                        ),
-                      ),
-                  ],
                 ],
               ),
-            ),
             if (!message.isUser && message.clarificationCandidates.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -2180,7 +2262,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             },
           ),
         );
+        final sendColors = Theme.of(context).colorScheme;
         final send = IconButton.filled(
+          // The app theme tints icon buttons grey, which fades on the fill.
+          style: IconButton.styleFrom(
+            foregroundColor: sendColors.onPrimary,
+            backgroundColor: sendColors.primary,
+          ),
           key: const Key('agent_chat_send_button'),
           focusNode: _sendButtonFocusNode,
           onPressed: canSend ? _sendMessage : null,
@@ -3741,6 +3829,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             icon: const Icon(Icons.search),
             label: const Text('Look Up'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown in the reply bubble until the first words arrive.
+class _ThinkingIndicator extends StatelessWidget {
+  const _ThinkingIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.more_horiz, size: 20, color: color),
+          const SizedBox(width: 8),
+          Text('Thinking…', style: TextStyle(color: color)),
         ],
       ),
     );

@@ -499,6 +499,29 @@ void main() {
     expect(clearButton.onPressed, isNull);
   });
 
+  testWidgets('phones keep every chat option, in a labelled menu', (
+    tester,
+  ) async {
+    await _pumpChatScreen(
+      tester,
+      screenSize: const Size(412, 915),
+      initialMessages: [
+        AgentChatMessage(text: 'Assistant answer', isUser: false),
+        AgentChatMessage(text: 'User prompt', isUser: true),
+      ],
+    );
+
+    expect(find.byTooltip('Assistants'), findsOneWidget);
+    expect(find.byTooltip('Customize'), findsOneWidget);
+    await tester.tap(find.byTooltip('More chat options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Model config'), findsOneWidget);
+    expect(find.text('Copy transcript'), findsOneWidget);
+    await tester.tap(find.text('Clear chat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear conversation?'), findsOneWidget);
+  });
+
   testWidgets('empty streaming placeholder hides copy action', (tester) async {
     await _pumpChatScreen(
       tester,
@@ -651,9 +674,10 @@ Future<void> _pumpChatScreen(
   String? initialDraft,
   String? initialPinnedPersonaId,
   FakeAssistantHostAdapter? host,
+  Size screenSize = const Size(1200, 1000),
 }) async {
   tester.view.devicePixelRatio = 1.0;
-  tester.view.physicalSize = const Size(1200, 1000);
+  tester.view.physicalSize = screenSize;
   addTearDown(() {
     tester.view.resetDevicePixelRatio();
     tester.view.resetPhysicalSize();

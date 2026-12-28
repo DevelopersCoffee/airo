@@ -1,5 +1,7 @@
 import 'package:airo_pro_bootstrap/airo_pro_bootstrap.dart' as pro_bootstrap;
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:core_product_shell/core_product_shell.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,6 +45,11 @@ Future<void> main() {
       onResult: (initialized) => isFirebaseInitialized = initialized,
     ),
     composeApp: () async {
+      // Covers survive a restart. Browsers already keep their own image cache.
+      if (!kIsWeb) {
+        AiroPersistentImages.providerBuilder = (url, scale) =>
+            CachedNetworkImageProvider(url, scale: scale);
+      }
       prefs = await SharedPreferences.getInstance();
       await pro_bootstrap.prepareProEntitlements();
       moduleRegistry = buildMainModuleRegistry();

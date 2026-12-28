@@ -1,112 +1,101 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import '../../../music/application/providers/music_provider.dart';
+import '../../application/providers/music_provider.dart';
+import 'now_playing_sheet.dart';
 
-/// Mini player widget - persistent at bottom across all tabs
+/// Compact player docked under Beats. Tapping it opens the full player.
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final playerState = ref.watch(musicPlayerStateProvider);
-    final musicController = ref.watch(musicControllerProvider);
+    final state = ref.watch(musicPlayerStateProvider).value;
+    final track = state?.currentTrack;
+    if (state == null || track == null) return const SizedBox.shrink();
 
-    return playerState.when(
-      data: (state) {
-        if (state.currentTrack == null) {
-          return const SizedBox.shrink();
-        }
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final controller = ref.watch(musicControllerProvider);
+    final total = state.duration.inMilliseconds;
+    final hasError = state.errorMessage != null;
 
-        return GestureDetector(
-          onTap: () {
-            context.go('/music');
-          },
-          child: Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
-              border: Border(
-                top: BorderSide(color: Theme.of(context).dividerColor),
-              ),
+    return Material(
+      color: colors.surfaceContainer,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              value: total > 0
+                  ? (state.position.inMilliseconds / total).clamp(0.0, 1.0)
+                  : 0,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
             child: Row(
               children: [
-                // Album art
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: state.currentTrack!.albumArt != null
-                      ? Image.network(
-                          state.currentTrack!.albumArt!,
-                          fit: BoxFit.cover,
-                        )
-                      : const Icon(Icons.music_note, size: 24),
-                ),
-                const SizedBox(width: 12),
-
-                // Track info
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        state.currentTrack!.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
+                  child: Semantics(
+                    button: true,
+                    label: 'Open player. ${track.title} by ${track.artist}',
+                    excludeSemantics: true,
+                    onTap: () => showNowPlayingSheet(context),
+                    child: InkWell(
+                      onTap: () => showNowPlayingSheet(context),
+                      child: Row(
+                        children: [
+                          SizedBox.square(
+                            dimension: 52,
+                            child: AiroCoverArt(
+                              title: track.title,
+                              imageUrl: track.albumArt,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  track.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                Text(
+                                  hasError ? "Couldn't play" : track.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: hasError
+                                        ? colors.error
+                                        : colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        state.currentTrack!.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
-
-                // Play/Pause button
+                BeatsPlayButton(state: state),
                 IconButton(
-                  icon: Icon(
-                    state.isPlaying ? Icons.pause : Icons.play_arrow,
-                    size: 24,
-                  ),
-                  onPressed: () {
-                    if (state.isPlaying) {
-                      musicController.pause();
-                    } else {
-                      musicController.resume();
-                    }
-                  },
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-                const SizedBox(width: 8),
-
-                // Next button
-                IconButton(
-                  icon: const Icon(Icons.skip_next, size: 24),
-                  onPressed: () => musicController.next(),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+                  tooltip: 'Next song',
+                  icon: const Icon(Icons.skip_next),
+                  onPressed: state.hasNext ? controller.next : null,
                 ),
               ],
             ),
           ),
-        );
-      },
-      loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
+        ],
+      ),
     );
   }
 }

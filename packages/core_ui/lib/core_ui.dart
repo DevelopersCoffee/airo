@@ -24,6 +24,7 @@ export 'src/widgets/airo_badge.dart';
 export 'src/widgets/airo_ambient.dart';
 export 'src/widgets/airo_channel_artwork.dart';
 export 'src/widgets/airo_channel_card.dart';
+export 'src/widgets/airo_cover_art.dart';
 export 'src/widgets/airo_entrance.dart';
 export 'src/widgets/airo_rail.dart';
 export 'src/widgets/airo_rail_card.dart';

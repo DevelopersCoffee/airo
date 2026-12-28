@@ -1,4 +1,5 @@
 import 'package:core_ai/core_ai.dart';
+import 'package:feature_mind/src/routing/assistant_route_names.dart';
 import 'package:feature_mind/src/assistant/assistant_surface_policy.dart';
 import 'package:feature_mind/src/agent_chat/domain/services/intent_parser.dart';
 import 'package:feature_mind/src/agent_chat/domain/services/tool_registry.dart';
@@ -88,7 +89,7 @@ void main() {
       expect(titles, contains('Arena Games'));
       expect(
         cards.singleWhere((card) => card.title == 'Ask Image').route,
-        '/quest/new',
+        AssistantRouteNames.askImage,
       );
       expect(
         cards.singleWhere((card) => card.title == 'Audio Scribe').route,
