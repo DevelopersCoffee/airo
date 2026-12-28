@@ -10,6 +10,32 @@ import '../../domain/services/chess_audio_manager.dart';
 import '../../domain/services/chess_tts_manager.dart';
 import '../../domain/services/move_event_dispatcher.dart';
 
+/// Text-presentation chess glyph for [type]/[color].
+///
+/// Appends U+FE0E (VS15) so Android/iOS font fallback cannot pick emoji
+/// presentation for these codepoints (notably U+265F), which would ignore
+/// [TextStyle.color] and paint the wrong piece colour.
+String chessPieceGlyph(PieceType type, ChessColor color) {
+  // White: U+2654..2659, black: U+265A..265F, each + VS15.
+  const white = {
+    PieceType.king: '♔\uFE0E',
+    PieceType.queen: '♕\uFE0E',
+    PieceType.rook: '♖\uFE0E',
+    PieceType.bishop: '♗\uFE0E',
+    PieceType.knight: '♘\uFE0E',
+    PieceType.pawn: '♙\uFE0E',
+  };
+  const black = {
+    PieceType.king: '♚\uFE0E',
+    PieceType.queen: '♛\uFE0E',
+    PieceType.rook: '♜\uFE0E',
+    PieceType.bishop: '♝\uFE0E',
+    PieceType.knight: '♞\uFE0E',
+    PieceType.pawn: '♟\uFE0E',
+  };
+  return (color == ChessColor.white ? white : black)[type]!;
+}
+
 /// Flame-based chess game
 class ChessGameFlame extends FlameGame with TapCallbacks {
   ChessGameFlame({
@@ -497,25 +523,6 @@ class ChessGameFlame extends FlameGame with TapCallbacks {
   void _drawPieces(Canvas canvas) {
     final board = engine.getBoardState();
 
-    // White pieces (outlined/hollow) and Black pieces (filled/solid)
-    const whitePieceSymbols = {
-      PieceType.king: '♔',
-      PieceType.queen: '♕',
-      PieceType.rook: '♖',
-      PieceType.bishop: '♗',
-      PieceType.knight: '♘',
-      PieceType.pawn: '♙',
-    };
-
-    const blackPieceSymbols = {
-      PieceType.king: '♚',
-      PieceType.queen: '♛',
-      PieceType.rook: '♜',
-      PieceType.bishop: '♝',
-      PieceType.knight: '♞',
-      PieceType.pawn: '♟',
-    };
-
     for (int i = 0; i < 64; i++) {
       final piece = board.squares[i];
       if (piece == null) continue;
@@ -527,14 +534,11 @@ class ChessGameFlame extends FlameGame with TapCallbacks {
       // If player is black, don't flip (black at bottom)
       final displayRow = displayRowForPlayerPerspective(row, playerColor);
 
-      // Get the correct symbol based on piece color
-      final symbol = piece.color == ChessColor.white
-          ? whitePieceSymbols[piece.type]
-          : blackPieceSymbols[piece.type];
+      final symbol = chessPieceGlyph(piece.type, piece.color);
 
       final textPainter = TextPainter(
         text: TextSpan(
-          text: symbol ?? '?',
+          text: symbol,
           style: TextStyle(
             // Use contrasting colors for visibility on both light and dark squares
             color: piece.color == ChessColor.white
