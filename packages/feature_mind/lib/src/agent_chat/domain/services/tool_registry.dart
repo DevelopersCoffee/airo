@@ -535,8 +535,8 @@ class SocialTool implements Tool {
     switch (intent.type) {
       case IntentType.askImage:
         return const AgentToolResult(
-          route: '/quest/new',
-          message: 'Opening Quest upload for image or document analysis.',
+          route: AssistantRouteNames.askImage,
+          message: 'Opening Ask Image. Choose a picture to ask about.',
         );
       case IntentType.audioScribe:
         return const AgentToolResult(
@@ -672,9 +672,9 @@ class ToolRegistry {
       AgentSkillCard(
         key: 'ask_image',
         title: 'Ask Image',
-        description: 'Analyze images via Quest upload',
+        description: 'Choose a picture and ask about it',
         iconKey: 'image',
-        route: '/quest/new',
+        route: AssistantRouteNames.askImage,
       ),
       AgentSkillCard(
         key: 'audio_scribe',

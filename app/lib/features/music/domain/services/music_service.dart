@@ -61,6 +61,13 @@ class MusicPlayerState extends Equatable {
   final List<MusicTrack> queue;
   final int currentIndex;
 
+  /// True from the moment a track is requested until its audio is ready.
+  final bool isLoading;
+
+  /// Why [currentTrack] is not playing, in words to show the person. Null when
+  /// nothing is wrong.
+  final String? errorMessage;
+
   const MusicPlayerState({
     this.currentTrack,
     this.isPlaying = false,
@@ -68,7 +75,13 @@ class MusicPlayerState extends Equatable {
     this.duration = Duration.zero,
     this.queue = const [],
     this.currentIndex = -1,
+    this.isLoading = false,
+    this.errorMessage,
   });
+
+  bool get hasNext => currentIndex >= 0 && currentIndex < queue.length - 1;
+
+  bool get hasPrevious => currentIndex > 0;
 
   @override
   List<Object?> get props => [
@@ -78,6 +91,8 @@ class MusicPlayerState extends Equatable {
     duration,
     queue,
     currentIndex,
+    isLoading,
+    errorMessage,
   ];
 }
 
@@ -226,6 +241,8 @@ extension MusicPlayerStateCopyWith on MusicPlayerState {
     Duration? duration,
     List<MusicTrack>? queue,
     int? currentIndex,
+    bool? isLoading,
+    String? errorMessage,
   }) {
     return MusicPlayerState(
       currentTrack: currentTrack ?? this.currentTrack,
@@ -234,6 +251,8 @@ extension MusicPlayerStateCopyWith on MusicPlayerState {
       duration: duration ?? this.duration,
       queue: queue ?? this.queue,
       currentIndex: currentIndex ?? this.currentIndex,
+      isLoading: isLoading ?? this.isLoading,
+      errorMessage: errorMessage ?? this.errorMessage,
     );
   }
 }

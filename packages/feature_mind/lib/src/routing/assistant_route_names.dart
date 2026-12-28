@@ -40,6 +40,11 @@ class AssistantRouteNames {
   static const String mobileActions = '$assistant/$mobileActionsSegment';
   static const String calendar = '$assistant/$calendarSegment';
 
+  /// Asking about a picture. The host shell owns the screen (it is the quest
+  /// upload, opened for pictures only), so only shells that mount `/quest`
+  /// may link here; `AssistantSurfacePolicy.showQuestImage` is that gate.
+  static const String askImage = '/quest/new?mode=image';
+
   /// Wellbeing is a destination rather than a tab, so it sits at the root.
   static const String wellbeing = '/wellbeing';
 

@@ -34,6 +34,21 @@ class AiroNetworkImageUrlPolicy {
   static bool accepts(String value) => normalize(value) != null;
 }
 
+/// Builds an image provider that saves downloads to disk.
+typedef AiroPersistentImageProviderBuilder =
+    ImageProvider Function(String url, double scale);
+
+/// Seam through which a shell supplies disk-backed image loading.
+///
+/// core_ui is linked into every flavor, so it does not take on a disk-cache
+/// plugin itself. A shell that already ships one installs it here at startup;
+/// without it, persistent images fall back to the in-memory cache.
+class AiroPersistentImages {
+  const AiroPersistentImages._();
+
+  static AiroPersistentImageProviderBuilder? providerBuilder;
+}
+
 /// Network image that decodes near its rendered size.
 class AiroNetworkImage extends StatelessWidget {
   const AiroNetworkImage({
@@ -52,6 +67,7 @@ class AiroNetworkImage extends StatelessWidget {
     this.maxDecodeDimension = 1024,
     this.scale = 1.0,
     this.resizePolicy,
+    this.persist = false,
   });
 
   final String url;
@@ -73,6 +89,12 @@ class AiroNetworkImage extends StatelessWidget {
   /// When set, wraps the provider in [ResizeImage] with this policy instead of
   /// [ResizeImage.resizeIfNeeded] (exact). Null keeps the historical path.
   final ResizeImagePolicy? resizePolicy;
+
+  /// Keeps the downloaded file between launches when the shell has installed
+  /// [AiroPersistentImages.providerBuilder]. Opt-in, because a list of
+  /// thousands of channel logos would churn a disk cache for little gain.
+  /// The constrained-TV load limiter wins when both apply.
+  final bool persist;
 
   @override
   Widget build(BuildContext context) {
@@ -112,15 +134,26 @@ class AiroNetworkImage extends StatelessWidget {
                 return errorBuilder!(context, error, stackTrace);
               };
 
+        final imageUrl = normalizedUri.toString();
+        final persistentProvider = AiroPersistentImages.providerBuilder;
+        final ImageProvider source;
         if (limiter.maxConcurrent != null) {
-          final provider = AiroThrottledNetworkImage(
-            normalizedUri.toString(),
+          source = AiroThrottledNetworkImage(
+            imageUrl,
             limiter: limiter,
             scale: scale,
           );
-          final ImageProvider imageProvider = resizePolicy != null
+        } else if (persist && persistentProvider != null) {
+          source = persistentProvider(imageUrl, scale);
+        } else {
+          source = NetworkImage(imageUrl, scale: scale);
+        }
+
+        final hasDecodeSize = resolvedWidth != null || resolvedHeight != null;
+        return Image(
+          image: resizePolicy != null && hasDecodeSize
               ? ResizeImage(
-                  provider,
+                  source,
                   width: resolvedWidth,
                   height: resolvedHeight,
                   policy: resizePolicy!,
@@ -128,56 +161,15 @@ class AiroNetworkImage extends StatelessWidget {
               : ResizeImage.resizeIfNeeded(
                   resolvedWidth,
                   resolvedHeight,
-                  provider,
-                );
-          return Image(
-            image: imageProvider,
-            width: width,
-            height: height,
-            fit: fit,
-            alignment: alignment,
-            semanticLabel: semanticLabel,
-            excludeFromSemantics: excludeFromSemantics,
-            filterQuality: filterQuality,
-            loadingBuilder: loadingBuilder,
-            errorBuilder: imageErrorBuilder,
-            frameBuilder: frameBuilder,
-          );
-        }
-
-        if (resizePolicy != null) {
-          return Image(
-            image: ResizeImage(
-              NetworkImage(normalizedUri.toString(), scale: scale),
-              width: resolvedWidth,
-              height: resolvedHeight,
-              policy: resizePolicy!,
-            ),
-            width: width,
-            height: height,
-            fit: fit,
-            alignment: alignment,
-            semanticLabel: semanticLabel,
-            excludeFromSemantics: excludeFromSemantics,
-            filterQuality: filterQuality,
-            loadingBuilder: loadingBuilder,
-            errorBuilder: imageErrorBuilder,
-            frameBuilder: frameBuilder,
-          );
-        }
-
-        return Image.network(
-          normalizedUri.toString(),
+                  source,
+                ),
           width: width,
           height: height,
-          scale: scale,
           fit: fit,
           alignment: alignment,
           semanticLabel: semanticLabel,
           excludeFromSemantics: excludeFromSemantics,
           filterQuality: filterQuality,
-          cacheWidth: resolvedWidth,
-          cacheHeight: resolvedHeight,
           loadingBuilder: loadingBuilder,
           errorBuilder: imageErrorBuilder,
           frameBuilder: frameBuilder,
