@@ -45,6 +45,15 @@ void main() {
       expect(diagnostic.retryEligible, isFalse);
     });
 
+    test('maps HTTP 410 to a non-retryable provider not-found diagnostic', () {
+      final diagnostic = mapper.map(
+        const AiroPlaybackFailureEvent(httpStatusCode: 410),
+      );
+
+      expect(diagnostic.code, AiroPlaybackDiagnosticCode.providerNotFound);
+      expect(diagnostic.retryEligible, isFalse);
+    });
+
     test('maps HTTP 429 to a retryable rate-limit diagnostic', () {
       final diagnostic = mapper.map(
         const AiroPlaybackFailureEvent(httpStatusCode: 429),
