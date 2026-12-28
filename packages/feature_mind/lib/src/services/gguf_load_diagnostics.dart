@@ -1,5 +1,4 @@
 import 'package:core_ai/core_ai.dart';
-import 'package:flutter/foundation.dart';
 
 import 'gguf_load_outcome.dart';
 

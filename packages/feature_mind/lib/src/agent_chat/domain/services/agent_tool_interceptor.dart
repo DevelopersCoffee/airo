@@ -1,4 +1,3 @@
-import 'agent_connector.dart';
 import 'agent_connector_registry.dart';
 
 /// Rule-based interceptor: execution tools run before the LLM.

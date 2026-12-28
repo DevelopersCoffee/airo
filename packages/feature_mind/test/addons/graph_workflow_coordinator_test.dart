@@ -1,7 +1,6 @@
 import 'package:feature_mind/src/addons/built_in_addon_registry.dart';
 import 'package:feature_mind/src/addons/graph_workflow/car_purchase_graph_adapter.dart';
 import 'package:feature_mind/src/addons/graph_workflow/insurance_planner_graph_adapter.dart';
-import 'package:feature_mind/src/addons/graph_workflow/graph_workflow_coordinator.dart';
 import 'package:feature_mind/src/agent_chat/domain/models/chat_entity_graph.dart';
 import 'package:feature_mind/src/agent_chat/domain/services/chat_entity_linker.dart';
 import 'package:flutter_test/flutter_test.dart';
