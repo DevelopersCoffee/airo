@@ -412,6 +412,14 @@ dependencies {
         implementation("com.google.mlkit:genai-prompt:1.0.0")
     }
 
+    // The main manifest names WorkManager's SystemForegroundService, which
+    // platform_downloads runs. That plugin keeps the library to itself, and
+    // genai-prompt stopped bringing it in at 1.0.0, so lint could not find the
+    // class. Same version as packages/platform_downloads/android/build.gradle.
+    if (!isLeanStandaloneVariant && !isTvLikeVariant) {
+        implementation("androidx.work:work-runtime-ktx:2.11.2")
+    }
+
     // LiteRT-LM for local on-device LLM inference. The artifact is published
     // on Google's public Maven repository and is enabled by default; set
     // AIRO_USE_LITERT_STUB=true for a dependency-free validation build.
