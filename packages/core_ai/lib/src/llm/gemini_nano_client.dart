@@ -8,6 +8,7 @@ import 'llm_client.dart';
 import 'llm_config.dart';
 import 'llm_response.dart';
 import '../device/memory_budget_manager.dart';
+import '../runtime/gemini_nano_stream.dart';
 import '../utils/token_counter.dart';
 
 // Re-export memory types for consumers
@@ -238,18 +239,17 @@ class GeminiNanoClient implements LLMClient {
     }
 
     try {
-      // Start streaming generation (method name matches Android plugin)
-      await _channel
-          .invokeMethod('generateContentStream', {'prompt': prompt})
-          .timeout(operationTimeout);
-
-      // Listen to stream
-      await for (final chunk in _eventChannel.receiveBroadcastStream()) {
-        if (chunk is String) {
-          yield chunk;
-        }
+      await for (final text in streamGeminiNanoContent(
+        methodChannel: _channel,
+        eventChannel: _eventChannel,
+        prompt: prompt,
+        idleTimeout: operationTimeout,
+      )) {
+        yield text;
       }
     } on PlatformException catch (e) {
+      yield '[Error: ${e.message}]';
+    } on TimeoutException catch (e) {
       yield '[Error: ${e.message}]';
     }
   }
