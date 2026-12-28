@@ -1,5 +1,3 @@
-import 'package:core_data/core_data.dart';
-import 'package:core_domain/core_domain.dart';
 
 import 'addon_template_catalog.dart';
 

@@ -7,10 +7,8 @@ import '../domain/audio_retention_policy.dart';
 import '../domain/meeting_processing_job.dart';
 import '../domain/speech_language_mode.dart';
 import '../../processing/application/adaptive_processing_planner.dart';
-import '../../processing/application/processing_profile_bridge.dart';
 import '../../processing/domain/processing_plan.dart';
 import '../../processing/domain/processing_profile.dart';
-import 'meeting_processing_progress.dart';
 import 'speech_language_preference.dart';
 
 /// Adapts [MindService.process] (the existing "transcribe → minutes → save"
