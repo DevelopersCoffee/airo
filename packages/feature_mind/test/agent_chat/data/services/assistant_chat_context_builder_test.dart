@@ -17,10 +17,7 @@ void main() {
         contains('You are Airo, the assistant inside the Airo app.'),
       );
       expect(prompt, contains('store study and life progress in LifeTrack'));
-      expect(
-        prompt,
-        contains('avoid acting like you have never heard of Airo'),
-      );
+      expect(prompt, contains('answer from this description'));
     });
 
     test('includes recent conversation context for continuity', () {
@@ -188,6 +185,16 @@ void main() {
       expect(prompt, isNot(contains('7 day')));
       expect(prompt, isNot(contains('7-day')));
       expect(prompt, contains('superseded'));
+    });
+
+    test('leaves general questions answerable', () {
+      final prompt = builder.buildSystemPrompt(
+        currentUserPrompt: 'What is the capital of Japan?',
+        history: const [],
+      );
+
+      expect(prompt, contains('general knowledge'));
+      expect(prompt, isNot(contains('stay grounded in these capabilities')));
     });
 
     test('rebuildForBudget keeps identity and drops older history', () {

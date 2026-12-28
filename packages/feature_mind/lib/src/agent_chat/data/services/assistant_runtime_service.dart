@@ -725,7 +725,10 @@ class AssistantRuntimeService {
         final response = _nonEmptyOrUnavailable(
           runtimeId,
           await (_generateGeminiNanoTextOverride?.call(fullPrompt) ??
-              _geminiNano.generateContentStrict(fullPrompt)),
+              _geminiNano.generateContentStrict(
+                fullPrompt,
+                maxOutputTokens: maxOutputTokens,
+              )),
           geminiNanoInitializationFailedMessage,
         );
         _emitResponseTrace(runtimeId, response, detail: 'generateText');
@@ -921,6 +924,7 @@ class AssistantRuntimeService {
         ) ??
         _geminiNano.generateContentStreamStrict(
           _withSystemPrompt(constrainedPrompt, systemPrompt),
+          maxOutputTokens: maxOutputTokens,
         );
     try {
       await for (final chunk in stream) {

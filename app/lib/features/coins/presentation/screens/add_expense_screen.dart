@@ -47,6 +47,8 @@ class AddExpenseScreen extends ConsumerStatefulWidget {
 
 class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _categoryKey = GlobalKey();
+  final _accountKey = GlobalKey();
   final _descriptionController = TextEditingController();
   final _amountController = TextEditingController();
   final _notesController = TextEditingController();
@@ -223,6 +225,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               const SizedBox(height: 16),
 
               _CategorySelector(
+                key: _categoryKey,
                 categories: categories
                     .where(
                       (category) => _transactionType == TransactionType.income
@@ -244,6 +247,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               const SizedBox(height: 16),
 
               _AccountSelector(
+                key: _accountKey,
                 accountsAsync: accountsAsync,
                 selectedAccountId: _selectedAccountId,
                 errorText: _accountError,
@@ -323,8 +327,22 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     }
   }
 
+  void _scrollTo(BuildContext? target) {
+    if (target == null) return;
+    // Center it, so a message under the choice is on screen too.
+    Scrollable.ensureVisible(
+      target,
+      alignment: 0.5,
+      duration: const Duration(milliseconds: 250),
+    );
+  }
+
   void _saveExpense() {
-    if (!_formKey.currentState!.validate()) return;
+    final invalidFields = _formKey.currentState!.validateGranularly();
+    if (invalidFields.isNotEmpty) {
+      _scrollTo(invalidFields.first.context);
+      return;
+    }
     final hasSelectionErrors =
         _selectedCategoryId == null || _selectedAccountId == null;
     if (hasSelectionErrors) {
@@ -334,6 +352,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             : null;
         _accountError = _selectedAccountId == null ? 'Choose who paid' : null;
       });
+      // The message sits next to the choice, which can be off screen.
+      _scrollTo(
+        (_selectedCategoryId == null ? _categoryKey : _accountKey)
+            .currentContext,
+      );
       return;
     }
 
@@ -735,6 +758,7 @@ class _CategorySelector extends StatelessWidget {
   final ValueChanged<String> onSelected;
 
   const _CategorySelector({
+    super.key,
     required this.categories,
     required this.selectedCategoryId,
     required this.errorText,
@@ -778,6 +802,7 @@ class _AccountSelector extends StatelessWidget {
   final ValueChanged<String> onSelected;
 
   const _AccountSelector({
+    super.key,
     required this.accountsAsync,
     required this.selectedAccountId,
     required this.errorText,

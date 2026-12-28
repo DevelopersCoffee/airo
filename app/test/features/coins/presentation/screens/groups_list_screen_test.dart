@@ -2,6 +2,7 @@ import 'package:airo_app/features/coins/application/providers/cloud_mode_provide
 import 'package:airo_app/features/coins/application/providers/coins_currency_provider.dart';
 import 'package:airo_app/features/coins/application/providers/coins_identity_provider.dart';
 import 'package:airo_app/features/coins/application/providers/group_providers.dart';
+import 'package:airo_app/features/coins/application/providers/settlement_providers.dart';
 import 'package:airo_app/features/coins/presentation/screens/groups_list_screen.dart';
 import 'package:core_app_shell/core_app_shell.dart';
 import 'package:feature_coins_core/feature_coins_core.dart';
@@ -43,42 +44,59 @@ void main() {
   });
 
   testWidgets('renders group cards with currency labels', (tester) async {
+    // The groups stream carries no members, as in the real repository.
     final group = Group(
       id: 'trip',
       name: 'Weekend trip',
       creatorId: 'local_user',
-      members: [
-        GroupMember(
-          id: 'm1',
-          groupId: 'trip',
-          userId: 'local_user',
-          displayName: 'You',
-          joinedAt: DateTime(2026, 10, 6),
-        ),
-        GroupMember(
-          id: 'm2',
-          groupId: 'trip',
-          userId: 'friend',
-          displayName: 'Friend',
-          joinedAt: DateTime(2026, 10, 6),
-        ),
-      ],
       createdAt: DateTime(2026, 10, 6),
     );
-    final repository = FakeGroupRepository(allGroups: [group]);
+    final repository = FakeGroupRepository(
+      allGroups: [group],
+      membersByGroup: {
+        'trip': [
+          GroupMember(
+            id: 'm1',
+            groupId: 'trip',
+            userId: 'local_user',
+            displayName: 'You',
+            joinedAt: DateTime(2026, 10, 6),
+          ),
+          GroupMember(
+            id: 'm2',
+            groupId: 'trip',
+            userId: 'friend',
+            displayName: 'Friend',
+            joinedAt: DateTime(2026, 10, 6),
+          ),
+        ],
+      },
+    );
 
     await tester.pumpWidget(
       _host(
         repository: repository,
         prefs: prefs,
         cloudState: const CoinsCloudModeState(mode: CoinsStorageMode.local),
+        netBalances: const {'local_user': -5050, 'friend': 5050},
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Weekend trip'), findsOneWidget);
     expect(find.text('2 members'), findsOneWidget);
-    expect(find.textContaining(r'$0.00'), findsOneWidget);
+    expect(find.text(r'$50.50'), findsOneWidget);
+    expect(find.text('you owe'), findsOneWidget);
+  });
+
+  testWidgets('renders before the cloud mode has loaded', (tester) async {
+    await tester.pumpWidget(
+      _host(repository: FakeGroupRepository(), prefs: prefs, cloudState: null),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Local-first mode'), findsOneWidget);
   });
 
   testWidgets('opens the create-group dialog from the app bar actions', (
@@ -105,7 +123,8 @@ void main() {
 Widget _host({
   required FakeGroupRepository repository,
   required SharedPreferences prefs,
-  required CoinsCloudModeState cloudState,
+  required CoinsCloudModeState? cloudState,
+  Map<String, int> netBalances = const {},
 }) {
   return ProviderScope(
     overrides: [
@@ -114,6 +133,17 @@ Widget _host({
         CurrencyFormatter.fromCode('USD'),
       ),
       groupRepositoryProvider.overrideWithValue(repository),
+      groupBalanceSummaryProvider.overrideWith(
+        (ref, groupId) async => BalanceSummary(
+          groupId: groupId,
+          netBalances: netBalances,
+          debts: const [],
+          simplifiedDebts: const [],
+          totalExpensesCents: 0,
+          totalSettlementsCents: 0,
+          calculatedAt: DateTime(2026, 12, 28),
+        ),
+      ),
       coinsIdentityProvider.overrideWithValue(_LocalIdentity()),
       coinsCloudModeControllerProvider.overrideWith(
         (ref) => _FixedCloudController(cloudState),
@@ -138,8 +168,11 @@ class _LocalIdentity implements CoinsIdentity {
 }
 
 class _FixedCloudController extends CoinsCloudModeController {
-  _FixedCloudController(CoinsCloudModeState initial) : super(_LocalIdentity()) {
-    state = AsyncValue.data(initial);
+  _FixedCloudController(CoinsCloudModeState? initial)
+    : super(_LocalIdentity()) {
+    state = initial == null
+        ? const AsyncValue.loading()
+        : AsyncValue.data(initial);
   }
 
   @override

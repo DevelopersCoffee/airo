@@ -68,6 +68,10 @@ void main() {
   testWidgets('surfaces finance-focused entry aids and inline errors', (
     tester,
   ) async {
+    // Short enough that the account choice starts off screen.
+    tester.view.physicalSize = const Size(400, 420);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -100,10 +104,23 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(0), '850');
     await tester.enterText(find.byType(TextFormField).at(1), 'Dinner');
     await tester.tap(find.text('Save'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('Choose a category'), findsOneWidget);
     expect(find.text('Choose who paid'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Food'));
+    await tester.tap(find.text('Food'));
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, 2000),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Choose who paid').hitTestable(), findsNothing);
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose who paid').hitTestable(), findsOneWidget);
   });
 
   testWidgets('prefills an expense from a quick-add draft', (tester) async {
