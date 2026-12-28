@@ -208,6 +208,8 @@ class _TvPlaylistUrlDialogState extends ConsumerState<TvPlaylistUrlDialog> {
                     ],
                     if (_isSaving) ...[
                       const SizedBox(height: AiroSpacing.md),
+                      const Text('Loading playlist...'),
+                      const SizedBox(height: AiroSpacing.sm),
                       const LinearProgressIndicator(),
                     ],
                   ],

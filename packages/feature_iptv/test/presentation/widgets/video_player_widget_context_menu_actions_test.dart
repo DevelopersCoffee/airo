@@ -208,7 +208,7 @@ void main() {
       expect(find.textContaining('token=abc123'), findsNothing);
       expect(find.textContaining('/secret/path'), findsNothing);
       expect(find.text('Video codec: h264'), findsOneWidget);
-      expect(find.text('Resolution: 1920x1080'), findsOneWidget);
+      expect(find.text('Resolution: 1080p'), findsOneWidget);
       expect(find.text('Frame rate: 25.00 fps'), findsOneWidget);
       expect(find.text('Dropped frames: 31'), findsOneWidget);
       expect(find.text('Audio codec: aac'), findsOneWidget);
