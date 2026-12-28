@@ -354,6 +354,29 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
     }
 
     /**
+     * Builds a request that may reply with up to [maxOutputTokens].
+     *
+     * Left unset, the model applies its own default, which cut replies off at
+     * 32 tokens on a Pixel 9. Prompt and reply share one context window, so the
+     * limit is lowered to what the prompt leaves free.
+     */
+    private suspend fun buildRequest(prompt: String, maxOutputTokens: Int?): GenerateContentRequest {
+        val plain = GenerateContentRequest.Builder(TextPart(prompt)).build()
+        if (maxOutputTokens == null) return plain
+
+        val model = generativeModel ?: return plain
+        val free = model.getTokenLimit() - model.countTokens(plain).totalTokens
+        // A full window is the model's to report; a limit below 1 is invalid.
+        if (free < 1) return plain
+
+        val limit = minOf(maxOutputTokens, free)
+        Log.d(TAG, "Reply limit: $limit tokens")
+        return GenerateContentRequest.Builder(TextPart(prompt))
+            .apply { this.maxOutputTokens = limit }
+            .build()
+    }
+
+    /**
      * Generate content using Gemini Nano (non-streaming)
      */
     private fun generateContent(call: MethodCall, result: MethodChannel.Result) {
@@ -370,8 +393,7 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
 
                 Log.d(TAG, "Generating content for prompt: ${prompt.take(50)}...")
 
-                // Build the request
-                val request = GenerateContentRequest.Builder(TextPart(prompt)).build()
+                val request = buildRequest(prompt, call.argument<Int>("maxOutputTokens"))
 
                 // Generate content using ML Kit - generateContent is a suspend function
                 val response = generativeModel!!.generateContent(request)
@@ -407,8 +429,7 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
 
                 Log.d(TAG, "Starting streaming generation for: ${prompt.take(50)}...")
 
-                // Build the request
-                val request = GenerateContentRequest.Builder(TextPart(prompt)).build()
+                val request = buildRequest(prompt, call.argument<Int>("maxOutputTokens"))
 
                 var fullResponse = ""
 

@@ -25,6 +25,7 @@ class _FakeNanoPlugin {
   final TestDefaultBinaryMessenger messenger;
   final Future<void> Function(_FakeNanoPlugin plugin)? generate;
   bool hasListener = false;
+  Object? lastArguments;
 
   void chunk(String text) => _send(_codec.encodeSuccessEnvelope(text));
   void error(String message) => _send(
@@ -40,7 +41,10 @@ class _FakeNanoPlugin {
   }
 
   Future<Object?> _onMethodCall(MethodCall call) async {
-    if (call.method == 'generateContentStream') await generate?.call(this);
+    if (call.method == 'generateContentStream') {
+      lastArguments = call.arguments;
+      await generate?.call(this);
+    }
     return true;
   }
 
@@ -85,6 +89,19 @@ void main() {
       'Hel',
       'Hello',
     ]);
+  });
+
+  test('asks for a reply length only when the caller sets one', () async {
+    final fake = plugin(hello);
+    final service = await readyService();
+
+    await service
+        .generateContentStreamStrict('hi', maxOutputTokens: 900)
+        .drain<void>();
+    expect(fake.lastArguments, {'prompt': 'hi', 'maxOutputTokens': 900});
+
+    await service.generateContentStreamStrict('hi').drain<void>();
+    expect(fake.lastArguments, {'prompt': 'hi'});
   });
 
   test('a second reply streams after the first', () async {

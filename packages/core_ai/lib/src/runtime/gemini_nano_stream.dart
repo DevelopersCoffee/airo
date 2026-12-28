@@ -18,6 +18,7 @@ Stream<String> streamGeminiNanoContent({
   required MethodChannel methodChannel,
   required EventChannel eventChannel,
   required String prompt,
+  int? maxOutputTokens,
   required Duration idleTimeout,
 }) {
   late final StreamController<String> controller;
@@ -60,7 +61,10 @@ Stream<String> streamGeminiNanoContent({
       // Success is signalled by the end of the event stream; only a failure to
       // generate has to be picked up from the method call itself.
       methodChannel
-          .invokeMethod<void>('generateContentStream', {'prompt': prompt})
+          .invokeMethod<void>('generateContentStream', {
+            'prompt': prompt,
+            'maxOutputTokens': ?maxOutputTokens,
+          })
           .then<void>(
             (_) {},
             onError: (Object error, StackTrace stackTrace) =>

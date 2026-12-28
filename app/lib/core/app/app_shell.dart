@@ -186,7 +186,19 @@ class AppShell extends ConsumerWidget {
         }
         _goToTab(ref, navigationShell, AppNavigationTab.coins.index);
       },
-      child: applyShellTheme(withSystemBars(scaffold, fullscreen: false)),
+      // Each branch's own Navigator reports that it has nothing to pop, which
+      // would undo the PopScope above: Android then closes the app itself.
+      child: NotificationListener<NavigationNotification>(
+        onNotification: (notification) {
+          if (notification.canHandlePop ||
+              currentTab == AppNavigationTab.coins) {
+            return false;
+          }
+          const NavigationNotification(canHandlePop: true).dispatch(context);
+          return true;
+        },
+        child: applyShellTheme(withSystemBars(scaffold, fullscreen: false)),
+      ),
     );
   }
 

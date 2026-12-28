@@ -6,6 +6,7 @@ import '../../application/services/coins_platform_support.dart';
 import '../../application/services/coins_invite_link_service.dart';
 import '../../domain/entities/group.dart';
 import '../../application/providers/group_providers.dart';
+import '../../application/providers/settlement_providers.dart';
 import 'group_detail_super_app.dart';
 
 /// Groups List Screen
@@ -365,10 +366,10 @@ class _CloudModeCard extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            if (state?.userLabel != 'Not signed in') ...[
+            if (state != null && state.userLabel != 'Not signed in') ...[
               const SizedBox(height: 8),
               Text(
-                state!.userLabel,
+                state.userLabel,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.primary,
                 ),
@@ -484,7 +485,11 @@ class _GroupCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     final formatter = ref.watch(coinsCurrencyFormatterProvider);
+    // The groups stream carries no members, so count them from their own.
+    final memberCount = ref.watch(groupMembersProvider(group.id)).value?.length;
+    final balance = ref.watch(myGroupBalanceProvider(group.id)).value;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
@@ -526,30 +531,35 @@ class _GroupCard extends ConsumerWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      '${group.memberCount} members',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    if (memberCount != null)
+                      Text(
+                        memberCount == 1 ? '1 member' : '$memberCount members',
+                        style: theme.textTheme.bodySmall,
+                      ),
                   ],
                 ),
               ),
 
-              // Balance (placeholder)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    formatter.formatCents(0),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleMedium?.copyWith(color: Colors.green),
-                  ),
-                  Text(
-                    'you are owed',
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                ],
-              ),
+              if (balance == 0)
+                Text('Settled up', style: theme.textTheme.labelSmall)
+              else if (balance != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      formatter.formatCents(balance.abs()),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: balance > 0
+                            ? Colors.green
+                            : theme.colorScheme.error,
+                      ),
+                    ),
+                    Text(
+                      balance > 0 ? 'you are owed' : 'you owe',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
 
               const Icon(Icons.chevron_right),
             ],

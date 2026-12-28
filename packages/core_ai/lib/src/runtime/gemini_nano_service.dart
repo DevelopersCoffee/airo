@@ -167,7 +167,13 @@ class GeminiNanoService {
   ///
   /// Use this for model-runtime routing where unavailable runtimes must be
   /// reported explicitly instead of being mistaken for real LLM output.
-  Future<String> generateContentStrict(String prompt) async {
+  ///
+  /// Without [maxOutputTokens] the model stops at its own default, which can be
+  /// as short as one sentence.
+  Future<String> generateContentStrict(
+    String prompt, {
+    int? maxOutputTokens,
+  }) async {
     if (kIsWeb) {
       throw UnsupportedError('Gemini Nano is not available on web.');
     }
@@ -177,7 +183,10 @@ class GeminiNanoService {
     }
 
     final String? response = await _channel
-        .invokeMethod('generateContent', {'prompt': prompt})
+        .invokeMethod('generateContent', {
+          'prompt': prompt,
+          'maxOutputTokens': ?maxOutputTokens,
+        })
         .timeout(operationTimeout);
     return response ?? '';
   }
@@ -210,7 +219,10 @@ class GeminiNanoService {
   }
 
   /// Streaming generation without substituting canned fallback responses.
-  Stream<String> generateContentStreamStrict(String prompt) async* {
+  Stream<String> generateContentStreamStrict(
+    String prompt, {
+    int? maxOutputTokens,
+  }) async* {
     if (kIsWeb) {
       throw UnsupportedError('Gemini Nano is not available on web.');
     }
@@ -219,15 +231,17 @@ class GeminiNanoService {
       throw StateError('Gemini Nano is not initialized.');
     }
 
-    yield* _streamContent(prompt);
+    yield* _streamContent(prompt, maxOutputTokens: maxOutputTokens);
   }
 
-  Stream<String> _streamContent(String prompt) => streamGeminiNanoContent(
-    methodChannel: _channel,
-    eventChannel: _eventChannel,
-    prompt: prompt,
-    idleTimeout: operationTimeout,
-  );
+  Stream<String> _streamContent(String prompt, {int? maxOutputTokens}) =>
+      streamGeminiNanoContent(
+        methodChannel: _channel,
+        eventChannel: _eventChannel,
+        prompt: prompt,
+        maxOutputTokens: maxOutputTokens,
+        idleTimeout: operationTimeout,
+      );
 
   /// Fallback response for web platform
   String _getWebFallbackResponse(String prompt) {
