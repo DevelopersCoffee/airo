@@ -16,6 +16,7 @@ import "package:platform_media/platform_media.dart";
 import 'package:platform_device_profile/platform_device_profile.dart';
 import "package:platform_playlist/platform_playlist.dart";
 import "package:platform_playlist_import/platform_playlist_import.dart";
+import '../content_load_tracker.dart';
 import '../content_source_store.dart';
 import '../source_stream_headers.dart';
 import '../mutable_xmltv_compact_epg_repository.dart';
@@ -301,6 +302,13 @@ Duration? surfaceChannelFailureInsteadOfRetrying(
   Object error,
 ) => null;
 
+/// Progress of the channel-library load, for the loading screens.
+final channelLoadTrackerProvider = Provider<ContentLoadTracker>((ref) {
+  final tracker = ContentLoadTracker();
+  ref.onDispose(tracker.dispose);
+  return tracker;
+});
+
 /// All runtime channels. Live TV always merges every configured M3U, Xtream,
 /// and Stalker source together with the public catalog/legacy fallback -- no
 /// source is exclusive and none gates the others out.
@@ -415,12 +423,14 @@ final configuredM3uChannelsProvider = FutureProvider<List<IPTVChannel>>((
   return _loadConfiguredM3uChannels(
     configs,
     ref.read(m3uSourceParserFactoryProvider),
+    ref.read(channelLoadTrackerProvider),
   );
 }, retry: surfaceChannelFailureInsteadOfRetrying);
 
 Future<List<IPTVChannel>> _loadConfiguredM3uChannels(
   List<ContentSourceConfig> configs,
-  M3uSourceParserFactory parserFactory, {
+  M3uSourceParserFactory parserFactory,
+  ContentLoadTracker loadTracker, {
   bool forceRefresh = false,
 }) async {
   final m3uConfigs = configs
@@ -430,14 +440,19 @@ Future<List<IPTVChannel>> _loadConfiguredM3uChannels(
 
   final channels = <IPTVChannel>[];
   var failedSources = 0;
-  for (final config in m3uConfigs) {
+  for (final (index, config) in m3uConfigs.indexed) {
     final parser = parserFactory(config.id);
+    final position = ContentLoadProgress.position(index, m3uConfigs.length);
+    final load = loadTracker.begin();
     try {
       if (parser.getPlaylistUrl() != config.url) {
         await parser.setPlaylistUrl(config.url);
       }
       final outcome = await parser.fetchPlaylistOutcome(
         forceRefresh: forceRefresh,
+        onProgress: (progress) => load.report(
+          ContentLoadProgress.playlist(progress, position: position),
+        ),
       );
       channels.addAll(
         applySourceStreamHeadersToAll(
@@ -458,6 +473,8 @@ Future<List<IPTVChannel>> _loadConfiguredM3uChannels(
       // continue loading the remaining configured sources.
       failedSources++;
       debugPrint('[Provider] M3U source ${config.id} could not be refreshed.');
+    } finally {
+      load.end();
     }
   }
   if (channels.isEmpty && failedSources == m3uConfigs.length) {
@@ -524,6 +541,7 @@ final configuredXtreamChannelsProvider = FutureProvider<List<IPTVChannel>>((
     dio: ref.read(dioProvider),
     epgRepository: ref.read(compactEpgRepositoryProvider),
     healthTracker: ref.read(providerHealthTrackerProvider),
+    loadTracker: ref.read(channelLoadTrackerProvider),
   );
 }, retry: surfaceChannelFailureInsteadOfRetrying);
 
@@ -533,6 +551,7 @@ Future<List<IPTVChannel>> _loadConfiguredXtreamChannels(
   required Dio dio,
   required CompactEpgRepository epgRepository,
   required ProviderHealthTracker healthTracker,
+  required ContentLoadTracker loadTracker,
 }) async {
   final xtreamConfigs = configs
       .where((source) => source.kind == ContentSourceKind.xtream)
@@ -540,7 +559,7 @@ Future<List<IPTVChannel>> _loadConfiguredXtreamChannels(
   if (xtreamConfigs.isEmpty) return const [];
   final channels = <IPTVChannel>[];
   var failedSources = 0;
-  for (final config in xtreamConfigs) {
+  for (final (index, config) in xtreamConfigs.indexed) {
     final secret = await credentials.read(
       ContentSourceCredentialRef(config.id),
     );
@@ -548,6 +567,8 @@ Future<List<IPTVChannel>> _loadConfiguredXtreamChannels(
       failedSources++;
       continue;
     }
+    final load = loadTracker.begin()
+      ..report(_providerProgress(index, xtreamConfigs.length));
     try {
       final client = XtreamClient(
         dio: dio,
@@ -584,6 +605,8 @@ Future<List<IPTVChannel>> _loadConfiguredXtreamChannels(
       debugPrint(
         '[Provider] Xtream source ${config.id} could not be refreshed.',
       );
+    } finally {
+      load.end();
     }
   }
   if (channels.isEmpty && failedSources == xtreamConfigs.length) {
@@ -591,6 +614,15 @@ Future<List<IPTVChannel>> _loadConfiguredXtreamChannels(
   }
   return channels;
 }
+
+/// Provider APIs answer in several small requests with no overall size, so
+/// only the position among the configured providers is known.
+ContentLoadProgress _providerProgress(int index, int count) =>
+    ContentLoadProgress(
+      label:
+          'Loading channels from provider'
+          '${ContentLoadProgress.position(index, count)}...',
+    );
 
 /// Loads every configured Stalker source, mirroring
 /// [configuredM3uChannelsProvider] and [configuredXtreamChannelsProvider]:
@@ -607,7 +639,9 @@ final configuredStalkerChannelsProvider = FutureProvider<List<IPTVChannel>>((
   final loader = ref.read(stalkerSourceLoaderProvider);
   final channels = <IPTVChannel>[];
   var failedSources = 0;
-  for (final config in stalkerConfigs) {
+  for (final (index, config) in stalkerConfigs.indexed) {
+    final load = ref.read(channelLoadTrackerProvider).begin()
+      ..report(_providerProgress(index, stalkerConfigs.length));
     try {
       final loaded = await loader(config);
       channels.addAll(
@@ -621,6 +655,8 @@ final configuredStalkerChannelsProvider = FutureProvider<List<IPTVChannel>>((
       debugPrint(
         '[Provider] Stalker source ${config.id} could not be refreshed.',
       );
+    } finally {
+      load.end();
     }
   }
   if (channels.isEmpty && failedSources == stalkerConfigs.length) {
@@ -935,8 +971,10 @@ final addToRecentlyWatchedProvider = FutureProvider.family<void, IPTVChannel>((
 });
 
 /// Removes one channel from Continue Watching / recently watched (local only).
-final removeFromRecentlyWatchedProvider =
-    FutureProvider.family<void, String>((ref, channelId) async {
+final removeFromRecentlyWatchedProvider = FutureProvider.family<void, String>((
+  ref,
+  channelId,
+) async {
   final storage = ref.watch(recentlyWatchedStorageProvider);
   await storage.removeFromRecent(channelId);
   ref.invalidate(recentlyWatchedChannelsProvider);

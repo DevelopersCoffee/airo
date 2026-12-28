@@ -2,48 +2,62 @@ import 'music_service.dart';
 
 /// Simple music track service with sample tracks
 class MusicTrackService {
-  /// Get sample tracks with direct stream URLs
+  static const _artist = 'Kevin MacLeod';
+  static const _streamBase =
+      'https://incompetech.com/music/royalty-free/mp3-royaltyfree';
+
+  /// CC BY 4.0 lets the app stream these tracks as long as it shows this.
+  static const _credit = TrackCredit(
+    author: _artist,
+    licenseName: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    sourceUrl: 'https://incompetech.com/',
+  );
+
+  /// Openly licensed sample tracks. Ids are the recordings' ISRCs; file names
+  /// come from https://incompetech.com/music/royalty-free/pieces.json, because
+  /// some differ from the title.
   static Future<List<MusicTrack>> getSampleTracks() async {
-    return [
+    return const [
       MusicTrack(
-        id: '1',
-        title: 'Blinding Lights',
-        artist: 'The Weeknd',
-        albumArt: null, // No internet, use null for local fallback
-        duration: const Duration(minutes: 3, seconds: 20),
-        streamUrl: 'https://songspk.com.se/files/download/id/114064',
+        id: 'USUAN2300003',
+        title: 'Morning',
+        artist: _artist,
+        duration: Duration(minutes: 2, seconds: 33),
+        streamUrl: '$_streamBase/Morning.mp3',
+        credit: _credit,
       ),
       MusicTrack(
-        id: '2',
-        title: 'Shape of You',
-        artist: 'Ed Sheeran',
-        albumArt: null,
-        duration: const Duration(minutes: 3, seconds: 53),
-        streamUrl: 'https://songspk.com.se/files/download/id/114064',
+        id: 'USUAN2300002',
+        title: 'Evening',
+        artist: _artist,
+        duration: Duration(minutes: 3, seconds: 6),
+        streamUrl: '$_streamBase/Evening.mp3',
+        credit: _credit,
       ),
       MusicTrack(
-        id: '3',
-        title: 'Someone You Loved',
-        artist: 'Lewis Capaldi',
-        albumArt: null,
-        duration: const Duration(minutes: 3, seconds: 2),
-        streamUrl: 'https://songspk.com.se/files/download/id/114064',
+        id: 'USUAN1800008',
+        title: 'Almost New',
+        artist: _artist,
+        duration: Duration(minutes: 3, seconds: 23),
+        streamUrl: '$_streamBase/Almost%20New.mp3',
+        credit: _credit,
       ),
       MusicTrack(
-        id: '4',
-        title: 'Perfect',
-        artist: 'Ed Sheeran',
-        albumArt: null,
-        duration: const Duration(minutes: 4, seconds: 23),
-        streamUrl: 'https://songspk.com.se/files/download/id/114064',
+        id: 'USUAN1800004',
+        title: 'Getting it Done',
+        artist: _artist,
+        duration: Duration(minutes: 3, seconds: 30),
+        streamUrl: '$_streamBase/Getting%20it%20Done.mp3',
+        credit: _credit,
       ),
       MusicTrack(
-        id: '5',
-        title: 'Thinking Out Loud',
-        artist: 'Ed Sheeran',
-        albumArt: null,
-        duration: const Duration(minutes: 4, seconds: 41),
-        streamUrl: 'https://songspk.com.se/files/download/id/114064',
+        id: 'USUAN1800019',
+        title: 'Dream Catcher',
+        artist: _artist,
+        duration: Duration(minutes: 6, seconds: 17),
+        streamUrl: '$_streamBase/Dream%20Catcher.mp3',
+        credit: _credit,
       ),
     ];
   }

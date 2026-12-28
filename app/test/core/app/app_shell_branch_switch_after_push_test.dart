@@ -1,5 +1,7 @@
 import 'package:airo_app/core/app/app_shell.dart';
+import 'package:feature_iptv/feature_iptv.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -155,6 +157,54 @@ void main() {
       expect(find.widgetWithText(AppBar, 'Profile'), findsNothing);
     },
   );
+
+  testWidgets('Back returns to Coins from another tab, then leaves the app', (
+    tester,
+  ) async {
+    final exits = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') exits.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    for (final tab in ['/music', '/iptv']) {
+      await pumpShellRoute(tester, initialLocation: tab);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Money body'), findsOneWidget, reason: tab);
+      expect(exits, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    await pumpShellRoute(tester, initialLocation: '/money');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(exits, hasLength(1));
+  });
+
+  testWidgets('leaving fullscreen sends light status bar icons again', (
+    tester,
+  ) async {
+    await pumpShellRoute(tester, initialLocation: '/money');
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AppShell)),
+    );
+    final normal = SystemChrome.latestStyle;
+
+    container.read(isFullscreenModeProvider.notifier).state = true;
+    await tester.pumpAndSettle();
+    final fullscreen = SystemChrome.latestStyle;
+    expect(fullscreen?.statusBarIconBrightness, Brightness.light);
+    expect(fullscreen, isNot(normal), reason: 'equal styles are not resent');
+
+    container.read(isFullscreenModeProvider.notifier).state = false;
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle, normal);
+  });
 }
 
 class _ShellBodyScreen extends StatelessWidget {

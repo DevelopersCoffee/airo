@@ -1,6 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:airo_app/core/routing/app_router.dart';
+import 'package:airo_app/features/coins/application/providers/dashboard_providers.dart';
 import 'package:airo_app/main.dart';
 import 'package:core_data/core_data.dart';
 import 'package:feature_coin/feature_coin.dart';
@@ -25,6 +26,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          // The real dashboard leaves Drift stream timers behind at teardown.
+          dashboardDataProvider.overrideWith(
+            (ref) async => const DashboardData(),
+          ),
           screenSecurityProvider.overrideWithValue(
             VaultScreenSecurity(
               enableProtection: () async {},

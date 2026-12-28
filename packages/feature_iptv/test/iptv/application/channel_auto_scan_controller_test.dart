@@ -121,6 +121,39 @@ void main() {
     },
   );
 
+  test('a playback failure outranks an address that answers', () async {
+    final transport = _FakeProbeTransport({
+      'dead': const StreamProbeHttpResponse(statusCode: 200),
+    });
+    final controller = ChannelAutoScanController(
+      probe: StreamAvailabilityProbe(transport: transport),
+    );
+    addTearDown(controller.dispose);
+    StreamAvailability? dot() =>
+        controller.state.availabilityByChannelId['dead'];
+    Future<void> scan() => controller.start(
+      scopeId: 'all',
+      channels: [_channel('dead')],
+      currentPlayingChannelId: 'dead',
+      maxConcurrentRequests: 1,
+    );
+
+    await scan();
+    expect(dot(), StreamAvailability.available);
+
+    controller.recordPlayback('dead', played: false);
+    await pumpEventQueue();
+    expect(dot(), StreamAvailability.playbackFailed);
+    expect(controller.state.unavailableCount, 0, reason: 'still selectable');
+
+    await scan();
+    expect(dot(), StreamAvailability.playbackFailed);
+
+    controller.recordPlayback('dead', played: true);
+    await pumpEventQueue();
+    expect(dot(), StreamAvailability.available);
+  });
+
   test('keeps removal scoped to the filter that was scanned', () async {
     final controller = ChannelAutoScanController(
       probe: StreamAvailabilityProbe(

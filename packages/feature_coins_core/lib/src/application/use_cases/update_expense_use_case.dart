@@ -33,8 +33,10 @@ class UpdateExpenseUseCase {
       return (data: null, error: 'Description is required');
     }
 
-    final amountCents = params.amountCents ?? existing.amountCents;
-    if (amountCents <= 0) {
+    // Expenses are stored as negative amounts; callers pass the size only.
+    final type = params.type ?? existing.type;
+    final amountCents = (params.amountCents ?? existing.amountCents).abs();
+    if (amountCents == 0) {
       return (data: null, error: 'Amount must be greater than zero');
     }
 
@@ -42,8 +44,8 @@ class UpdateExpenseUseCase {
     final updated = Transaction(
       id: existing.id,
       description: description.trim(),
-      amountCents: amountCents,
-      type: params.type ?? existing.type,
+      amountCents: type == TransactionType.expense ? -amountCents : amountCents,
+      type: type,
       categoryId: params.categoryId ?? existing.categoryId,
       accountId: params.accountId ?? existing.accountId,
       transactionDate: params.transactionDate ?? existing.transactionDate,

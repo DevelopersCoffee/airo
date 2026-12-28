@@ -45,11 +45,12 @@ class CoinsCurrencyNotifier extends StateNotifier<CoinsCurrencyState> {
     }
 
     final locale = PlatformDispatcher.instance.locale.toString();
-    final timeZone = DateTime.now().timeZoneName;
+    final now = DateTime.now();
     final resolved = CoinsCurrencyDefaults.resolve(
       userSelectedCode: null,
       platformLocale: locale,
-      timeZoneName: timeZone,
+      timeZoneName: now.timeZoneName,
+      timeZoneOffset: now.timeZoneOffset,
     );
     state = CoinsCurrencyState(currencyCode: resolved, userSelected: false);
   }

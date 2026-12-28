@@ -22,11 +22,15 @@ abstract final class CoinsAmountInput {
   }
 
   static String _normalizeDecimalSeparators(String value) {
-    final lastComma = value.lastIndexOf(',');
-    final lastDot = value.lastIndexOf('.');
-    if (lastComma > lastDot) {
+    // A comma is a decimal separator only when it is the last separator and one
+    // or two digits follow it (300,50 or 1.234,56). Otherwise it groups digits,
+    // including the Indian style: 12,500 and 1,25,000.
+    final commaDecimal = RegExp(r'^[\d.]*,\d{1,2}$').hasMatch(value);
+    if (commaDecimal) {
       return value.replaceAll('.', '').replaceAll(',', '.');
     }
-    return value.replaceAll(',', '');
+    final withoutCommas = value.replaceAll(',', '');
+    final dotCount = '.'.allMatches(withoutCommas).length;
+    return dotCount > 1 ? withoutCommas.replaceAll('.', '') : withoutCommas;
   }
 }

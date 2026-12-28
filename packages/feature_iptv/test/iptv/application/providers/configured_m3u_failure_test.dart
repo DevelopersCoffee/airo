@@ -60,6 +60,45 @@ void main() {
   });
 
   test(
+    'reports each playlist download by position and clears at the end',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          m3uSourceParserFactoryProvider.overrideWithValue(
+            (sourceId) =>
+                _ProgressSourceParser(prefs: prefs, sourceId: sourceId),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(contentSourceStoreProvider).replaceAll([
+        source('m3u-one'),
+        source('m3u-two'),
+      ]);
+      container.invalidate(configuredContentSourcesProvider);
+      final tracker = container.read(channelLoadTrackerProvider);
+      final seen = <String>[];
+      tracker.addListener(() {
+        final progress = tracker.value;
+        if (progress != null) {
+          seen.add([progress.label, ?progress.detail].join(' '));
+        }
+      });
+
+      await container.read(configuredM3uChannelsProvider.future);
+
+      expect(seen, [
+        'Downloading playlist 1 of 2... 25%',
+        'Reading playlist 1 of 2...',
+        'Downloading playlist 2 of 2... 25%',
+        'Reading playlist 2 of 2...',
+      ]);
+      expect(tracker.value, isNull);
+    },
+  );
+
+  test(
     'a source that still loads keeps the failing sibling non-fatal',
     () async {
       final container = ProviderContainer(
@@ -487,6 +526,7 @@ class _FakeSourceParser extends M3UParserService {
   @override
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
   }) async {
     if (error case final error?) throw error;
     return PlaylistFetchOutcome.loaded(channels);
@@ -512,6 +552,7 @@ class _UnavailableSourceParser extends M3UParserService {
   @override
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
   }) async => const PlaylistFetchOutcome.unavailable();
 }
 
@@ -537,8 +578,31 @@ class _CountingSourceParser extends M3UParserService {
   @override
   Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
     bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
   }) async {
     onFetch();
     return const PlaylistFetchOutcome.unavailable();
+  }
+}
+
+class _ProgressSourceParser extends M3UParserService {
+  _ProgressSourceParser({required super.prefs, required String sourceId})
+    : super(dio: Dio(), sourceId: sourceId);
+
+  @override
+  Future<PlaylistFetchOutcome> fetchPlaylistOutcome({
+    bool forceRefresh = false,
+    void Function(ImportProgress progress)? onProgress,
+  }) async {
+    onProgress?.call(
+      const ImportProgress(
+        stage: ImportStage.download,
+        fraction: 0.25,
+        receivedBytes: 250,
+        totalBytes: 1000,
+      ),
+    );
+    onProgress?.call(const ImportProgress(stage: ImportStage.parse));
+    return const PlaylistFetchOutcome.empty();
   }
 }
