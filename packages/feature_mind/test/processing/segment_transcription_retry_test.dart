@@ -1,6 +1,5 @@
 import 'package:feature_mind/src/bridges/mind_speech_bridge.dart';
 import 'package:feature_mind/src/processing/application/segment_transcription_retry.dart';
-import 'package:feature_mind/src/processing/application/transcript_quality_evaluator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_bridges.dart';

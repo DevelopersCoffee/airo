@@ -1,7 +1,6 @@
 import 'package:feature_mind/src/agent_chat/domain/services/research/local_memory_search_engine.dart';
 import 'package:feature_mind/src/agent_chat/domain/services/research/research_library.dart';
 import 'package:feature_mind/src/agent_chat/domain/services/research/research_library_log.dart';
-import 'package:feature_mind/src/runtime/models/log_models.dart';
 import '../../../../support/recording_operation_log.dart';
 import 'package:flutter_test/flutter_test.dart';
 

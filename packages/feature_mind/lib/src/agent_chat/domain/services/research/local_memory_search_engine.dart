@@ -1,7 +1,6 @@
 import '../../../../runtime/models/log_models.dart';
 import '../../../../runtime/ports/operation_log_port.dart';
 import 'research_library.dart';
-import 'research_library_log.dart';
 import 'research_search.dart';
 
 /// Searches the durable research library in the operation log.

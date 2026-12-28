@@ -6,7 +6,6 @@ import '../../mind_diarization.dart';
 import '../../mind_service.dart';
 import '../../whisper/api/meetings.dart' as rust;
 import '../../speaker/global_speaker_enrollment_store.dart';
-import '../../speaker/meeting_speaker_registry.dart';
 import '../../speaker/meeting_speaker_registry_store.dart';
 import '../../meeting_ir/meeting_minutes_content.dart';
 import '../domain/meeting_export_models.dart';
