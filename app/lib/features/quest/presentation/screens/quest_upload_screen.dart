@@ -6,7 +6,11 @@ import '../../../quest/application/providers/quest_provider.dart';
 
 /// Quest upload screen - upload files and start quest
 class QuestUploadScreen extends ConsumerStatefulWidget {
-  const QuestUploadScreen({super.key});
+  const QuestUploadScreen({super.key, this.forImage = false});
+
+  /// Opened from "Ask Image": picks pictures only and says so, instead of
+  /// presenting the general quest form.
+  final bool forImage;
 
   @override
   ConsumerState<QuestUploadScreen> createState() => _QuestUploadScreenState();
@@ -18,7 +22,10 @@ class _QuestUploadScreenState extends ConsumerState<QuestUploadScreen> {
   List<PlatformFile> _selectedFiles = [];
   bool _isLoading = false;
 
-  bool get _canCreate => !_isLoading && _titleController.text.trim().isNotEmpty;
+  bool get _canCreate =>
+      !_isLoading &&
+      _titleController.text.trim().isNotEmpty &&
+      (!widget.forImage || _selectedFiles.isNotEmpty);
 
   @override
   void initState() {
@@ -39,25 +46,31 @@ class _QuestUploadScreenState extends ConsumerState<QuestUploadScreen> {
         // ignore: deprecated_member_use
         allowMultiple: true,
         type: FileType.custom,
-        allowedExtensions: [
-          'pdf',
-          'jpg',
-          'jpeg',
-          'png',
-          'txt',
-          'doc',
-          'docx',
-          'mp3',
-          'wav',
-          'm4a',
-          'aac',
-        ],
+        allowedExtensions: widget.forImage
+            ? const ['jpg', 'jpeg', 'png']
+            : const [
+                'pdf',
+                'jpg',
+                'jpeg',
+                'png',
+                'txt',
+                'doc',
+                'docx',
+                'mp3',
+                'wav',
+                'm4a',
+                'aac',
+              ],
       );
 
       if (files.isNotEmpty) {
         setState(() {
           _selectedFiles = files;
         });
+        // Asking about a picture should not need a name typed first.
+        if (widget.forImage && _titleController.text.trim().isEmpty) {
+          _titleController.text = files.first.name;
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -102,15 +115,19 @@ class _QuestUploadScreenState extends ConsumerState<QuestUploadScreen> {
         ).showSnackBar(SnackBar(content: Text('Error creating quest: $e')));
       }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final forImage = widget.forImage;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(title: const Text('New Quest'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(forImage ? 'Ask Image' : 'New Quest'),
+        centerTitle: true,
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         child: Center(
@@ -121,52 +138,56 @@ class _QuestUploadScreenState extends ConsumerState<QuestUploadScreen> {
               children: [
                 // Title section
                 Text(
-                  'Create a New Quest',
+                  forImage ? 'Ask about a picture' : 'Create a New Quest',
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Upload files and ask AI questions about them',
+                  forImage
+                      ? 'Airo reads the text and objects in it on this device.'
+                      : 'Upload files and ask AI questions about them',
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
                 ),
                 const SizedBox(height: 24),
 
-                // Quest title input
-                TextField(
-                  controller: _titleController,
-                  decoration: InputDecoration(
-                    labelText: 'Quest Title',
-                    hintText: 'e.g., Diet Plan Analysis',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
+                if (!forImage) ...[
+                  // Quest title input
+                  TextField(
+                    controller: _titleController,
+                    decoration: InputDecoration(
+                      labelText: 'Quest Title',
+                      hintText: 'e.g., Diet Plan Analysis',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      prefixIcon: const Icon(Icons.title),
                     ),
-                    prefixIcon: const Icon(Icons.title),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                // Description input
-                TextField(
-                  controller: _descriptionController,
-                  decoration: InputDecoration(
-                    labelText: 'Description (Optional)',
-                    hintText: 'What do you want to accomplish?',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
+                  // Description input
+                  TextField(
+                    controller: _descriptionController,
+                    decoration: InputDecoration(
+                      labelText: 'Description (Optional)',
+                      hintText: 'What do you want to accomplish?',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      prefixIcon: const Icon(Icons.description),
                     ),
-                    prefixIcon: const Icon(Icons.description),
+                    maxLines: 3,
                   ),
-                  maxLines: 3,
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
+                ],
 
                 // File upload section
                 Text(
-                  'Upload Files',
+                  forImage ? 'Picture' : 'Upload Files',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -176,8 +197,10 @@ class _QuestUploadScreenState extends ConsumerState<QuestUploadScreen> {
                 // File upload button
                 ElevatedButton.icon(
                   onPressed: _isLoading ? null : _pickFiles,
-                  icon: const Icon(Icons.upload_file),
-                  label: const Text('Select Files'),
+                  icon: Icon(
+                    forImage ? Icons.image_outlined : Icons.upload_file,
+                  ),
+                  label: Text(forImage ? 'Choose picture' : 'Select Files'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,
@@ -245,7 +268,7 @@ class _QuestUploadScreenState extends ConsumerState<QuestUploadScreen> {
                       ),
                     ),
                   ),
-                if (_selectedFiles.isEmpty)
+                if (_selectedFiles.isEmpty && !forImage)
                   Text(
                     'Files are optional. You can create a quest now and add context later.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -270,7 +293,7 @@ class _QuestUploadScreenState extends ConsumerState<QuestUploadScreen> {
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Create Quest'),
+                        : Text(forImage ? 'Ask about it' : 'Create Quest'),
                   ),
                 ),
               ],

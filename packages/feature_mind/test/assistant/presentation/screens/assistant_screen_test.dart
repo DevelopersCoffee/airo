@@ -51,4 +51,24 @@ void main() {
     expect(find.text('Reflection & Breathing'), findsOneWidget);
     expect(find.text('Breathing Exercise'), findsNothing);
   });
+
+  testWidgets('fits a phone at twice the text size', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MediaQuery(
+          data: MediaQueryData(
+            size: Size(360, 780),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: MaterialApp(home: AssistantScreen()),
+        ),
+      ),
+    );
+    await tester.scrollUntilVisible(find.text('Device Capability Report'), 300);
+    expect(tester.takeException(), isNull);
+  });
 }
