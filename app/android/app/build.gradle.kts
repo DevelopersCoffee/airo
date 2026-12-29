@@ -462,6 +462,14 @@ dependencies {
         implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     }
 
+    // The main manifest names WorkManager's SystemForegroundService, so the app
+    // needs the class on its own classpath: lint reports MissingClass otherwise.
+    // platform_downloads uses it as `implementation`, which does not expose it
+    // here. Keep the version in step with that package.
+    if (!isLeanStandaloneVariant && !isTvLikeVariant) {
+        implementation("androidx.work:work-runtime-ktx:2.11.2")
+    }
+
     // Receiver-side zero-copy streaming engine (docs/specs/tv-zero-copy-cast.md AD-1/AD-5, Phase 2
     // Wave A). TV-only: minSdk 23 is well under this project's minSdk 26, so
     // no compatibility gate is needed beyond the variant check itself. See
