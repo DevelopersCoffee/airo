@@ -1657,7 +1657,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: _isAwaitingReply(message, index)
                   ? const _ThinkingIndicator()
                   : _ChatMessageBody(
-                      text: message.text,
+                      // Models often end on blank lines, which would show as
+                      // an empty strip at the bottom of the bubble.
+                      text: message.text.trimRight(),
                       color: colorScheme.onSurface,
                       onCopyCode: _copyMessageText,
                     ),

@@ -560,8 +560,9 @@ class _QuickAddExpenseCardState extends State<_QuickAddExpenseCard> {
               onSubmitted: (_) => _draftExpense(context),
             ),
             const SizedBox(height: 12),
+            // On the left, clear of the floating Add Expense button.
             Align(
-              alignment: Alignment.centerRight,
+              alignment: Alignment.centerLeft,
               child: FilledButton.icon(
                 onPressed: () => _draftExpense(context),
                 icon: const Icon(Icons.bolt),
