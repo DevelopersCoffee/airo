@@ -417,7 +417,7 @@ dependencies {
     // genai-prompt stopped bringing it in at 1.0.0, so lint could not find the
     // class. Same version as packages/platform_downloads/android/build.gradle.
     if (!isLeanStandaloneVariant && !isTvLikeVariant) {
-        implementation("androidx.work:work-runtime-ktx:2.11.2")
+        implementation("androidx.work:work-runtime-ktx:2.12.0")
     }
 
     // LiteRT-LM for local on-device LLM inference. The artifact is published
@@ -467,7 +467,7 @@ dependencies {
     // platform_downloads uses it as `implementation`, which does not expose it
     // here. Keep the version in step with that package.
     if (!isLeanStandaloneVariant && !isTvLikeVariant) {
-        implementation("androidx.work:work-runtime-ktx:2.11.2")
+        implementation("androidx.work:work-runtime-ktx:2.12.0")
     }
 
     // Receiver-side zero-copy streaming engine (docs/specs/tv-zero-copy-cast.md AD-1/AD-5, Phase 2
