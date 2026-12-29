@@ -341,7 +341,11 @@ class GeminiNanoPlugin(private val context: Context) : MethodChannel.MethodCallH
 
                 isInitialized = true
                 withContext(Dispatchers.Default) {
-                    val request = GenerateContentRequest.Builder(TextPart(WARMUP_PROMPT)).build()
+                    // One token loads the weights. A full reply nobody reads
+                    // would hold the model past the caller's timeout.
+                    val request = GenerateContentRequest.Builder(TextPart(WARMUP_PROMPT))
+                        .apply { maxOutputTokens = 1 }
+                        .build()
                     generativeModel!!.generateContent(request)
                 }
                 Log.d(TAG, "Gemini Nano warmup completed")

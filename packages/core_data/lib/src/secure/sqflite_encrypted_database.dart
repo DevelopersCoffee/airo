@@ -72,7 +72,9 @@ class SqfliteEncryptedDatabase implements EncryptedDatabase {
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           if (config.enableWalMode) {
-            await db.execute('PRAGMA journal_mode = WAL');
+            // Answers with a row, which Android's execSQL refuses: as an
+            // execute() this failed to open the database on every phone.
+            await db.rawQuery('PRAGMA journal_mode = WAL');
           }
         },
       ),
