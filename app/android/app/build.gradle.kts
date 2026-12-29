@@ -459,7 +459,7 @@ dependencies {
     // platform_downloads uses it as `implementation`, which does not expose it
     // here. Keep the version in step with that package.
     if (!isLeanStandaloneVariant && !isTvLikeVariant) {
-        implementation("androidx.work:work-runtime-ktx:2.11.2")
+        implementation("androidx.work:work-runtime-ktx:2.12.0")
     }
 
     // Receiver-side zero-copy streaming engine (docs/specs/tv-zero-copy-cast.md AD-1/AD-5, Phase 2
