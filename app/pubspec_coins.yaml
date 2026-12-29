@@ -31,6 +31,8 @@ dependencies:
     path: ../packages/core_entitlements
   core_ui:
     path: ../packages/core_ui
+  core_workers:
+    path: ../packages/core_workers
   core_product_shell:
     path: ../packages/core_product_shell
   feature_coin:

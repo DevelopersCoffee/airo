@@ -37,7 +37,8 @@ class CoinsStandaloneGroupsListScreen extends ConsumerWidget {
             ],
           ),
         ),
-        data: (groups) {
+        data: (allGroups) {
+          final groups = allGroups.where((g) => !g.isArchived).toList();
           if (groups.isEmpty) {
             return _EmptyGroupsView(
               onCreateGroup: () => _showCreateGroupDialog(context, ref),
