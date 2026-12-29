@@ -1247,25 +1247,28 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
         appBar: hidePhoneLandscapeAppBar
             ? null
             : AppBar(
-                title: const Row(
-                  children: [
-                    Image(
-                      image: AssetImage(
-                        'assets/aika_stream_mark.png',
-                        package: 'feature_iptv',
+                // Inside Airo this is the Live tab, not the Aika Stream app.
+                title: widget.hostOwnsBottomNavigation
+                    ? const Text('Live')
+                    : const Row(
+                        children: [
+                          Image(
+                            image: AssetImage(
+                              'assets/aika_stream_mark.png',
+                              package: 'feature_iptv',
+                            ),
+                            width: 28,
+                            height: 28,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Aika Stream',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
-                      width: 28,
-                      height: 28,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Aika Stream',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
                 actions: [
                   if (isGoogleCastSenderPlatform)
                     IconButton(
