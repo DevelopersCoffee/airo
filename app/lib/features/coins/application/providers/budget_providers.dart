@@ -156,7 +156,16 @@ class SetBudgetNotifier extends StateNotifier<AsyncValue<void>> {
       // A category has one budget: saving it again changes the stored row,
       // which is found by its own id, not by the new one.
       final result = existingBudget != null
-          ? await repo.update(budget.copyWith(id: existingBudget.id))
+          ? await repo.update(
+              budget.copyWith(
+                id: existingBudget.id,
+                // Adding a second budget without a name keeps the first name;
+                // clearing the name in an edit removes it.
+                name: budget.id == existingBudget.id
+                    ? budget.name
+                    : budget.name ?? existingBudget.name,
+              ),
+            )
           : await repo.create(budget);
       if (result.error != null) {
         state = AsyncValue.error(result.error!, StackTrace.current);

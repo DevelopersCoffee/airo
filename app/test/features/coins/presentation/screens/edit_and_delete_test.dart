@@ -128,6 +128,33 @@ void main() {
     expect(find.text(r'$1,500.00 limit'), findsOneWidget);
   });
 
+  testWidgets('names a budget, shows the name, and can clear it', (
+    tester,
+  ) async {
+    await pump(tester, const BudgetManagementScreen());
+
+    Future<void> rename(String name) async {
+      await tester.tap(find.byTooltip('Budget options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('add_budget_name_field')),
+        name,
+      );
+      await tester.tap(find.byKey(const ValueKey('add_budget_save_button')));
+      await tester.pumpAndSettle();
+    }
+
+    await rename('Eating out');
+    expect(find.text('Eating out'), findsOneWidget);
+    expect(budgets.items.single.limitCents, 40000);
+
+    await rename('');
+    expect(budgets.items.single.name, isNull);
+    expect(find.text('food'), findsOneWidget);
+  });
+
   testWidgets('deletes a budget only after confirming', (tester) async {
     await pump(tester, const BudgetManagementScreen());
 

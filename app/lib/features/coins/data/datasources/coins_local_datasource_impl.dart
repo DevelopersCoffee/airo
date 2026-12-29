@@ -114,6 +114,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
             category: entity.categoryId,
             tags: Value(entity.tags ?? '[]'),
             receiptUrl: Value(entity.receiptId),
+            notes: Value(entity.notes),
             syncStatus: const Value('pending'),
           ),
         );
@@ -132,6 +133,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
         category: Value(entity.categoryId),
         tags: Value(entity.tags ?? '[]'),
         receiptUrl: Value(entity.receiptId),
+        notes: Value(entity.notes),
         syncStatus: const Value('pending'),
         updatedAt: Value(DateTime.now()),
       ),
@@ -239,9 +241,10 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
         await (_db.select(_db.transactionEntries)
               ..where(
                 (t) =>
-                    t.description.contains(query) |
-                    t.category.contains(query) &
-                        t.syncStatus.equals('deleted').not(),
+                    (t.description.contains(query) |
+                        t.category.contains(query) |
+                        t.notes.contains(query)) &
+                    t.syncStatus.equals('deleted').not(),
               )
               ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
             .get();
@@ -257,7 +260,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
       categoryId: entry.category,
       accountId: entry.accountId,
       transactionDate: entry.timestamp,
-      notes: null, // Not in existing schema
+      notes: entry.notes,
       receiptId: entry.receiptUrl,
       tags: entry.tags,
       createdAt: entry.createdAt,
@@ -326,6 +329,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
           BudgetEntriesCompanion.insert(
             uuid: entity.id,
             tag: entity.categoryId,
+            name: Value(entity.name),
             limitCents: entity.limitCents,
             periodMonth: _periodMonthFromDate(entity.startDate),
             syncStatus: const Value('pending'),
@@ -340,6 +344,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
     )..where((b) => b.uuid.equals(entity.id))).write(
       BudgetEntriesCompanion(
         tag: Value(entity.categoryId),
+        name: Value(entity.name),
         limitCents: Value(entity.limitCents),
         syncStatus: const Value('pending'),
         updatedAt: Value(DateTime.now()),
@@ -401,7 +406,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
     final month = entry.periodMonth % 100;
     return BudgetEntity(
       id: entry.uuid,
-      name: entry.tag, // Using tag as name
+      name: entry.name,
       categoryId: entry.tag,
       limitCents: entry.limitCents,
       period: 'monthly',
@@ -629,6 +634,7 @@ class CoinsLocalDatasourceImpl implements CoinsLocalDatasource {
         iconUrl: Value(entity.iconUrl),
         defaultCurrency: Value(entity.defaultCurrencyCode),
         inviteCode: Value(entity.inviteCode),
+        isActive: Value(!entity.isArchived),
         syncStatus: const Value('pending'),
         updatedAt: Value(DateTime.now()),
       ),

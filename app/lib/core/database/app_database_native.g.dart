@@ -143,6 +143,15 @@ class $TransactionEntriesTable extends TransactionEntries
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -157,6 +166,7 @@ class $TransactionEntriesTable extends TransactionEntries
     syncStatus,
     createdAt,
     updatedAt,
+    notes,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -257,6 +267,12 @@ class $TransactionEntriesTable extends TransactionEntries
         updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
       );
     }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
     return context;
   }
 
@@ -314,6 +330,10 @@ class $TransactionEntriesTable extends TransactionEntries
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
       ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
     );
   }
 
@@ -337,6 +357,7 @@ class TransactionEntry extends DataClass
   final String syncStatus;
   final DateTime createdAt;
   final DateTime? updatedAt;
+  final String? notes;
   const TransactionEntry({
     required this.id,
     required this.uuid,
@@ -350,6 +371,7 @@ class TransactionEntry extends DataClass
     required this.syncStatus,
     required this.createdAt,
     this.updatedAt,
+    this.notes,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -369,6 +391,9 @@ class TransactionEntry extends DataClass
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || updatedAt != null) {
       map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
     }
     return map;
   }
@@ -391,6 +416,9 @@ class TransactionEntry extends DataClass
       updatedAt: updatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(updatedAt),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
     );
   }
 
@@ -412,6 +440,7 @@ class TransactionEntry extends DataClass
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+      notes: serializer.fromJson<String?>(json['notes']),
     );
   }
   @override
@@ -430,6 +459,7 @@ class TransactionEntry extends DataClass
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+      'notes': serializer.toJson<String?>(notes),
     };
   }
 
@@ -446,6 +476,7 @@ class TransactionEntry extends DataClass
     String? syncStatus,
     DateTime? createdAt,
     Value<DateTime?> updatedAt = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
   }) => TransactionEntry(
     id: id ?? this.id,
     uuid: uuid ?? this.uuid,
@@ -459,6 +490,7 @@ class TransactionEntry extends DataClass
     syncStatus: syncStatus ?? this.syncStatus,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+    notes: notes.present ? notes.value : this.notes,
   );
   TransactionEntry copyWithCompanion(TransactionEntriesCompanion data) {
     return TransactionEntry(
@@ -482,6 +514,7 @@ class TransactionEntry extends DataClass
           : this.syncStatus,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      notes: data.notes.present ? data.notes.value : this.notes,
     );
   }
 
@@ -499,7 +532,8 @@ class TransactionEntry extends DataClass
           ..write('receiptUrl: $receiptUrl, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('notes: $notes')
           ..write(')'))
         .toString();
   }
@@ -518,6 +552,7 @@ class TransactionEntry extends DataClass
     syncStatus,
     createdAt,
     updatedAt,
+    notes,
   );
   @override
   bool operator ==(Object other) =>
@@ -534,7 +569,8 @@ class TransactionEntry extends DataClass
           other.receiptUrl == this.receiptUrl &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.notes == this.notes);
 }
 
 class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
@@ -550,6 +586,7 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
   final Value<DateTime?> updatedAt;
+  final Value<String?> notes;
   const TransactionEntriesCompanion({
     this.id = const Value.absent(),
     this.uuid = const Value.absent(),
@@ -563,6 +600,7 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.notes = const Value.absent(),
   });
   TransactionEntriesCompanion.insert({
     this.id = const Value.absent(),
@@ -577,6 +615,7 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.notes = const Value.absent(),
   }) : uuid = Value(uuid),
        accountId = Value(accountId),
        timestamp = Value(timestamp),
@@ -596,6 +635,7 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<String>? notes,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -610,6 +650,7 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (notes != null) 'notes': notes,
     });
   }
 
@@ -626,6 +667,7 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
     Value<String>? syncStatus,
     Value<DateTime>? createdAt,
     Value<DateTime?>? updatedAt,
+    Value<String?>? notes,
   }) {
     return TransactionEntriesCompanion(
       id: id ?? this.id,
@@ -640,6 +682,7 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      notes: notes ?? this.notes,
     );
   }
 
@@ -682,6 +725,9 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
     return map;
   }
 
@@ -699,7 +745,8 @@ class TransactionEntriesCompanion extends UpdateCompanion<TransactionEntry> {
           ..write('receiptUrl: $receiptUrl, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('notes: $notes')
           ..write(')'))
         .toString();
   }
@@ -849,6 +896,15 @@ class $BudgetEntriesTable extends BudgetEntries
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -863,6 +919,7 @@ class $BudgetEntriesTable extends BudgetEntries
     syncStatus,
     createdAt,
     updatedAt,
+    name,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -962,6 +1019,12 @@ class $BudgetEntriesTable extends BudgetEntries
         updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
       );
     }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
     return context;
   }
 
@@ -1019,6 +1082,10 @@ class $BudgetEntriesTable extends BudgetEntries
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
       ),
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      ),
     );
   }
 
@@ -1041,6 +1108,9 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
   final String syncStatus;
   final DateTime createdAt;
   final DateTime? updatedAt;
+
+  /// Name the user gave the budget; null shows the category instead.
+  final String? name;
   const BudgetEntry({
     required this.id,
     required this.uuid,
@@ -1054,6 +1124,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
     required this.syncStatus,
     required this.createdAt,
     this.updatedAt,
+    this.name,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1071,6 +1142,9 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || updatedAt != null) {
       map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    if (!nullToAbsent || name != null) {
+      map['name'] = Variable<String>(name);
     }
     return map;
   }
@@ -1091,6 +1165,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
       updatedAt: updatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(updatedAt),
+      name: name == null && nullToAbsent ? const Value.absent() : Value(name),
     );
   }
 
@@ -1112,6 +1187,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+      name: serializer.fromJson<String?>(json['name']),
     );
   }
   @override
@@ -1130,6 +1206,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+      'name': serializer.toJson<String?>(name),
     };
   }
 
@@ -1146,6 +1223,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
     String? syncStatus,
     DateTime? createdAt,
     Value<DateTime?> updatedAt = const Value.absent(),
+    Value<String?> name = const Value.absent(),
   }) => BudgetEntry(
     id: id ?? this.id,
     uuid: uuid ?? this.uuid,
@@ -1159,6 +1237,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
     syncStatus: syncStatus ?? this.syncStatus,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+    name: name.present ? name.value : this.name,
   );
   BudgetEntry copyWithCompanion(BudgetEntriesCompanion data) {
     return BudgetEntry(
@@ -1186,6 +1265,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
           : this.syncStatus,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      name: data.name.present ? data.name.value : this.name,
     );
   }
 
@@ -1203,7 +1283,8 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
           ..write('carryoverBehavior: $carryoverBehavior, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('name: $name')
           ..write(')'))
         .toString();
   }
@@ -1222,6 +1303,7 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
     syncStatus,
     createdAt,
     updatedAt,
+    name,
   );
   @override
   bool operator ==(Object other) =>
@@ -1238,7 +1320,8 @@ class BudgetEntry extends DataClass implements Insertable<BudgetEntry> {
           other.carryoverBehavior == this.carryoverBehavior &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.name == this.name);
 }
 
 class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
@@ -1254,6 +1337,7 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
   final Value<DateTime?> updatedAt;
+  final Value<String?> name;
   const BudgetEntriesCompanion({
     this.id = const Value.absent(),
     this.uuid = const Value.absent(),
@@ -1267,6 +1351,7 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.name = const Value.absent(),
   });
   BudgetEntriesCompanion.insert({
     this.id = const Value.absent(),
@@ -1281,6 +1366,7 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.name = const Value.absent(),
   }) : uuid = Value(uuid),
        tag = Value(tag),
        limitCents = Value(limitCents),
@@ -1298,6 +1384,7 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<String>? name,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1312,6 +1399,7 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (name != null) 'name': name,
     });
   }
 
@@ -1328,6 +1416,7 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
     Value<String>? syncStatus,
     Value<DateTime>? createdAt,
     Value<DateTime?>? updatedAt,
+    Value<String?>? name,
   }) {
     return BudgetEntriesCompanion(
       id: id ?? this.id,
@@ -1342,6 +1431,7 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      name: name ?? this.name,
     );
   }
 
@@ -1384,6 +1474,9 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
     return map;
   }
 
@@ -1401,7 +1494,8 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntry> {
           ..write('carryoverBehavior: $carryoverBehavior, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('name: $name')
           ..write(')'))
         .toString();
   }
@@ -11134,6 +11228,7 @@ typedef $$TransactionEntriesTableCreateCompanionBuilder =
       Value<String> syncStatus,
       Value<DateTime> createdAt,
       Value<DateTime?> updatedAt,
+      Value<String?> notes,
     });
 typedef $$TransactionEntriesTableUpdateCompanionBuilder =
     TransactionEntriesCompanion Function({
@@ -11149,6 +11244,7 @@ typedef $$TransactionEntriesTableUpdateCompanionBuilder =
       Value<String> syncStatus,
       Value<DateTime> createdAt,
       Value<DateTime?> updatedAt,
+      Value<String?> notes,
     });
 
 class $$TransactionEntriesTableFilterComposer
@@ -11217,6 +11313,11 @@ class $$TransactionEntriesTableFilterComposer
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -11289,6 +11390,11 @@ class $$TransactionEntriesTableOrderingComposer
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TransactionEntriesTableAnnotationComposer
@@ -11343,6 +11449,9 @@ class $$TransactionEntriesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
 }
 
 class $$TransactionEntriesTableTableManager
@@ -11397,6 +11506,7 @@ class $$TransactionEntriesTableTableManager
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
               }) => TransactionEntriesCompanion(
                 id: id,
                 uuid: uuid,
@@ -11410,6 +11520,7 @@ class $$TransactionEntriesTableTableManager
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                notes: notes,
               ),
           createCompanionCallback:
               ({
@@ -11425,6 +11536,7 @@ class $$TransactionEntriesTableTableManager
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
               }) => TransactionEntriesCompanion.insert(
                 id: id,
                 uuid: uuid,
@@ -11438,6 +11550,7 @@ class $$TransactionEntriesTableTableManager
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                notes: notes,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -11482,6 +11595,7 @@ typedef $$BudgetEntriesTableCreateCompanionBuilder =
       Value<String> syncStatus,
       Value<DateTime> createdAt,
       Value<DateTime?> updatedAt,
+      Value<String?> name,
     });
 typedef $$BudgetEntriesTableUpdateCompanionBuilder =
     BudgetEntriesCompanion Function({
@@ -11497,6 +11611,7 @@ typedef $$BudgetEntriesTableUpdateCompanionBuilder =
       Value<String> syncStatus,
       Value<DateTime> createdAt,
       Value<DateTime?> updatedAt,
+      Value<String?> name,
     });
 
 class $$BudgetEntriesTableFilterComposer
@@ -11565,6 +11680,11 @@ class $$BudgetEntriesTableFilterComposer
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -11637,6 +11757,11 @@ class $$BudgetEntriesTableOrderingComposer
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BudgetEntriesTableAnnotationComposer
@@ -11695,6 +11820,9 @@ class $$BudgetEntriesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
 }
 
 class $$BudgetEntriesTableTableManager
@@ -11740,6 +11868,7 @@ class $$BudgetEntriesTableTableManager
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
+                Value<String?> name = const Value.absent(),
               }) => BudgetEntriesCompanion(
                 id: id,
                 uuid: uuid,
@@ -11753,6 +11882,7 @@ class $$BudgetEntriesTableTableManager
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                name: name,
               ),
           createCompanionCallback:
               ({
@@ -11768,6 +11898,7 @@ class $$BudgetEntriesTableTableManager
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
+                Value<String?> name = const Value.absent(),
               }) => BudgetEntriesCompanion.insert(
                 id: id,
                 uuid: uuid,
@@ -11781,6 +11912,7 @@ class $$BudgetEntriesTableTableManager
                 syncStatus: syncStatus,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                name: name,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
