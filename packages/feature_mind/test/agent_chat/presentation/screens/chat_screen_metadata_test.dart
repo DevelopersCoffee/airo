@@ -511,10 +511,13 @@ void main() {
       ],
     );
 
-    expect(find.byTooltip('Assistants'), findsOneWidget);
+    expect(find.byTooltip('Chats'), findsOneWidget);
+    expect(find.byTooltip('New chat'), findsOneWidget);
     expect(find.byTooltip('Customize'), findsOneWidget);
     await tester.tap(find.byTooltip('More chat options'));
     await tester.pumpAndSettle();
+    expect(find.text('Temporary chat'), findsOneWidget);
+    expect(find.text('Assistants'), findsOneWidget);
     expect(find.text('Model config'), findsOneWidget);
     expect(find.text('Copy transcript'), findsOneWidget);
     await tester.tap(find.text('Clear chat'));

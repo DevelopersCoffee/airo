@@ -142,6 +142,52 @@ class MindFolderPluginOption {
   final String description;
 }
 
+/// User-set facts about a chat, stored beside its transcript.
+class MindChatMeta {
+  const MindChatMeta({this.folderId, this.title, this.pinned = false});
+
+  static const empty = MindChatMeta();
+
+  final String? folderId;
+
+  /// Name the user chose. Null means the title comes from the first message.
+  final String? title;
+  final bool pinned;
+
+  bool get isEmpty => folderId == null && title == null && !pinned;
+
+  MindChatMeta withFolder(String? folderId) =>
+      MindChatMeta(folderId: folderId, title: title, pinned: pinned);
+
+  MindChatMeta withTitle(String? title) {
+    final trimmed = title?.trim() ?? '';
+    return MindChatMeta(
+      folderId: folderId,
+      title: trimmed.isEmpty ? null : trimmed,
+      pinned: pinned,
+    );
+  }
+
+  MindChatMeta withPinned(bool pinned) =>
+      MindChatMeta(folderId: folderId, title: title, pinned: pinned);
+
+  static MindChatMeta fromJson(Object? value) {
+    if (value is! Map) return empty;
+    final folderId = value['folderId'];
+    final title = value['title'];
+    return MindChatMeta(
+      folderId: folderId is String && folderId.isNotEmpty ? folderId : null,
+      pinned: value['pinned'] == true,
+    ).withTitle(title is String ? title : null);
+  }
+
+  Map<String, Object?> toJson() => {
+    if (folderId != null) 'folderId': folderId,
+    if (title != null) 'title': title,
+    if (pinned) 'pinned': true,
+  };
+}
+
 class MindChatRecord {
   const MindChatRecord({
     required this.id,
@@ -149,6 +195,7 @@ class MindChatRecord {
     required this.updatedAt,
     this.preview = '',
     this.folderId,
+    this.pinned = false,
   });
 
   final String id;
@@ -156,6 +203,25 @@ class MindChatRecord {
   final DateTime updatedAt;
   final String preview;
   final String? folderId;
+  final bool pinned;
+
+  MindChatRecord withMeta(MindChatMeta meta) => MindChatRecord(
+    id: id,
+    title: meta.title ?? title,
+    updatedAt: updatedAt,
+    preview: preview,
+    folderId: meta.folderId,
+    pinned: meta.pinned,
+  );
+
+  MindChatRecord withPreview(String preview) => MindChatRecord(
+    id: id,
+    title: title,
+    updatedAt: updatedAt,
+    preview: preview,
+    folderId: folderId,
+    pinned: pinned,
+  );
 
   static String titleFromTurns(Iterable<ChatTranscriptTurn> turns) {
     for (final turn in turns) {
@@ -165,5 +231,24 @@ class MindChatRecord {
       return line.length <= 48 ? line : '${line.substring(0, 45).trim()}…';
     }
     return 'New chat';
+  }
+
+  /// The text around the first match of [query] in [turns], or null.
+  static String? snippetFor(Iterable<ChatTranscriptTurn> turns, String query) {
+    final needle = RegExp(RegExp.escape(query), caseSensitive: false);
+    for (final turn in turns) {
+      final match = needle.firstMatch(turn.text);
+      if (match == null) continue;
+      final start = match.start > 24 ? match.start - 24 : 0;
+      final end = match.end + 60 < turn.text.length
+          ? match.end + 60
+          : turn.text.length;
+      final body = turn.text
+          .substring(start, end)
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      return '${start > 0 ? '…' : ''}$body';
+    }
+    return null;
   }
 }

@@ -201,4 +201,106 @@ void main() {
     final folders = await reloaded.listFolders();
     expect(folders.single.pluginIds, ['lesson-planning-assistant']);
   });
+
+  for (final kind in ['memory', 'io']) {
+    Future<ChatWorkspaceStore> open() async {
+      if (kind == 'memory') return MemoryChatWorkspaceStore();
+      final root = await Directory.systemTemp.createTemp('airo_mind_meta_');
+      addTearDown(() => root.delete(recursive: true));
+      return IoChatWorkspaceStore(root);
+    }
+
+    ChatTranscriptTurn turn(String text, {String role = 'user', int day = 1}) =>
+        ChatTranscriptTurn(
+          role: role,
+          text: text,
+          createdAt: DateTime.utc(2026, 8, day),
+        );
+
+    test('$kind: rename, pin and folder do not undo each other', () async {
+      final store = await open();
+      final folder = await store.createFolder('Trips');
+      final id = await store.createChat(folderId: folder.id);
+      await store.replaceTranscript(id, [turn('Plan a trip')]);
+
+      await store.renameChat(id, '  Goa  ');
+      await store.setChatPinned(id, pinned: true);
+      var chat = (await store.listChats()).single;
+      expect(chat.title, 'Goa');
+      expect(chat.pinned, isTrue);
+      expect(chat.folderId, folder.id);
+
+      await store.moveChatToFolder(id, null);
+      await store.setChatPinned(id, pinned: false);
+      chat = (await store.listChats()).single;
+      expect(chat.title, 'Goa');
+      expect(chat.pinned, isFalse);
+      expect(chat.folderId, isNull);
+
+      await store.renameChat(id, ' ');
+      expect((await store.listChats()).single.title, 'Plan a trip');
+    });
+
+    test('$kind: deleting a folder keeps its chats', () async {
+      final store = await open();
+      final gone = await store.createFolder('Old');
+      final kept = await store.createFolder('Kept');
+      final first = await store.createChat(folderId: gone.id);
+      final second = await store.createChat(folderId: kept.id);
+
+      await store.deleteFolder(gone.id);
+
+      expect((await store.listFolders()).map((f) => f.name), ['Kept']);
+      final folders = {
+        for (final chat in await store.listChats()) chat.id: chat.folderId,
+      };
+      expect(folders, {first: null, second: kept.id});
+    });
+
+    test('$kind: search matches titles and message text', () async {
+      final store = await open();
+      final byTitle = await store.createChat();
+      await store.replaceTranscript(byTitle, [turn('Mango recipes', day: 2)]);
+      final byText = await store.createChat();
+      await store.replaceTranscript(byText, [
+        turn('Fruit ideas'),
+        turn('Try a ripe MANGO with lime.', role: 'assistant'),
+      ]);
+      final other = await store.createChat();
+      await store.replaceTranscript(other, [turn('Car service')]);
+
+      final hits = await store.searchChats(' mango ');
+      expect(hits.map((chat) => chat.id), [byTitle, byText]);
+      expect(hits.last.preview, contains('MANGO with lime'));
+      expect(await store.searchChats('  '), isEmpty);
+      expect(await store.searchChats('(['), isEmpty);
+    });
+  }
+
+  test('IO listing shows a rewrite made right after a listing', () async {
+    final root = await Directory.systemTemp.createTemp('airo_mind_cache_');
+    addTearDown(() => root.delete(recursive: true));
+    final store = IoChatWorkspaceStore(root);
+    final id = await store.createChat();
+    ChatTranscriptTurn turn(String text) => ChatTranscriptTurn(
+      role: 'user',
+      text: text,
+      createdAt: DateTime.utc(2026, 8, 21),
+    );
+    await store.replaceTranscript(id, [turn('aaaa')]);
+    expect((await store.listChats()).single.title, 'aaaa');
+    await store.replaceTranscript(id, [turn('bbbb')]);
+    expect((await store.listChats()).single.title, 'bbbb');
+  });
+
+  test('IO listing survives a damaged chat settings file', () async {
+    final root = await Directory.systemTemp.createTemp('airo_mind_torn_');
+    addTearDown(() => root.delete(recursive: true));
+    final store = IoChatWorkspaceStore(root);
+    final id = await store.createChat();
+    await File(
+      '${root.path}/${ChatWorkspaceLayout.chatMetaPath(id)}',
+    ).writeAsString('{"folderId": "x');
+    expect((await store.listChats()).single.folderId, isNull);
+  });
 }

@@ -1437,6 +1437,8 @@ class AssistantRuntimeService {
   }
 
   void _emitResponseTrace(String runtimeId, String response, {String? detail}) {
+    // Runs for every streamed chunk, so build nothing when nobody listens.
+    if (!kDebugMode && _debugTraceEmitter == null) return;
     _emitDebugTrace(
       AssistantRuntimeDebugTrace(
         runtimeId: runtimeId,

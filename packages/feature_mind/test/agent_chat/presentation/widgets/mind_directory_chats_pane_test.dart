@@ -231,9 +231,9 @@ void main() {
 
     await tester.tap(find.byKey(const Key('mind.chats.row.menu.chat-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove chat'));
+    await tester.tap(find.text('Delete chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Remove this chat?'), findsOneWidget);
+    expect(find.text('Delete this chat?'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('mind.chats.remove.cancel')));
     await tester.pumpAndSettle();
@@ -241,10 +241,115 @@ void main() {
 
     await tester.tap(find.byKey(const Key('mind.chats.row.menu.chat-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove chat'));
+    await tester.tap(find.text('Delete chat'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('mind.chats.remove.confirm')));
     await tester.pumpAndSettle();
     expect(removed, ['chat-1']);
+  });
+
+  testWidgets('phone list pins, renames, searches and manages folders', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 900);
+    addTearDown(tester.view.reset);
+    final calls = <String>[];
+    final now = DateTime.now();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MindDirectoryChatsPane(
+            compact: true,
+            directory: ChatEntityGraph.empty,
+            folders: const [MindChatFolder(id: 'study', name: 'Study')],
+            chats: [
+              MindChatRecord(id: 'a', title: 'Newest', updatedAt: now),
+              MindChatRecord(
+                id: 'b',
+                title: 'Favourite',
+                updatedAt: now.subtract(const Duration(days: 400)),
+                pinned: true,
+              ),
+              MindChatRecord(
+                id: 'c',
+                title: 'Ancient',
+                updatedAt: now.subtract(const Duration(days: 400)),
+              ),
+            ],
+            onSearch: (query) async => [
+              MindChatRecord(id: 'c', title: 'Ancient', updatedAt: now),
+            ],
+            onTemporaryChat: () => calls.add('temporary'),
+            onNewChatInFolder: (id) => calls.add('new in $id'),
+            onMoveChat: (id, folder) => calls.add('move $id $folder'),
+            onPinChat: (id, pinned) => calls.add('pin $id $pinned'),
+            onRenameChat: (id, title) => calls.add('rename $id $title'),
+            onRenameFolder: (id, name) => calls.add('folder $id $name'),
+            onDeleteFolder: (id) => calls.add('delete $id'),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('DIRECTORY'), findsNothing);
+    expect(find.text('Favourite'), findsOneWidget);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Pinned'), lessThan(top('Study')));
+    expect(top('Study'), lessThan(top('Today')));
+    expect(top('Today'), lessThan(top('Older')));
+
+    Future<void> choose(String menu, String action) async {
+      await tester.tap(find.byKey(Key(menu)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('mind.chats.row.menu.b', 'Unpin');
+    await choose('mind.chats.row.menu.a', 'Move to Study');
+    await choose('mind.chats.row.menu.a', 'Rename');
+    await tester.enterText(
+      find.byKey(const Key('mind.chats.rename.name')),
+      'X',
+    );
+    await tester.tap(find.byKey(const Key('mind.chats.rename.create')));
+    await tester.pumpAndSettle();
+    await choose('mind.chats.folder.study.menu', 'Rename folder');
+    await tester.enterText(
+      find.byKey(const Key('mind.chats.rename_folder.name')),
+      '  ',
+    );
+    await tester.tap(find.byKey(const Key('mind.chats.rename_folder.create')));
+    await tester.pumpAndSettle();
+    await choose('mind.chats.folder.study.menu', 'Delete folder');
+    await tester.tap(find.byKey(const Key('mind.chats.delete_folder.confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mind.chats.temporary')));
+    expect(calls, [
+      'pin b false',
+      'move a study',
+      'rename a X',
+      'delete study',
+      'temporary',
+    ]);
+
+    await tester.enterText(find.byKey(const Key('mind.chats.search')), 'anc');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(find.text('Ancient'), findsOneWidget);
+    expect(find.text('Newest'), findsNothing);
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
+    expect(find.text('Newest'), findsOneWidget);
+  });
+
+  test('chat age headings follow calendar days', () {
+    final now = DateTime(2026, 12, 29, 0, 30);
+    expect(chatAgeLabel(DateTime(2026, 12, 29, 0, 5), now), 'Today');
+    expect(chatAgeLabel(DateTime(2026, 12, 28, 23, 55), now), 'Yesterday');
+    expect(chatAgeLabel(DateTime(2026, 12, 22), now), 'Previous 7 days');
+    expect(chatAgeLabel(DateTime(2026, 12, 21), now), 'Previous 30 days');
+    expect(chatAgeLabel(DateTime(2026, 11, 1), now), 'Older');
   });
 }

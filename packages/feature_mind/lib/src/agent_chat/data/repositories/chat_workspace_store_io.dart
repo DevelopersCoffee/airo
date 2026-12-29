@@ -18,6 +18,10 @@ class IoChatWorkspaceStore implements ChatWorkspaceStore {
 
   static const _offMainBytes = 50 * 1024;
 
+  /// Titles and previews already read, keyed by chat. Listing used to parse
+  /// every transcript after each message; now only changed files are read.
+  final Map<String, _CachedChat> _listCache = {};
+
   Directory get _chatsDir =>
       Directory('${root.path}/${ChatWorkspaceLayout.chatsFolder}');
 
@@ -79,8 +83,28 @@ class IoChatWorkspaceStore implements ChatWorkspaceStore {
   }
 
   @override
+  Future<void> deleteFolder(String folderId) async {
+    final folders = await _readFolders();
+    folders.removeWhere((folder) => folder.id == folderId);
+    // Chats leave first, so a failure part-way never hides one behind a
+    // folder that no longer exists.
+    for (final chatId in await _chatIds()) {
+      final meta = await _readMeta(chatId);
+      if (meta.folderId == folderId) {
+        await _writeMeta(chatId, meta.withFolder(null));
+      }
+    }
+    await _writeFolders(folders);
+    final directory = _file(
+      ChatWorkspaceLayout.folderGraphPath(folderId),
+    ).parent;
+    if (await directory.exists()) await directory.delete(recursive: true);
+  }
+
+  @override
   Future<void> moveChatToFolder(String chatId, String? folderId) async {
-    await _writeMeta(chatId, folderId);
+    final meta = await _readMeta(chatId);
+    await _writeMeta(chatId, meta.withFolder(folderId));
     if (folderId == null) return;
     final chatGraph = await loadChatGraph(chatId);
     final shared = await loadSharedGraph(folderId);
@@ -88,28 +112,69 @@ class IoChatWorkspaceStore implements ChatWorkspaceStore {
   }
 
   @override
-  Future<List<MindChatRecord>> listChats() async {
+  Future<void> renameChat(String chatId, String title) async {
+    final meta = await _readMeta(chatId);
+    await _writeMeta(chatId, meta.withTitle(title));
+  }
+
+  @override
+  Future<void> setChatPinned(String chatId, {required bool pinned}) async {
+    final meta = await _readMeta(chatId);
+    await _writeMeta(chatId, meta.withPinned(pinned));
+  }
+
+  @override
+  Future<List<MindChatRecord>> searchChats(String query) =>
+      searchChatWorkspace(this, query);
+
+  Future<List<String>> _chatIds() async {
     if (!await _chatsDir.exists()) return const [];
-    final records = <MindChatRecord>[];
-    await for (final entity in _chatsDir.list()) {
-      if (entity is! Directory) continue;
-      final id = p.basename(entity.path);
-      if (id.isEmpty) continue;
-      final turns = await loadTranscript(id);
-      final stat = await entity.stat();
-      final updated = turns.isEmpty ? stat.modified : turns.last.createdAt;
-      records.add(
-        MindChatRecord(
-          id: id,
-          title: MindChatRecord.titleFromTurns(turns),
-          updatedAt: updated,
-          preview: turns.isEmpty ? '' : turns.last.text.trim(),
-          folderId: await _readFolderId(id),
-        ),
-      );
-    }
+    return [
+      await for (final entity in _chatsDir.list())
+        if (entity is Directory && p.basename(entity.path).isNotEmpty)
+          p.basename(entity.path),
+    ];
+  }
+
+  @override
+  Future<List<MindChatRecord>> listChats() async {
+    final ids = await _chatIds();
+    _listCache.removeWhere((id, _) => !ids.contains(id));
+    final records = [
+      for (final id in ids) (await _summary(id)).withMeta(await _readMeta(id)),
+    ];
     records.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return records;
+  }
+
+  Future<MindChatRecord> _summary(String id) async {
+    final stat = await _file(ChatWorkspaceLayout.transcriptPath(id)).stat();
+    final cached = _listCache[id];
+    if (cached != null &&
+        cached.size == stat.size &&
+        cached.modified == stat.modified) {
+      return cached.record;
+    }
+    final turns = await loadTranscript(id);
+    final updated = turns.isNotEmpty
+        ? turns.last.createdAt
+        : stat.type == FileSystemEntityType.notFound
+        ? (await Directory(
+            '${root.path}/${ChatWorkspaceLayout.chatFolder(id)}',
+          ).stat()).modified
+        : stat.modified;
+    final record = MindChatRecord(
+      id: id,
+      title: MindChatRecord.titleFromTurns(turns),
+      updatedAt: updated,
+      preview: turns.isEmpty ? '' : turns.last.text.trim(),
+    );
+    _listCache[id] = _CachedChat(
+      size: stat.size,
+      modified: stat.modified,
+      record: record,
+    );
+    return record;
   }
 
   @override
@@ -129,6 +194,8 @@ class IoChatWorkspaceStore implements ChatWorkspaceStore {
     String id,
     List<ChatTranscriptTurn> turns,
   ) async {
+    // File times can be too coarse to show a quick rewrite of equal length.
+    _listCache.remove(id);
     final file = _file(ChatWorkspaceLayout.transcriptPath(id));
     await file.parent.create(recursive: true);
     if (turns.isEmpty) {
@@ -157,7 +224,9 @@ class IoChatWorkspaceStore implements ChatWorkspaceStore {
     );
     await folder.create(recursive: true);
     await _file(ChatWorkspaceLayout.transcriptPath(id)).create();
-    if (folderId != null) await _writeMeta(id, folderId);
+    if (folderId != null) {
+      await _writeMeta(id, MindChatMeta(folderId: folderId));
+    }
     return id;
   }
 
@@ -213,25 +282,38 @@ class IoChatWorkspaceStore implements ChatWorkspaceStore {
     );
   }
 
-  Future<String?> _readFolderId(String chatId) async {
+  Future<MindChatMeta> _readMeta(String chatId) async {
     final file = _file(ChatWorkspaceLayout.chatMetaPath(chatId));
-    if (!await file.exists()) return null;
+    if (!await file.exists()) return MindChatMeta.empty;
     final raw = await file.readAsString();
-    if (raw.trim().isEmpty) return null;
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map) return null;
-    final folderId = decoded['folderId'];
-    if (folderId is! String || folderId.isEmpty) return null;
-    return folderId;
+    if (raw.trim().isEmpty) return MindChatMeta.empty;
+    try {
+      return MindChatMeta.fromJson(jsonDecode(raw));
+    } on FormatException {
+      // A torn write must not hide every chat from the list.
+      return MindChatMeta.empty;
+    }
   }
 
-  Future<void> _writeMeta(String chatId, String? folderId) async {
+  Future<void> _writeMeta(String chatId, MindChatMeta meta) async {
     final file = _file(ChatWorkspaceLayout.chatMetaPath(chatId));
-    await file.parent.create(recursive: true);
-    if (folderId == null || folderId.isEmpty) {
+    if (!await file.parent.exists()) return;
+    if (meta.isEmpty) {
       if (await file.exists()) await file.delete();
       return;
     }
-    await file.writeAsString(jsonEncode({'folderId': folderId}));
+    await file.writeAsString(jsonEncode(meta.toJson()));
   }
+}
+
+class _CachedChat {
+  const _CachedChat({
+    required this.size,
+    required this.modified,
+    required this.record,
+  });
+
+  final int size;
+  final DateTime modified;
+  final MindChatRecord record;
 }

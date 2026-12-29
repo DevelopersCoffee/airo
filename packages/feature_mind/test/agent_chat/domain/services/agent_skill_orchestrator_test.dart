@@ -141,6 +141,24 @@ void main() {
     );
 
     test(
+      'asks the model for a skill only when the prompt could use one',
+      () async {
+        final client = _CountingModelClient();
+        final orchestrator = _buildOrchestrator(
+          modelClient: client,
+          preferDeterministicSkills: true,
+        );
+
+        await orchestrator.run('Why is the sky blue at noon?');
+        await orchestrator.run('Tell me a joke about cats');
+        expect(client.selections, 0);
+
+        await orchestrator.run('Prepare an event for the school play');
+        expect(client.selections, 1);
+      },
+    );
+
+    test(
       'pinned generative assistant falls through to the chat model',
       () async {
         final orchestrator = _buildOrchestrator(
@@ -1378,6 +1396,26 @@ class _UnsupportedToolModelClient implements AgentSkillModelClient {
   }) async {
     return const SkillModelAction.toolCall(tool: 'delete_calendar_events');
   }
+}
+
+class _CountingModelClient implements AgentSkillModelClient {
+  int selections = 0;
+
+  @override
+  Future<String?> selectSkill({
+    required String prompt,
+    required List<AgentSkill> enabledSkills,
+  }) async {
+    selections++;
+    return null;
+  }
+
+  @override
+  Future<SkillModelAction?> nextAction({
+    required String prompt,
+    required AgentSkill skill,
+    required List<Map<String, dynamic>> toolResults,
+  }) async => null;
 }
 
 class _FixedActionModelClient implements AgentSkillModelClient {

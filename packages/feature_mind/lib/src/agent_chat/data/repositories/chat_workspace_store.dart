@@ -24,7 +24,19 @@ abstract class ChatWorkspaceStore {
 
   Future<void> updateFolder(MindChatFolder folder);
 
+  /// Removes the folder and its shared knowledge. Its chats become unfiled.
+  Future<void> deleteFolder(String folderId);
+
   Future<void> moveChatToFolder(String chatId, String? folderId);
+
+  /// A blank [title] goes back to the title taken from the first message.
+  Future<void> renameChat(String chatId, String title);
+
+  Future<void> setChatPinned(String chatId, {required bool pinned});
+
+  /// Chats whose title or messages contain [query], newest first. A match in
+  /// the messages puts the matching text in [MindChatRecord.preview].
+  Future<List<MindChatRecord>> searchChats(String query);
 
   Future<List<MindChatRecord>> listChats();
 
@@ -41,6 +53,29 @@ abstract class ChatWorkspaceStore {
   Future<void> deleteChat(String id);
 }
 
+/// Shared [ChatWorkspaceStore.searchChats] so both stores match alike.
+Future<List<MindChatRecord>> searchChatWorkspace(
+  ChatWorkspaceStore store,
+  String query,
+) async {
+  final needle = query.trim();
+  if (needle.isEmpty) return const [];
+  final lower = needle.toLowerCase();
+  final hits = <MindChatRecord>[];
+  for (final chat in await store.listChats()) {
+    if (chat.title.toLowerCase().contains(lower)) {
+      hits.add(chat);
+      continue;
+    }
+    final snippet = MindChatRecord.snippetFor(
+      await store.loadTranscript(chat.id),
+      needle,
+    );
+    if (snippet != null) hits.add(chat.withPreview(snippet));
+  }
+  return hits;
+}
+
 /// In-memory workspace used by tests and as the web / plugin-missing fallback.
 class MemoryChatWorkspaceStore implements ChatWorkspaceStore {
   MemoryChatWorkspaceStore();
@@ -48,7 +83,7 @@ class MemoryChatWorkspaceStore implements ChatWorkspaceStore {
   ChatEntityGraph directory = ChatEntityGraph.empty;
   final Map<String, ChatEntityGraph> folderGraphs = {};
   final List<MindChatFolder> folders = [];
-  final Map<String, String> chatFolderIds = {};
+  final Map<String, MindChatMeta> chatMeta = {};
   final Map<String, List<ChatTranscriptTurn>> transcripts = {};
   final Map<String, ChatEntityGraph> chatGraphs = {};
   final Map<String, DateTime> createdAt = {};
@@ -96,17 +131,42 @@ class MemoryChatWorkspaceStore implements ChatWorkspaceStore {
   }
 
   @override
+  Future<void> deleteFolder(String folderId) async {
+    folders.removeWhere((folder) => folder.id == folderId);
+    folderGraphs.remove(folderId);
+    chatMeta.updateAll(
+      (_, meta) => meta.folderId == folderId ? meta.withFolder(null) : meta,
+    );
+  }
+
+  @override
   Future<void> moveChatToFolder(String chatId, String? folderId) async {
     if (!transcripts.containsKey(chatId)) return;
-    if (folderId == null) {
-      chatFolderIds.remove(chatId);
-      return;
-    }
-    chatFolderIds[chatId] = folderId;
+    chatMeta[chatId] = _metaFor(chatId).withFolder(folderId);
+    if (folderId == null) return;
     final chatGraph = chatGraphs[chatId] ?? ChatEntityGraph.empty;
     final shared = folderGraphs[folderId] ?? ChatEntityGraph.empty;
     folderGraphs[folderId] = shared.merge(chatGraph);
   }
+
+  @override
+  Future<void> renameChat(String chatId, String title) async {
+    if (!transcripts.containsKey(chatId)) return;
+    chatMeta[chatId] = _metaFor(chatId).withTitle(title);
+  }
+
+  @override
+  Future<void> setChatPinned(String chatId, {required bool pinned}) async {
+    if (!transcripts.containsKey(chatId)) return;
+    chatMeta[chatId] = _metaFor(chatId).withPinned(pinned);
+  }
+
+  @override
+  Future<List<MindChatRecord>> searchChats(String query) =>
+      searchChatWorkspace(this, query);
+
+  MindChatMeta _metaFor(String chatId) =>
+      chatMeta[chatId] ?? MindChatMeta.empty;
 
   @override
   Future<List<MindChatRecord>> listChats() async {
@@ -120,8 +180,7 @@ class MemoryChatWorkspaceStore implements ChatWorkspaceStore {
         title: MindChatRecord.titleFromTurns(turns),
         updatedAt: updated,
         preview: turns.isEmpty ? '' : turns.last.text.trim(),
-        folderId: chatFolderIds[entry.key],
-      );
+      ).withMeta(_metaFor(entry.key));
     }).toList();
     records.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return records;
@@ -153,7 +212,7 @@ class MemoryChatWorkspaceStore implements ChatWorkspaceStore {
     final id = newChatId();
     transcripts[id] = const [];
     createdAt[id] = DateTime.now();
-    if (folderId != null) chatFolderIds[id] = folderId;
+    if (folderId != null) chatMeta[id] = MindChatMeta(folderId: folderId);
     return id;
   }
 
@@ -162,7 +221,7 @@ class MemoryChatWorkspaceStore implements ChatWorkspaceStore {
     transcripts.remove(id);
     chatGraphs.remove(id);
     createdAt.remove(id);
-    chatFolderIds.remove(id);
+    chatMeta.remove(id);
   }
 }
 

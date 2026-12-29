@@ -162,13 +162,13 @@ class RuleBasedAgentSkillModelClient implements AgentSkillModelClient {
     final templateId = skill.lifeTrackTemplateId;
     if (templateId != null &&
         _factService.wantsRecord(
-      AgentSkillRecordContext(
-        skillId: skill.id,
-        skillTools: skill.tools,
-        templateId: templateId,
-        prompt: prompt,
-      ),
-    )) {
+          AgentSkillRecordContext(
+            skillId: skill.id,
+            skillTools: skill.tools,
+            templateId: templateId,
+            prompt: prompt,
+          ),
+        )) {
       return _nextRecordLifeTrackAction(
         prompt: prompt,
         toolResults: toolResults,
@@ -656,6 +656,42 @@ bool promptWantsCalendarRead(String prompt) {
   return false;
 }
 
+/// Whether [prompt] shares a meaningful word with an enabled skill.
+///
+/// Asking the on-device model to pick a skill costs up to three seconds
+/// before the reply can start, so ordinary messages must not pay for it.
+bool promptMayNeedSkill(String prompt, Iterable<AgentSkill> skills) {
+  final words = _routingWords(prompt);
+  if (words.isEmpty) return false;
+  for (final skill in skills) {
+    final skillWords = _routingWords(
+      '${skill.id} ${skill.name} ${skill.description}',
+    );
+    if (words.any(skillWords.contains)) return true;
+  }
+  return false;
+}
+
+Set<String> _routingWords(String text) => {
+  for (final match in RegExp(
+    r'[\p{L}\p{N}]+',
+    unicode: true,
+  ).allMatches(text.toLowerCase()))
+    if (match[0]!.length > 2 && !_routingStopWords.contains(match[0]))
+      match[0]!.length > 3 && match[0]!.endsWith('s')
+          ? match[0]!.substring(0, match[0]!.length - 1)
+          : match[0]!,
+};
+
+/// Words that appear in skill descriptions but say nothing about the skill.
+const _routingStopWords = {
+  'about', 'active', 'after', 'airo', 'and', 'answer', 'any', 'ask', 'can',
+  'data', 'for', 'from', 'how', 'into', 'last', 'local', 'locally', 'next',
+  'not', 'questions', 'read', 'short', 'skill', 'skills', 'specific', 'that',
+  'the', 'this', 'tools', 'use', 'user', 'via', 'what', 'when', 'with', 'you',
+  'your', //
+};
+
 class AgentSkillOrchestrator {
   AgentSkillOrchestrator({
     required this._skillRegistry,
@@ -728,12 +764,14 @@ class AgentSkillOrchestrator {
                 prompt: prompt,
                 enabledSkills: enabledSkills,
               ) ??
-              await _tryModelCall(
-                () => _modelClient.selectSkill(
-                  prompt: prompt,
-                  enabledSkills: enabledSkills,
-                ),
-              )
+              (promptMayNeedSkill(prompt, enabledSkills)
+                  ? await _tryModelCall(
+                      () => _modelClient.selectSkill(
+                        prompt: prompt,
+                        enabledSkills: enabledSkills,
+                      ),
+                    )
+                  : null)
         : await _tryModelCall(
                 () => _modelClient.selectSkill(
                   prompt: prompt,
@@ -1030,15 +1068,13 @@ class AgentSkillOrchestrator {
   Map<String, dynamic> _traceParameters(
     String tool,
     Map<String, dynamic> arguments,
-  ) =>
-      AddonTraceRedaction.connectorParameters(tool, arguments);
+  ) => AddonTraceRedaction.connectorParameters(tool, arguments);
 
   Map<String, dynamic> _traceResult(
     String tool,
     Map<String, dynamic> data,
     bool isError,
-  ) =>
-      AddonTraceRedaction.connectorResult(tool, data, isError);
+  ) => AddonTraceRedaction.connectorResult(tool, data, isError);
 
   /// Measures how much data a connector call actually moved.
   ///
