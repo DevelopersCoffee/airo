@@ -12,12 +12,15 @@ import 'package:go_router/go_router.dart';
 import 'package:platform_coin_vault/platform_coin_vault.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/coins/coins_currency_test_overrides.dart';
+
 void main() {
   Future<GoRouter> pumpVaultRoute(
     WidgetTester tester,
     String initialLocation,
   ) async {
     SharedPreferences.setMockInitialValues({'is_logged_in': true});
+    final prefs = await SharedPreferences.getInstance();
     final router = AppRouter.createRouter(
       moduleRegistry: buildMainModuleRegistry(),
       initialLocation: initialLocation,
@@ -26,6 +29,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          // Bedtime mode (22:00 to 06:00) rebuilds the dashboard under the
+          // vault route, and that reads the currency.
+          coinsCurrencyProviderTestOverride(prefs),
           // The real dashboard leaves Drift stream timers behind at teardown.
           dashboardDataProvider.overrideWith(
             (ref) async => const DashboardData(),
