@@ -119,6 +119,35 @@ void main() {
     expect(builds, greaterThan(0));
   });
 
+  // The phone shell does not override the guide repository, so the default has
+  // to be the one the downloads fill.
+  test('a downloaded guide reaches a shell with no guide override', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        iptvChannelsProvider.overrideWith((ref) async => [channel]),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(mutableXmltvCompactEpgRepositoryProvider)
+        .updateNamedSource(
+          sourceId: 'xmltv-system',
+          priority: 1,
+          repository: buildRepo(),
+        );
+
+    final state = await settleInitial(container);
+
+    expect(state.window?.entries.single.channelId, channel.id);
+    expect(
+      state.window?.availabilityAt(fixedNow),
+      CompactEpgAvailability.available,
+    );
+  });
+
   test('initial load covers [now-30min floored, at least now+6h)', () async {
     final container = await buildContainer();
 

@@ -6,6 +6,7 @@ import 'package:platform_epg/platform_epg.dart';
 import 'package:platform_worker_jobs/platform_worker_jobs.dart';
 
 import 'content_load_tracker.dart';
+import 'guide_channel_id_matcher.dart';
 import 'mutable_xmltv_compact_epg_repository.dart';
 import 'xmltv_source_store.dart';
 
@@ -347,7 +348,7 @@ class XmltvSourceRefreshService {
   /// one XMLTV URL. Shared by [refresh] (single source, records to
   /// [sourceStore]) and [refreshSystemGuidesForCountries] (multiple
   /// per-country sources, records one summary row).
-  Future<XmltvCompactEpgRepository> _downloadAndParse(
+  Future<CompactEpgRepository> _downloadAndParse(
     String url, {
     String? expectedSha256,
     String position = '',
@@ -434,23 +435,57 @@ class XmltvSourceRefreshService {
   }
 }
 
+/// How long a downloaded guide counts as current. Published guides cover days
+/// and are rebuilt daily; the parser's 15-minute default would call the guide
+/// out of date while its programmes are still right.
+const Duration _guideMaxAge = Duration(days: 1);
+
 /// Reads and parses the guide in a worker.
 ///
-/// Despite its name, `fromXmltvFileNative` is synchronous Dart: on the UI
-/// isolate a country guide stopped Live for over three seconds, long enough
-/// for Android to report a key press as "not responding".
+/// The parser is synchronous Dart: on the UI isolate a country guide stopped
+/// Live for over three seconds, long enough for Android to report a key press
+/// as "not responding".
 ///
 /// Top level so the job captures only these values, not the service.
-Future<XmltvCompactEpgRepository> _parseGuideOffMain({
+Future<CompactEpgRepository> _parseGuideOffMain({
   required String path,
   required DateTime ingestedAt,
   required Duration naiveOffset,
 }) => const AiroWorkerExecutor().run(
   debugName: 'xmltv_source_parse',
   kind: AiroWorkerJobKind.epgRefresh,
-  computation: () => XmltvCompactEpgRepository.fromXmltvFileNative(
-    path: path,
-    ingestedAt: ingestedAt,
-    naiveOffset: naiveOffset,
-  ),
+  computation: () {
+    final content = File(path).readAsStringSync();
+    return ChannelMatchedEpgRepository(
+      guide: XmltvCompactEpgRepository.fromXmltv(
+        content: content,
+        ingestedAt: ingestedAt,
+        maxAge: _guideMaxAge,
+        naiveOffset: naiveOffset,
+      ),
+      guideIds: _programmeChannelIds(content),
+    );
+  },
 );
+
+/// Channel ids that have programmes. `<channel>` elements are not enough:
+/// guides declare channels they carry no listings for.
+Set<String> _programmeChannelIds(String content) {
+  final pattern = RegExp(
+    r'''<programme\b[^>]*?\bchannel\s*=\s*["']([^"']+)["']''',
+    caseSensitive: false,
+  );
+  final raw = {
+    for (final match in pattern.allMatches(content)) match.group(1)!,
+  };
+  return {
+    for (final id in raw)
+      id
+          .trim()
+          .replaceAll('&lt;', '<')
+          .replaceAll('&gt;', '>')
+          .replaceAll('&quot;', '"')
+          .replaceAll('&apos;', "'")
+          .replaceAll('&amp;', '&'),
+  };
+}
