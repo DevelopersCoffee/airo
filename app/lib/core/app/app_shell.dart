@@ -186,7 +186,10 @@ class AppShell extends ConsumerWidget {
     // Back on a tab's first screen returns to the start tab, as Android apps
     // do, and only leaves the app from there.
     return PopScope<void>(
-      canPop: currentTab == AppNavigationTab.coins,
+      // A page open over the dashboard also keeps Back here. Closing a dialog
+      // makes the root Navigator report its own routes only, and Android would
+      // then close the app from that page.
+      canPop: currentTab == AppNavigationTab.coins && !coinsPageOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (currentTab == AppNavigationTab.live && currentLocation == '/vod') {
