@@ -30,6 +30,10 @@ class EngineAikaHaptics implements AikaHaptics {
   EngineAikaHaptics({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
+  /// Medium at full power would leave Strong nothing to add, because the
+  /// engine cannot go above 1. This keeps the three levels apart.
+  static const _headroom = AiroHapticTheme(name: 'airo', intensityScale: 0.7);
+
   static const _errorCooldown = Duration(seconds: 2);
 
   final DateTime Function() _clock;
@@ -44,6 +48,7 @@ class EngineAikaHaptics implements AikaHaptics {
 
   @override
   Future<void> setStrength(AiroHapticStrength strength) async {
+    AiroHaptics.theme = _headroom;
     AiroHaptics.strength = strength;
   }
 

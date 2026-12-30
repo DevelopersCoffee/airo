@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:platform_haptics/platform_haptics.dart';
@@ -26,7 +28,13 @@ class HapticStrengthSetting extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return AiroHapticStrengthPicker(
       value: ref.watch(aikaHapticStrengthProvider),
-      onChanged: ref.read(aikaHapticStrengthProvider.notifier).setStrength,
+      onChanged: (strength) {
+        // The picker plays a sample at the new strength.
+        AiroTapHaptics.markHandled();
+        unawaited(
+          ref.read(aikaHapticStrengthProvider.notifier).setStrength(strength),
+        );
+      },
     );
   }
 }
