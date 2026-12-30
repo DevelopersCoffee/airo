@@ -1,3 +1,4 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dictionary_popup.dart';
@@ -171,7 +172,7 @@ class _DictionarySelectionAreaState extends State<DictionarySelectionArea> {
       return;
     }
 
-    showModalBottomSheet(
+    showAiroGlassSheet(
       context: context,
       builder: (context) => _WordPickerSheet(words: words),
     );

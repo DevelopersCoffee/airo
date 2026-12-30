@@ -100,7 +100,7 @@ class SettingsHubScreen extends ConsumerWidget {
               title: Text(
                 _section(IptvSettingsSectionId.theme).labelFor(ShellId.mobile),
               ),
-              subtitle: const Text('Choose your visual theme'),
+              subtitle: const Text('Theme and vibration'),
               trailing: const Icon(Icons.arrow_forward_ios, size: 16),
               onTap: () {
                 Navigator.of(context).push(

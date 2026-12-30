@@ -22,6 +22,7 @@ void main() {
     required VoidCallback onNotificationsTap,
     required VoidCallback onProfileTap,
     required VoidCallback onLogoutTap,
+    VoidCallback? onAppearanceTap,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -35,12 +36,35 @@ void main() {
               onHomeTap: () {},
               onNotificationsTap: onNotificationsTap,
               onProfileTap: onProfileTap,
+              onAppearanceTap: onAppearanceTap ?? () {},
               onLogoutTap: onLogoutTap,
             ),
           ),
         ),
       ),
     );
+  }
+
+  for (final (layout, width, menu) in [
+    ('compact', 420.0, 'app_shell_overflow_button'),
+    ('wide', 900.0, 'app_shell_profile_menu_button'),
+  ]) {
+    testWidgets('opens Appearance from the $layout menu', (tester) async {
+      var opened = 0;
+      await pumpChrome(
+        tester,
+        width: width,
+        onNotificationsTap: () {},
+        onProfileTap: () {},
+        onLogoutTap: () {},
+        onAppearanceTap: () => opened++,
+      );
+      await tester.tap(find.byKey(ValueKey(menu)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Appearance'));
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+    });
   }
 
   testWidgets('uses overflow menu on compact widths', (tester) async {

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 
 enum AiroExplorableCollectionViewMode { list, spatial }
@@ -266,9 +267,8 @@ class _AiroExplorableCollectionState<T>
 
   void _selectItem(AiroExplorableCollectionItem<T> item) {
     widget.onItemSelected?.call(item);
-    showModalBottomSheet<void>(
+    showAiroGlassSheet<void>(
       context: context,
-      showDragHandle: true,
       builder: (context) => _ItemDetailSheet(item: item),
     );
   }

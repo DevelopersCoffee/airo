@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -794,7 +795,7 @@ class _ItemizedSplitScreenState extends ConsumerState<ItemizedSplitScreen> {
   }
 
   void _showQuickAssignMenu() {
-    showModalBottomSheet(
+    showAiroGlassSheet(
       context: context,
       builder: (context) => SafeArea(
         child: Column(

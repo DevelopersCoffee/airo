@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:airo_app/core/onboarding/onboarding_controller.dart';
 import 'package:airo_app/main.dart' as app;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -48,6 +49,15 @@ Future<bool> _grantPermissionIfShown(
   return false;
 }
 
+/// These journeys start after the first-launch welcome.
+Future<void> _skipWelcome() async {
+  final preferences = await SharedPreferences.getInstance();
+  await preferences.setString(
+    OnboardingController.storageKey,
+    OnboardingController.done,
+  );
+}
+
 void main() {
   patrolTest(
     'Agent Skills - calendar schedule journey',
@@ -69,6 +79,7 @@ void main() {
       }
 
       record('launch_start');
+      await _skipWelcome();
       app.main();
       await $.pumpAndSettle();
       record('launch_ready');

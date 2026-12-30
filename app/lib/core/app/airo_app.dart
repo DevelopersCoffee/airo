@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:core_ui/core_ui.dart' show TvRemoteHints;
+import 'package:feature_iptv/feature_iptv.dart' show AppHapticsScope;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -55,7 +56,7 @@ class _AiroAppState extends ConsumerState<AiroApp> {
         requireSuperAppLogin: true,
         child: TvRemoteHints(
           enabled: false,
-          child: child ?? const SizedBox.shrink(),
+          child: AppHapticsScope(child: child ?? const SizedBox.shrink()),
         ),
       ),
       debugShowCheckedModeBanner: false,

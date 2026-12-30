@@ -16,6 +16,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/iptv/phone_media_local_picker.dart';
 import '../../features/settings/presentation/screens/settings_hub_screen.dart';
 import '../../features/settings/presentation/tv/tv_settings_screen.dart';
+import '../onboarding/onboarding_controller.dart';
+import '../onboarding/welcome_screen.dart';
 import '../platform/device_form_factor.dart';
 import 'tv_route_names.dart';
 import 'tv_shell.dart';
@@ -41,7 +43,24 @@ class TvRouter {
       // there is no navigation rail, and BACK closes the app.
       errorBuilder: (context, state) =>
           _TvRouteNotFoundScreen(location: state.uri.toString()),
+      // A link that opens a channel still opens it on a first launch.
+      redirect: (context, state) =>
+          state.matchedLocation == TvRouteNames.home &&
+              ProviderScope.containerOf(
+                context,
+                listen: false,
+              ).read(onboardingNeededProvider)
+          ? TvRouteNames.welcome
+          : null,
       routes: [
+        GoRoute(
+          path: TvRouteNames.welcome,
+          builder: (context, state) => WelcomeScreen(
+            content: WelcomeContent.aikaStream,
+            tenFoot: !_usesCompactPhoneLayout(context),
+            onDone: () => context.go(TvRouteNames.home),
+          ),
+        ),
         // Preserve old links but keep the TV release auth-free.
         GoRoute(
           path: TvRouteNames.legacyLogin,

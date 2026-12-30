@@ -52,6 +52,7 @@ import 'core/audio/tv_audio_service.dart';
 import 'core/config/firebase_status.dart';
 import 'core/config/platform_features.dart';
 import 'core/error/global_error_handler.dart';
+import 'core/onboarding/onboarding_controller.dart';
 import 'core/platform/device_form_factor.dart';
 import 'core/providers/app_theme_provider.dart';
 import 'core/providers/streaming_telemetry_consent_provider.dart';
@@ -121,6 +122,8 @@ void main() {
 
       // Initialize SharedPreferences for IPTV caching
       prefs = await SharedPreferences.getInstance();
+      // Read before startup tasks write their first preferences.
+      final onboarding = OnboardingController.fromPreferences(prefs);
       await pro_bootstrap.prepareProEntitlements();
 
       // Phase 1 streaming telemetry (F7.1/F7.5) -- opt-in only, nothing
@@ -170,6 +173,7 @@ void main() {
       return ProviderScope(
         overrides: buildTvProviderOverrides(
           prefs: prefs,
+          onboarding: onboarding,
           compactEpgRepository: compactEpgRepository,
           mutableXmltvRepository: mutableXmltvRepository,
           tvAudioHandler: tvAudioHandler,
@@ -224,6 +228,7 @@ List<Override> buildTvProviderOverrides({
   TvAudioHandler? tvAudioHandler,
   ModuleRegistry? moduleRegistry,
   List<Override>? proProviderOverrides,
+  OnboardingController? onboarding,
   String debugPlaylistUrl = _debugDefaultPlaylistUrl,
   TvDebugPlaylistLoader? debugPlaylistLoader,
   AiroLocalDiagnosticsAnalyticsService? streamingTelemetryService,
@@ -240,6 +245,9 @@ List<Override> buildTvProviderOverrides({
     // the user has explicitly picked a different one in Settings.
     appThemeProvider.overrideWith(
       (ref) => AppThemeNotifier(defaultThemeId: AppThemeId.airoTv),
+    ),
+    onboardingNeededProvider.overrideWith(
+      (ref) => onboarding ?? OnboardingController.notNeeded(),
     ),
     compactEpgRepositoryProvider.overrideWithValue(compactEpgRepository),
     mutableXmltvCompactEpgRepositoryProvider.overrideWithValue(
