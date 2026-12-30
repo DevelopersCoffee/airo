@@ -274,6 +274,48 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  testWidgets(
+    'Back stays in Airo on a Coins page after a visit to Live',
+    (tester) async {
+      bool? airoHandlesBack;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+          airoHandlesBack = call.arguments as bool;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+      final router = await pumpShellRoute(tester, initialLocation: '/iptv');
+      router.go('/money');
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Money body'))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const _RouteOwnedScreen(title: 'Groups'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(airoHandlesBack, isTrue);
+
+      // Live is hidden but alive, and reports that it has nothing to pop.
+      const NavigationNotification(
+        canHandlePop: false,
+      ).dispatch(tester.element(find.text('Live body', skipOffstage: false)));
+      await tester.pumpAndSettle();
+      expect(airoHandlesBack, isTrue, reason: 'Groups is still open');
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Money body'), findsOneWidget);
+      expect(airoHandlesBack, isFalse, reason: 'Back leaves from Coins');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('leaving fullscreen sends light status bar icons again', (
     tester,
   ) async {

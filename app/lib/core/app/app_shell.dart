@@ -216,8 +216,11 @@ class AppShell extends ConsumerWidget {
           if (!setEquals(ref.read(tabsWithOpenPageProvider), openPages)) {
             ref.read(tabsWithOpenPageProvider.notifier).state = openPages;
           }
+          // Only the dashboard itself may hand Back to Android. A hidden tab
+          // reporting for itself must not do that for a page open on Coins.
           if (notification.canHandlePop ||
-              currentTab == AppNavigationTab.coins) {
+              (currentTab == AppNavigationTab.coins &&
+                  !openPages.contains(currentTab))) {
             return false;
           }
           const NavigationNotification(canHandlePop: true).dispatch(context);
