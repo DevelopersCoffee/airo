@@ -32,47 +32,38 @@ class IptvBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-      child: ClipRRect(
+      child: AiroGlass(
         borderRadius: BorderRadius.circular(28),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0xFF020419).withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _Destination(
-                  key: const ValueKey('iptv-phone-nav-home'),
-                  icon: selected == IptvPhoneNavDestination.home
-                      ? Icons.home
-                      : Icons.home_outlined,
-                  label: 'Home',
-                  selected: selected == IptvPhoneNavDestination.home,
-                  onTap: onHome,
-                ),
-                _Destination(
-                  key: const ValueKey('iptv-phone-nav-search'),
-                  icon: selected == IptvPhoneNavDestination.search
-                      ? Icons.search
-                      : Icons.search_outlined,
-                  label: 'Search',
-                  selected: selected == IptvPhoneNavDestination.search,
-                  onTap: onSearch,
-                ),
-                _Destination(
-                  key: const ValueKey('iptv-my-aika'),
-                  icon: Icons.auto_awesome_outlined,
-                  label: 'My Aika',
-                  selected: selected == IptvPhoneNavDestination.myAika,
-                  onTap: onMyAika,
-                ),
-              ],
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _Destination(
+              key: const ValueKey('iptv-phone-nav-home'),
+              icon: selected == IptvPhoneNavDestination.home
+                  ? Icons.home
+                  : Icons.home_outlined,
+              label: 'Home',
+              selected: selected == IptvPhoneNavDestination.home,
+              onTap: onHome,
             ),
-          ),
+            _Destination(
+              key: const ValueKey('iptv-phone-nav-search'),
+              icon: selected == IptvPhoneNavDestination.search
+                  ? Icons.search
+                  : Icons.search_outlined,
+              label: 'Search',
+              selected: selected == IptvPhoneNavDestination.search,
+              onTap: onSearch,
+            ),
+            _Destination(
+              key: const ValueKey('iptv-my-aika'),
+              icon: Icons.auto_awesome_outlined,
+              label: 'My Aika',
+              selected: selected == IptvPhoneNavDestination.myAika,
+              onTap: onMyAika,
+            ),
+          ],
         ),
       ),
     );
@@ -97,7 +88,7 @@ class _Destination extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = selected
         ? Theme.of(context).colorScheme.primary
-        : Colors.white;
+        : Theme.of(context).colorScheme.onSurface;
     return TvFocusable(
       semanticLabel: label,
       onSelect: onTap,

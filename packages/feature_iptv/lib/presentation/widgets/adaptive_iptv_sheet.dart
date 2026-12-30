@@ -1,3 +1,4 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,9 +24,8 @@ Future<T?> showAdaptiveIptvSheet<T>({
         final viewInsets = MediaQuery.of(context).viewInsets;
         final dialog = Padding(
           padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + viewInsets.bottom),
-          child: Dialog(
+          child: AiroGlassDialog(
             insetPadding: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: maxWidth,
@@ -60,12 +60,11 @@ Future<T?> showAdaptiveIptvSheet<T>({
     );
   }
 
-  return showModalBottomSheet<T>(
+  return showAiroGlassSheet<T>(
     context: context,
     isScrollControlled: true,
     isDismissible: isDismissible,
     useSafeArea: true,
-    showDragHandle: true,
     builder: builder,
   );
 }

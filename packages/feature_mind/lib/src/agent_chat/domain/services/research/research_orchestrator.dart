@@ -195,7 +195,7 @@ class ResearchOrchestrator {
       yield ResearchEvent(
         kind: ResearchEventKind.sourceDiscovered,
         label: 'Reading documents',
-        detail: '${hit.title} — ${hit.url}',
+        detail: '${hit.title}: ${hit.url}',
       );
     }
 
@@ -227,7 +227,7 @@ class ResearchOrchestrator {
         yield ResearchEvent(
           kind: ResearchEventKind.sourceDiscovered,
           label: 'Reading documents',
-          detail: '${hit.title} — ${hit.url}',
+          detail: '${hit.title}: ${hit.url}',
         );
       }
     }
@@ -532,7 +532,7 @@ class ResearchOrchestrator {
     for (var i = 0; i < documents.length; i++) {
       final doc = documents[i];
       lines.add(
-        '[${i + 1}] ${doc.title} — ${doc.url} '
+        '[${i + 1}] ${doc.title}: ${doc.url} '
         '(${doc.classification.sourceClass.name}/${doc.classification.kind.name}, '
         '${doc.trustLevel.name}, retrieved ${doc.retrievedAt})',
       );

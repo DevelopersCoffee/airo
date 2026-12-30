@@ -150,7 +150,7 @@ final meetingProcessingQueueProvider = FutureProvider<MeetingProcessingQueue>((
       // so a missing override fails loudly instead of marking every
       // meeting completed without a transcript.
       throw UnimplementedError(
-        'meetingProcessingQueueProvider needs a processJob override — '
+        'meetingProcessingQueueProvider needs a processJob override, '
         'see meetingProcessingQueueProvider doc comment.',
       );
     },

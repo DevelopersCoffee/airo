@@ -163,7 +163,7 @@ class _MeetingCaptureScreenState extends ConsumerState<MeetingCaptureScreen> {
         setState(() {
           _liveWarning =
               'Live transcription could not start ($error). '
-              'Recording will continue — the file will be transcribed after you stop.';
+              'Recording will continue. The file will be transcribed after you stop.';
         });
         await _liveCoordinator?.dispose();
         _liveCoordinator = null;
@@ -349,7 +349,7 @@ class _MeetingCaptureScreenState extends ConsumerState<MeetingCaptureScreen> {
                     padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Text(
                       key: Key('meeting_capture_os_pause_notice'),
-                      'Paused automatically — a call or Siri interrupted the '
+                      'Paused automatically: a call or Siri interrupted the '
                       'microphone. Recording will resume when it ends.',
                     ),
                   ),
@@ -390,7 +390,7 @@ class _MeetingCaptureScreenState extends ConsumerState<MeetingCaptureScreen> {
                                     setState(() => _followLive = value),
                               )
                             : const Center(
-                                child: Text('Recording — transcript after stop'),
+                                child: Text('Recording, transcript after stop'),
                               ),
                       ),
                       if (showInsights)
@@ -563,10 +563,10 @@ class _ProcessingStatus extends StatelessWidget {
                   job != null
                       ? 'Processing your sound on this device. Airo is '
                             'turning it into a named meeting you can search '
-                            'and replay — leave whenever you want.'
+                            'and replay. Leave whenever you want.'
                       : processed
                       ? 'Your meeting is ready in Scribe. Airo named it '
-                            'from what was said — open it to listen and read.'
+                            'from what was said. Open it to listen and read.'
                       : 'Could not process this recording: '
                             '${error ?? 'unknown error'}',
                   key: const Key('meeting_capture_processing_status'),
@@ -609,7 +609,7 @@ class _ConsentReminder extends StatelessWidget {
             SizedBox(height: 8),
             Text(
               'Recording a conversation without telling the other people in '
-              'it is illegal in some places — Airo Mind cannot know the law '
+              'it is illegal in some places. Airo Mind cannot know the law '
               'where you are, so checking it is on you. Pick where this '
               'meeting is happening below; if it requires telling everyone '
               'first, do that before you start.',

@@ -120,7 +120,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       // California is a two-party consent jurisdiction.
-      await tester.tap(find.text('United States — California').last);
+      await tester.tap(find.text('United States (California)').last);
       await tester.pumpAndSettle();
 
       final confirmButton = tester.widget<FilledButton>(
@@ -149,7 +149,7 @@ void main() {
       find.byKey(const Key('meeting_capture_jurisdiction_dropdown')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('United States — California').last);
+    await tester.tap(find.text('United States (California)').last);
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const Key('meeting_capture_all_parties_checkbox')),

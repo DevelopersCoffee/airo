@@ -220,7 +220,7 @@ class MindModelAdvisor {
             usesSarvam: false,
           ),
           runtimeNote:
-              'Smaller minutes model — good fallback when you want English-heavy '
+              'Smaller minutes model, good fallback when you want English-heavy '
               'meetings or faster generation.',
           strategy: MindScribeStrategy.recommended,
         ),
@@ -267,7 +267,7 @@ class MindModelAdvisor {
             usesSarvam: false,
           ),
           runtimeNote:
-              'Download for better accuracy on long meetings — fewer repetition '
+              'Download for better accuracy on long meetings, fewer repetition '
               'loops than Whisper Tiny after ~30 minutes.',
           strategy: MindScribeStrategy.longMeetings,
         ),
@@ -290,7 +290,7 @@ class MindModelAdvisor {
             usesSarvam: false,
           ),
           runtimeNote:
-              'English-only transcription — smaller speech weights when you do '
+              'English-only transcription, smaller speech weights when you do '
               'not need Hindi or Marathi auto-detect.',
           strategy: MindScribeStrategy.englishOnly,
         ),
@@ -354,7 +354,7 @@ class MindModelAdvisor {
       return 'Enhanced Indic generation is optimized for macOS, Windows, and Linux.';
     }
     if (mode == MindIndicGenerationMode.standard) {
-      return 'You chose Standard minutes — switch to Auto or Enhanced Indic to '
+      return 'You chose Standard minutes. Switch to Auto or Enhanced Indic to '
           'use Sarvam-1.';
     }
     if (!capability.meetsRamGate) {

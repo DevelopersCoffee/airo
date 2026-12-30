@@ -35,7 +35,7 @@ class DictionaryPopup extends StatefulWidget {
   /// Show dictionary popup as a bottom sheet (deprecated - use showAdaptive instead)
   @Deprecated('Use showAdaptive() for responsive behavior')
   static Future<void> showBottomSheet(BuildContext context, String word) {
-    return showModalBottomSheet(
+    return showAiroGlassSheet(
       context: context,
       isScrollControlled: true,
       builder: (context) => DraggableScrollableSheet(

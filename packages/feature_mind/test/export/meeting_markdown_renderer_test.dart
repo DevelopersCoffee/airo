@@ -236,14 +236,14 @@ void main() {
         md,
         contains('| Check the signaling limit | Dev | Friday | Open |'),
       );
-      expect(md, contains('| Update the runbook | — | — | Open |'));
+      expect(md, contains('| Update the runbook | - | - | Open |'));
     });
 
     test('uses the supplied status when present', () {
       final md = renderActionItemsMarkdown(const [
         ExportActionItem(task: 'Ship it', status: 'Done'),
       ]);
-      expect(md, contains('| Ship it | — | — | Done |'));
+      expect(md, contains('| Ship it | - | - | Done |'));
     });
   });
 

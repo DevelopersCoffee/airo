@@ -40,7 +40,12 @@ class GamesHubScreen extends ConsumerWidget {
       body: ResponsiveCenter(
         maxWidth: ResponsiveBreakpoints.dashboardMaxWidth,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -381,7 +386,7 @@ class GamesHubScreen extends ConsumerWidget {
     WidgetRef ref,
     _GameSection section,
   ) {
-    showModalBottomSheet<void>(
+    showAiroGlassSheet<void>(
       context: hubContext,
       // Over the whole app: inside the tab it would count as an open page and
       // take the Arena header away behind it.

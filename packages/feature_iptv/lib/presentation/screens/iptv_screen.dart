@@ -631,139 +631,159 @@ class _IPTVScreenState extends ConsumerState<IPTVScreen>
         final keyboardVisible = viewInsets.bottom > 0;
         final keyboardInset = isDialogSheet ? 0.0 : viewInsets.bottom;
         return SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              keyboardVisible ? 6 : 12,
-              20,
-              (keyboardVisible ? 12 : 24) + keyboardInset,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Search channels',
-                  style: Theme.of(context).textTheme.titleLarge,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Leaves room for the title, field and buttons, so that the
+              // keyboard never pushes the buttons out of view.
+              final resultsHeight =
+                  (constraints.maxHeight - keyboardInset - 260).clamp(
+                    96.0,
+                    280.0,
+                  );
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  keyboardVisible ? 6 : 12,
+                  20,
+                  (keyboardVisible ? 12 : 24) + keyboardInset,
                 ),
-                if (!keyboardVisible) ...[
-                  const SizedBox(height: 8),
-                  const Text('Find live channels by name, group, or request.'),
-                ],
-                const SizedBox(height: 12),
-                Semantics(
-                  label: 'Search channels',
-                  textField: true,
-                  child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: 'Channel or request',
-                      hintText: 'Music India or Aaj Tak',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: controller.text.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Clear search',
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                controller.clear();
-                                ref
-                                        .read(
-                                          channelSearchQueryProvider.notifier,
-                                        )
-                                        .state =
-                                    '';
-                              },
-                            )
-                          : null,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Search channels',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    onChanged: (value) =>
-                        ref.read(channelSearchQueryProvider.notifier).state =
-                            value,
-                    onSubmitted: (value) {
-                      // Submitting applies the filter and keeps the results
-                      // list visible — playback stays behind an explicit
-                      // result tap or the Play button so users can browse
-                      // matches first.
-                      ref.read(channelSearchQueryProvider.notifier).state =
-                          value.trim();
-                    },
-                  ),
-                ),
-                Consumer(
-                  builder: (context, ref, _) {
-                    final query = ref.watch(channelSearchQueryProvider);
-                    if (query.trim().isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    final matches = ref.watch(filteredChannelsProvider);
-                    if (matches.isEmpty) {
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text('No channels match "$query"'),
-                      );
-                    }
-                    return ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 280),
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: matches.length,
-                        itemBuilder: (context, index) {
-                          final channel = matches[index];
-                          return ListTile(
-                            leading: const Icon(Icons.live_tv),
-                            title: Text(
-                              channel.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              channel.group,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onTap: () {
-                              _playChannel(channel);
-                              Navigator.of(context).pop();
-                            },
-                          );
+                    if (!keyboardVisible) ...[
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Find live channels by name, group, or request.',
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Semantics(
+                      label: 'Search channels',
+                      textField: true,
+                      child: TextField(
+                        controller: controller,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                          labelText: 'Channel or request',
+                          hintText: 'Music India or Aaj Tak',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: controller.text.isNotEmpty
+                              ? IconButton(
+                                  tooltip: 'Clear search',
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    controller.clear();
+                                    ref
+                                            .read(
+                                              channelSearchQueryProvider
+                                                  .notifier,
+                                            )
+                                            .state =
+                                        '';
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (value) =>
+                            ref
+                                    .read(channelSearchQueryProvider.notifier)
+                                    .state =
+                                value,
+                        onSubmitted: (value) {
+                          // Submitting applies the filter and keeps the results
+                          // list visible — playback stays behind an explicit
+                          // result tap or the Play button so users can browse
+                          // matches first.
+                          ref.read(channelSearchQueryProvider.notifier).state =
+                              value.trim();
                         },
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        controller.clear();
-                        ref.read(channelSearchQueryProvider.notifier).state =
-                            '';
-                      },
-                      child: const Text('Clear'),
                     ),
-                    const Spacer(),
-                    FilledButton.icon(
-                      onPressed: () async {
-                        final played = await _playSearchAction(controller.text);
-                        if (!context.mounted) return;
-                        if (played) {
-                          Navigator.of(context).pop();
+                    Consumer(
+                      builder: (context, ref, _) {
+                        final query = ref.watch(channelSearchQueryProvider);
+                        if (query.trim().isEmpty) {
+                          return const SizedBox.shrink();
                         }
+                        final matches = ref.watch(filteredChannelsProvider);
+                        if (matches.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text('No channels match "$query"'),
+                          );
+                        }
+                        return ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: resultsHeight),
+                          child: ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: matches.length,
+                            itemBuilder: (context, index) {
+                              final channel = matches[index];
+                              return ListTile(
+                                leading: const Icon(Icons.live_tv),
+                                title: Text(
+                                  channel.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  channel.group,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: () {
+                                  _playChannel(channel);
+                                  Navigator.of(context).pop();
+                                },
+                              );
+                            },
+                          ),
+                        );
                       },
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Play'),
                     ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Done'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        TextButton(
+                          onPressed: () {
+                            controller.clear();
+                            ref
+                                    .read(channelSearchQueryProvider.notifier)
+                                    .state =
+                                '';
+                          },
+                          child: const Text('Clear'),
+                        ),
+                        const Spacer(),
+                        FilledButton.icon(
+                          onPressed: () async {
+                            final played = await _playSearchAction(
+                              controller.text,
+                            );
+                            if (!context.mounted) return;
+                            if (played) {
+                              Navigator.of(context).pop();
+                            }
+                          },
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Play'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: const Text('Done'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         );
       },

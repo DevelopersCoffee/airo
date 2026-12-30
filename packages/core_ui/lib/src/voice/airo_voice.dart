@@ -70,7 +70,7 @@ abstract final class AiroVoice {
     'Gremlins in the machine.',
     'Something went sideways.',
     'That didn’t go as planned.',
-    'Oops — hit a snag.',
+    'Oops, hit a snag.',
   ]);
 
   static const errorNetwork = MessagePool([
@@ -86,6 +86,6 @@ abstract final class AiroVoice {
     'A blank canvas.',
     'Crickets…',
     'All quiet for now.',
-    'Empty — for now.',
+    'Empty for now.',
   ]);
 }

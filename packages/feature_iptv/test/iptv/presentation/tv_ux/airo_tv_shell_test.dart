@@ -338,7 +338,7 @@ void main() {
       await tester.pump();
 
       expect(find.byIcon(Icons.wifi_off_rounded), findsOneWidget);
-      expect(find.textContaining('your playlist is cached'), findsOneWidget);
+      expect(find.textContaining('Your playlist is cached'), findsOneWidget);
     },
   );
 
@@ -1062,7 +1062,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Still no connection — check your network and try again'),
+      find.text('Still no connection. Check your network and try again'),
       findsOneWidget,
     );
   });

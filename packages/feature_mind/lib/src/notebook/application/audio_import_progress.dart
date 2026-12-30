@@ -52,7 +52,7 @@ class AudioImportProgress {
     AudioImportStage.extracting => 'Identifying speakers & topics…',
     AudioImportStage.generating => 'Writing minutes…',
     AudioImportStage.saving => 'Saving meeting…',
-    AudioImportStage.paused => 'Paused — device is warm',
+    AudioImportStage.paused => 'Paused: device is warm',
     AudioImportStage.completed => 'Transcription complete',
     AudioImportStage.failed => 'Import failed',
   };

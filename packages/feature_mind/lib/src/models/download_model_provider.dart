@@ -252,7 +252,7 @@ class DownloadModelProvider with PinnedModelFiles implements ModelProvider {
           startTime: progress?.startTime ?? watchStartedAt,
           lastProgressAt: progress?.lastProgressAt ?? watchStartedAt,
           error:
-              'Download stalled — no progress for '
+              'Download stalled: no progress for '
               '${_stallThreshold.inSeconds}s.',
           failureCode: 'stalled',
           retryCount: progress?.retryCount ?? 0,

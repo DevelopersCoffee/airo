@@ -89,7 +89,9 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
             ..._buildResults(context, tracks, query, currentId)
           else
             ..._buildBrowse(context, tracks, history, currentId),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: 24 + MediaQuery.paddingOf(context).bottom),
+          ),
         ],
       ),
     );
@@ -343,9 +345,8 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
   }
 
   Future<void> _showQueueSheet(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showAiroGlassSheet<void>(
       context: context,
-      showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => const _QueueSheet(),

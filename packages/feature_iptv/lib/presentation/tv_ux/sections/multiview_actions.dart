@@ -78,7 +78,7 @@ Future<void> showMultiviewEmptySlotPicker(
   final pickable = allChannels
       .where((channel) => !excludeChannelIds.contains(channel.id))
       .toList(growable: false);
-  return showModalBottomSheet<void>(
+  return showAiroGlassSheet<void>(
     context: context,
     useSafeArea: true,
     builder: (sheetContext) => SafeArea(

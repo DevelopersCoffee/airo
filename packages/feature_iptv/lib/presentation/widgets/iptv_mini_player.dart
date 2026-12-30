@@ -67,73 +67,71 @@ class IPTVMiniPlayer extends ConsumerWidget {
         return GestureDetector(
           key: const ValueKey('iptv-mini-player'),
           onTap: goToPlayer,
-          child: Container(
-            height: barHeight,
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 8,
-                  offset: const Offset(0, -2),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                _MiniPlayerArtTile(channel: channel),
-                const SizedBox(width: 10),
+            child: AiroGlass(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                height: barHeight,
+                child: Row(
+                  children: [
+                    _MiniPlayerArtTile(channel: channel),
+                    const SizedBox(width: 10),
 
-                // Channel info: name (bold) + category/group (muted)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        channel.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
+                    // Channel info: name (bold) + category/group (muted)
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            channel.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            channel.group,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        channel.group,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    ),
+                    const SizedBox(width: 8),
+
+                    // Red LIVE pill (pulsing dot + label), only while live.
+                    if (state.isLiveStream) ...[
+                      const AiroBadge.live(
+                        key: ValueKey('iptv-mini-player-live-pill'),
                       ),
+                      const SizedBox(width: 8),
                     ],
-                  ),
+
+                    // Green Watch button — returns to the full player.
+                    _WatchButton(onPressed: goToPlayer),
+                    const SizedBox(width: 4),
+
+                    // Dismiss button — stops playback and clears now-playing.
+                    IconButton(
+                      key: const ValueKey('iptv-mini-player-dismiss'),
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () =>
+                          ref.read(iptvStreamingServiceProvider).stop(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      tooltip: 'Dismiss',
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-
-                // Red LIVE pill (pulsing dot + label), only while live.
-                if (state.isLiveStream) ...[
-                  const AiroBadge.live(
-                    key: ValueKey('iptv-mini-player-live-pill'),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-
-                // Green Watch button — returns to the full player.
-                _WatchButton(onPressed: goToPlayer),
-                const SizedBox(width: 4),
-
-                // Dismiss button — stops playback and clears now-playing.
-                IconButton(
-                  key: const ValueKey('iptv-mini-player-dismiss'),
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: () =>
-                      ref.read(iptvStreamingServiceProvider).stop(),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  tooltip: 'Dismiss',
-                ),
-              ],
+              ),
             ),
           ),
         );

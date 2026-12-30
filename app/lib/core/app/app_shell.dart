@@ -1,7 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 import 'package:core_ui/core_ui.dart';
 import '../auth/auth_service.dart';
@@ -10,14 +10,11 @@ import '../providers/bedtime_mode_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../routing/route_names.dart';
 import '../theme/airo_domain_resolver.dart';
+import 'app_glass_navigation_bar.dart';
 import 'app_shell_chrome.dart';
+import 'app_tab_switcher.dart';
 import '../../features/music/presentation/widgets/mini_player.dart';
 import 'package:feature_iptv/feature_iptv.dart';
-
-/// Tabs with a page open over their first screen. A page pushed there has its
-/// own title bar but can keep the first screen's location.
-final _tabsWithOpenPageProvider =
-    StateProvider.autoDispose<Set<AppNavigationTab>>((ref) => const {});
 
 /// Airo super-app shell with destinations that vary by layout width.
 ///
@@ -40,7 +37,7 @@ class AppShell extends ConsumerWidget {
     final sleepTimer = ref.watch(sleepTimerProvider);
     final isFullscreen = ref.watch(isFullscreenModeProvider);
     // Watched before the fullscreen return below, so it is not disposed there.
-    final tabsWithOpenPage = ref.watch(_tabsWithOpenPageProvider);
+    final tabsWithOpenPage = ref.watch(tabsWithOpenPageProvider);
     final user = AuthService.instance.currentUser;
     final domain = airoDomainForLocation(currentLocation);
 
@@ -120,6 +117,7 @@ class AppShell extends ConsumerWidget {
               onNotificationsTap: () =>
                   context.push('/assistant/notifications'),
               onProfileTap: () => context.push('/assistant/profile'),
+              onAppearanceTap: () => context.push(RouteNames.appearance),
               onLogoutTap: () async {
                 if (user?.isGoogleUser == true) {
                   await GoogleAuthService.instance.signOut();
@@ -131,47 +129,48 @@ class AppShell extends ConsumerWidget {
               },
             )
           : null,
-      body: AiroAmbientBackground(
-        child: _ContextAwareMiniPlayers(
-          currentIndex: navigationShell.currentIndex,
-          currentLocation: currentLocation,
-          child: navigationShell,
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedNavIndex,
-        onDestinationSelected: (index) {
-          if (navigationLayout.usesOverflow &&
-              index == navigationLayout.persistentTabs.length) {
-            _showOverflowDestinations(
-              context,
-              ref,
-              navigationShell,
-              navigationLayout,
-              navigationTabs,
-            );
-            return;
-          }
+      // Lets content show through the floating bar. AppTabSwitcher decides
+      // which screens reach under it.
+      extendBody: true,
+      body: AiroAmbientBackground(child: navigationShell),
+      bottomNavigationBar: _BottomBar(
+        currentIndex: navigationShell.currentIndex,
+        currentLocation: currentLocation,
+        navigationBar: AppGlassNavigationBar(
+          selectedIndex: selectedNavIndex,
+          onDestinationSelected: (index) {
+            if (navigationLayout.usesOverflow &&
+                index == navigationLayout.persistentTabs.length) {
+              _showOverflowDestinations(
+                context,
+                ref,
+                navigationShell,
+                navigationLayout,
+                navigationTabs,
+              );
+              return;
+            }
 
-          final selectedTab = navigationLayout.persistentTabs[index];
-          _goToTab(ref, navigationShell, selectedTab.index);
-        },
-        destinations: [
-          for (final tab in navigationLayout.persistentTabs)
-            NavigationDestination(
-              key: ValueKey('app_nav_${tab.name}'),
-              icon: Icon(tab.icon),
-              selectedIcon: Icon(tab.selectedIcon),
-              label: tab.label,
-            ),
-          if (navigationLayout.usesOverflow)
-            NavigationDestination(
-              key: const ValueKey('app_nav_overflow'),
-              icon: Icon(navigationLayout.overflow.icon),
-              selectedIcon: Icon(navigationLayout.overflow.selectedIcon),
-              label: navigationLayout.overflow.label,
-            ),
-        ],
+            final selectedTab = navigationLayout.persistentTabs[index];
+            _goToTab(ref, navigationShell, selectedTab.index);
+          },
+          destinations: [
+            for (final tab in navigationLayout.persistentTabs)
+              NavigationDestination(
+                key: ValueKey('app_nav_${tab.name}'),
+                icon: Icon(tab.icon),
+                selectedIcon: Icon(tab.selectedIcon),
+                label: tab.label,
+              ),
+            if (navigationLayout.usesOverflow)
+              NavigationDestination(
+                key: const ValueKey('app_nav_overflow'),
+                icon: Icon(navigationLayout.overflow.icon),
+                selectedIcon: Icon(navigationLayout.overflow.selectedIcon),
+                label: navigationLayout.overflow.label,
+              ),
+          ],
+        ),
       ),
       // Sleep timer overlay
       floatingActionButton: sleepTimer > 0
@@ -206,13 +205,16 @@ class AppShell extends ConsumerWidget {
       // would undo the PopScope above: Android then closes the app itself.
       child: NotificationListener<NavigationNotification>(
         onNotification: (notification) {
-          final openPages = ref.read(_tabsWithOpenPageProvider);
-          if (openPages.contains(currentTab) != notification.canHandlePop) {
-            ref
-                .read(_tabsWithOpenPageProvider.notifier)
-                .state = notification.canHandlePop
-                ? {...openPages, currentTab}
-                : openPages.difference({currentTab});
+          // Asks the Navigators themselves: the notification does not say
+          // which tab it is about, and switching tabs mixes them up.
+          final openPages = {
+            for (final (index, branch)
+                in navigationShell.route.branches.indexed)
+              if (branch.navigatorKey.currentState?.canPop() ?? false)
+                AppNavigationTab.values[index],
+          };
+          if (!setEquals(ref.read(tabsWithOpenPageProvider), openPages)) {
+            ref.read(tabsWithOpenPageProvider.notifier).state = openPages;
           }
           if (notification.canHandlePop ||
               currentTab == AppNavigationTab.coins) {
@@ -249,7 +251,7 @@ class AppShell extends ConsumerWidget {
     AppNavigationLayoutConfig layout,
     List<AppNavigationTab> navigationTabs,
   ) async {
-    await showModalBottomSheet<void>(
+    await showAiroGlassSheet<void>(
       context: context,
       builder: (context) {
         final currentTab = navigationTabs[navigationShell.currentIndex];
@@ -304,25 +306,25 @@ void restoreChromeAfterFullscreen() {
   SystemChrome.setPreferredOrientations(const []);
 }
 
-/// Context-aware mini players shown only on their owning media tabs.
-class _ContextAwareMiniPlayers extends ConsumerWidget {
-  final int currentIndex;
-  final String currentLocation;
-  final Widget child;
-
-  const _ContextAwareMiniPlayers({
+/// The navigation bar with the mini player of the current media tab above it.
+class _BottomBar extends ConsumerWidget {
+  const _BottomBar({
     required this.currentIndex,
     required this.currentLocation,
-    required this.child,
+    required this.navigationBar,
   });
+
+  final int currentIndex;
+  final String currentLocation;
+  final Widget navigationBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final visibility = ref.watch(miniPlayerVisibilityProvider(currentIndex));
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(child: child),
         if (visibility.showMusicPlayer) const MiniPlayer(),
         // /iptv already shows the player itself; only the tab's other screens
         // (Movies & Shows) need the way back to it.
@@ -331,6 +333,7 @@ class _ContextAwareMiniPlayers extends ConsumerWidget {
             forceVisible: true,
             onWatch: () => context.go(AppNavigationTab.live.path),
           ),
+        navigationBar,
       ],
     );
   }

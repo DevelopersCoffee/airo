@@ -303,12 +303,12 @@ const Map<String, _ScribeDescriptor> _scribeDescriptors = {
   ),
   'sarvam-1-Q4_K_M.gguf': _ScribeDescriptor(
     id: 'mind-scribe-sarvam-1-indic',
-    name: 'Sarvam-1 (Q4_K_M) — Indic minutes',
+    name: 'Sarvam-1 (Q4_K_M): Indic minutes',
     family: ModelFamily.other,
     description:
         'Optional pro pack: Sarvam-1 2B for Hindi/Marathi/Gujarati and '
         'other Indic meeting minutes. Requires ~8 GB RAM. Public mirror of '
-        'sarvamai/sarvam-1 on Hugging Face — not Sarvam Edge ASR.',
+        'sarvamai/sarvam-1 on Hugging Face, not Sarvam Edge ASR.',
     quantization: ModelQuantization.q4,
     parameterCount: 2000000000,
     capabilities: [

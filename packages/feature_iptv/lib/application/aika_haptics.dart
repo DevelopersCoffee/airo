@@ -13,6 +13,7 @@ enum AikaHapticIntent {
   muteOff,
   fullscreen,
   stop,
+  tabSwipe,
 }
 
 abstract class AikaHaptics {
@@ -29,6 +30,10 @@ class EngineAikaHaptics implements AikaHaptics {
   EngineAikaHaptics({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
+  /// Medium at full power would leave Strong nothing to add, because the
+  /// engine cannot go above 1. This keeps the three levels apart.
+  static const _headroom = AiroHapticTheme(name: 'airo', intensityScale: 0.7);
+
   static const _errorCooldown = Duration(seconds: 2);
 
   final DateTime Function() _clock;
@@ -43,11 +48,13 @@ class EngineAikaHaptics implements AikaHaptics {
 
   @override
   Future<void> setStrength(AiroHapticStrength strength) async {
+    AiroHaptics.theme = _headroom;
     AiroHaptics.strength = strength;
   }
 
   @override
   Future<void> play(AikaHapticIntent intent) async {
+    AiroTapHaptics.markHandled();
     try {
       switch (intent) {
         case AikaHapticIntent.playPause:
@@ -55,6 +62,7 @@ class EngineAikaHaptics implements AikaHaptics {
         case AikaHapticIntent.fullscreen:
           await AiroHaptics.confirm();
         case AikaHapticIntent.channelStep:
+        case AikaHapticIntent.tabSwipe:
           await AiroHaptics.navigation();
         case AikaHapticIntent.favoriteOn:
         case AikaHapticIntent.muteOn:

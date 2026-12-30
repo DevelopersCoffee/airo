@@ -12,6 +12,8 @@ class RouteNames {
   static const String register = '/register';
   static const String profile = '/profile';
   static const String settings = '/settings';
+  static const String appearance = '/settings/appearance';
+  static const String welcome = '/welcome';
 
   // Assistant (Airo Mind). Owned by packages/feature_mind so the super app
   // and the standalone Mind shell mount identical paths.

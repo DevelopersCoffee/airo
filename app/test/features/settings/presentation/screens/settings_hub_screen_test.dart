@@ -59,7 +59,7 @@ void main() {
     expect(find.text('Airo Mind portability'), findsOneWidget);
     expect(find.text('IPTV'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
-    expect(find.text('Choose your visual theme'), findsOneWidget);
+    expect(find.text('Theme and vibration'), findsOneWidget);
     expect(find.text('Accessibility'), findsOneWidget);
     expect(find.text('Text size and captions'), findsOneWidget);
     expect(find.text('Privacy'), findsNothing);
@@ -236,7 +236,7 @@ void main() {
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(AppBar, 'Theme'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Appearance'), findsOneWidget);
     for (final theme in AiroTheme.themes) {
       expect(find.text(theme.name), findsOneWidget);
       expect(find.text(theme.description), findsOneWidget);

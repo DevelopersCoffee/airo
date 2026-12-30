@@ -1,3 +1,4 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'responsive_center.dart';
 
@@ -19,7 +20,7 @@ class AdaptiveDialog {
 
     if (isMobile) {
       // Mobile: Full-screen bottom sheet
-      return showModalBottomSheet<T>(
+      return showAiroGlassSheet<T>(
         context: context,
         isScrollControlled: true,
         isDismissible: barrierDismissible,
@@ -37,7 +38,7 @@ class AdaptiveDialog {
         context: context,
         barrierDismissible: barrierDismissible,
         barrierLabel: barrierLabel,
-        builder: (context) => Dialog(
+        builder: (context) => AiroGlassDialog(
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: maxWidth,
@@ -89,14 +90,11 @@ class AdaptiveBottomSheet {
 
     if (isMobile) {
       // Mobile: Draggable bottom sheet
-      return showModalBottomSheet<T>(
+      return showAiroGlassSheet<T>(
         context: context,
         isScrollControlled: true,
         isDismissible: isDismissible,
         enableDrag: enableDrag,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
         builder: (context) => DraggableScrollableSheet(
           initialChildSize: initialChildSize,
           minChildSize: minChildSize,
@@ -113,7 +111,7 @@ class AdaptiveBottomSheet {
       return showDialog<T>(
         context: context,
         barrierDismissible: isDismissible,
-        builder: (context) => Dialog(
+        builder: (context) => AiroGlassDialog(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600, maxHeight: 700),
             child: builder(context),

@@ -1,6 +1,7 @@
 import 'package:core_product_shell/core_product_shell.dart';
 import 'package:feature_coins_core/feature_coins_core.dart';
 import 'package:feature_mind/feature_mind.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
@@ -27,6 +28,10 @@ import '../../features/life_track/presentation/screens/track_list_screen.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/auth/password_hasher.dart';
 import '../../core/app/app_shell.dart';
+import '../../core/app/app_tab_switcher.dart';
+import '../../features/settings/presentation/screens/theme_settings_screen.dart';
+import '../onboarding/onboarding_controller.dart';
+import '../onboarding/welcome_screen.dart';
 import '../http/http_dog.dart';
 import 'route_names.dart';
 
@@ -62,6 +67,13 @@ class AppRouter {
     return GoRouter(
       initialLocation: initialLocation,
       redirect: (context, state) async {
+        final container = ProviderScope.containerOf(context, listen: false);
+        if (container.read(onboardingNeededProvider)) {
+          return state.matchedLocation == RouteNames.welcome
+              ? null
+              : RouteNames.welcome;
+        }
+
         // Initialize auth service if not already done
         await AuthService.instance.initialize(
           passwordHasher: const Pbkdf2PasswordHasher(),
@@ -159,11 +171,22 @@ class AppRouter {
           builder: (context, state) => const SettingsHubScreen(),
           routes: [
             GoRoute(
+              path: 'appearance',
+              builder: (context, state) => const ThemeSettingsScreen(),
+            ),
+            GoRoute(
               path: 'airo-portability',
               name: 'airo_portability',
               builder: (context, state) => const AiroPortabilityScreen(),
             ),
           ],
+        ),
+        GoRoute(
+          path: RouteNames.welcome,
+          builder: (context, state) => WelcomeScreen(
+            content: WelcomeContent.airo,
+            onDone: () => context.go('/money'),
+          ),
         ),
         GoRoute(
           path: RouteNames.login,
@@ -175,7 +198,12 @@ class AppRouter {
           name: RouteNames.register,
           builder: (context, state) => const RegisterScreen(),
         ),
-        StatefulShellRoute.indexedStack(
+        StatefulShellRoute(
+          navigatorContainerBuilder: (context, navigationShell, children) =>
+              AppTabSwitcher(
+                navigationShell: navigationShell,
+                children: children,
+              ),
           builder: (context, state, navigationShell) {
             return AppShell(
               navigationShell: navigationShell,

@@ -93,7 +93,7 @@ class AccessibilitySettingsSection extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
           child: Text(
             captions.languageCode == null
-                ? 'No language saved — pick one in the player.'
+                ? 'No language saved. Pick one in the player.'
                 : 'Saved language: ${captions.languageCode}.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,

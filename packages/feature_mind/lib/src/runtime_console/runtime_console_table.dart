@@ -317,7 +317,7 @@ class _RuntimeConsoleRow extends StatelessWidget {
                 ),
                 Expanded(
                   child: Text(
-                    op.contextId.isEmpty ? '—' : op.contextId,
+                    op.contextId.isEmpty ? '-' : op.contextId,
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),

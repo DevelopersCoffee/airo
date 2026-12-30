@@ -5,6 +5,7 @@ import 'package:core_app_shell/core_app_shell.dart' show CurrencyFormatter;
 import 'package:core_workers/core_workers.dart';
 import 'package:feature_coins_core/feature_coins_core.dart'
     show GroupCsvExporter;
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
@@ -329,7 +330,7 @@ class GroupDetailScreen extends ConsumerWidget {
       return;
     }
 
-    showModalBottomSheet<void>(
+    showAiroGlassSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -566,9 +567,8 @@ class _ExpenseListTile extends ConsumerWidget {
 
   void _showDetails(BuildContext context, CurrencyFormatter formatter) {
     final notes = expense.notes?.trim() ?? '';
-    showModalBottomSheet<void>(
+    showAiroGlassSheet<void>(
       context: context,
-      showDragHandle: true,
       isScrollControlled: true,
       builder: (context) {
         final textTheme = Theme.of(context).textTheme;

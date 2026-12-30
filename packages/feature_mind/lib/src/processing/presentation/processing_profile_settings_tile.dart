@@ -16,7 +16,7 @@ class ProcessingProfileSettingsTile extends ConsumerWidget {
       key: const Key('processing_profile_settings_tile'),
       title: const Text('Final transcript quality'),
       subtitle: Text(
-        '${profile.label} — ${profile.subtitle}. '
+        '${profile.label}: ${profile.subtitle}. '
         'Live preview always stays fast.',
       ),
       trailing: DropdownButton<ProcessingProfile>(

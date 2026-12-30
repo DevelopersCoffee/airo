@@ -74,7 +74,7 @@ class LifeTrackStatusFormatter {
       );
       buffer.writeln('| --- | --- | --- | --- | --- |');
       if (pending.isEmpty) {
-        buffer.writeln('| — | No pending items | — | — | — |');
+        buffer.writeln('| - | No pending items | - | - | - |');
       } else {
         for (final entry in pending) {
           final missingDocs = entry.item.requirements
@@ -83,7 +83,7 @@ class LifeTrackStatusFormatter {
               .join(', ');
           final due = _formatDate(entry.item.dueDate);
           buffer.writeln(
-            '| ${_escapeCell(entry.milestone.name)} | ${_escapeCell(entry.item.summary)} | ${entry.item.status.name} | $due | ${_escapeCell(missingDocs.isEmpty ? '—' : missingDocs)} |',
+            '| ${_escapeCell(entry.milestone.name)} | ${_escapeCell(entry.item.summary)} | ${entry.item.status.name} | $due | ${_escapeCell(missingDocs.isEmpty ? '-' : missingDocs)} |',
           );
           rows.add({
             'track_id': track.id,
@@ -144,7 +144,7 @@ class LifeTrackStatusFormatter {
         }
       }
       if (!foundDocument) {
-        buffer.writeln('| — | No document requirements found | — |');
+        buffer.writeln('| - | No document requirements found | - |');
       }
       buffer.writeln();
     }
@@ -259,7 +259,7 @@ class LifeTrackStatusFormatter {
   bool _hasValue(String? value) => value != null && value.trim().isNotEmpty;
 
   String _formatDate(DateTime? dateTime) {
-    if (dateTime == null) return '—';
+    if (dateTime == null) return '-';
     final utc = dateTime.toUtc();
     return '${utc.year.toString().padLeft(4, '0')}-${utc.month.toString().padLeft(2, '0')}-${utc.day.toString().padLeft(2, '0')}';
   }

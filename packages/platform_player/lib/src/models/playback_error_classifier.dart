@@ -131,7 +131,7 @@ class AiroPlaybackErrorClassifier {
       return _explanation(
         cause: AiroPlaybackErrorCause.source,
         message: status == 404
-            ? 'This stream URL was not found — check the playlist entry.'
+            ? 'This stream URL was not found. Check the playlist entry.'
             : 'This stream URL was rejected or is no longer available.',
         rawError: raw.isEmpty ? 'HTTP $status' : raw,
       );
@@ -148,7 +148,7 @@ class AiroPlaybackErrorClassifier {
     if (status >= 500 && status <= 599) {
       return _explanation(
         cause: AiroPlaybackErrorCause.source,
-        message: 'The stream server returned an error — try again later.',
+        message: 'The stream server returned an error. Try again later.',
         rawError: raw.isEmpty ? 'HTTP $status' : raw,
       );
     }
@@ -240,8 +240,8 @@ class AiroPlaybackErrorClassifier {
       return _explanation(
         cause: AiroPlaybackErrorCause.source,
         message:
-            'This stream uses plain http, which this device blocks — '
-            'use an https playlist URL.',
+            'This stream uses plain http, which this device blocks. '
+            'Use an https playlist URL.',
         rawError: raw,
       );
     }
@@ -263,7 +263,7 @@ class AiroPlaybackErrorClassifier {
       return _explanation(
         cause: AiroPlaybackErrorCause.network,
         message:
-            'Timed out reaching the stream — check your network connection.',
+            'Timed out reaching the stream. Check your network connection.',
         rawError: raw,
       );
     }
@@ -272,7 +272,7 @@ class AiroPlaybackErrorClassifier {
       return _explanation(
         cause: AiroPlaybackErrorCause.source,
         message:
-            'Could not load this stream URL — it may be expired, use http '
+            'Could not load this stream URL. It may be expired, use http '
             'instead of https, or block this app.',
         rawError: raw,
       );

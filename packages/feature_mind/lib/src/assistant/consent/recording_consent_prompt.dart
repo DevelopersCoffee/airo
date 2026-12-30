@@ -28,6 +28,6 @@ final recordingConsentPromptProvider = Provider<bool>((ref) => false);
 /// so it says plainly that no jurisdiction was declared.
 const ConsentJurisdiction implicitConsentJurisdiction = ConsentJurisdiction(
   code: 'UNSPECIFIED',
-  label: 'Not specified — consent prompt disabled',
+  label: 'Not specified, consent prompt disabled',
   rule: ConsentRule.onePartyConsent,
 );

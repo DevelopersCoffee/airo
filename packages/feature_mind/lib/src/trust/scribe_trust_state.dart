@@ -84,7 +84,7 @@ class ScribeTrustState {
                   'Install ggml-tiny.bin before recording Hindi, Marathi, '
                   'or mixed-language meetings.'
             : 'The speech model is not installed yet. Download it before '
-                  'recording — transcription runs only after the weights '
+                  'recording. Transcription runs only after the weights '
                   'are on this device.',
       );
     }
@@ -133,7 +133,7 @@ class ScribeTrustState {
     }
     if (languageMode == ScribeLanguageMode.unknown) {
       return 'Transcription stays on this device. Language has not been '
-          'confirmed yet — auto-detect can mislabel short utterances.';
+          'confirmed yet. Auto-detect can mislabel short utterances.';
     }
     return 'Transcription runs on this device. Sharing is always an '
         'explicit action.';
@@ -142,7 +142,7 @@ class ScribeTrustState {
   /// Optional second line for unknown / missing / multilingual honesty.
   String? get honestyNote => switch (languageMode) {
     ScribeLanguageMode.unknown =>
-      'Translation is never applied automatically — only when you ask.',
+      'Translation is never applied automatically, only when you ask.',
     ScribeLanguageMode.modelMissing =>
       'Airo Mind will not pretend multilingual capture works until the '
           'weights are installed.',

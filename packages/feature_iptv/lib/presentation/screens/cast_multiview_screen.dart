@@ -116,7 +116,7 @@ class _ConnectionCard extends StatelessWidget {
               child: Text(
                 hasReceiver
                     ? 'TV Connected'
-                    : 'Not connected — pick a TV from Cast to control its '
+                    : 'Not connected. Pick a TV from Cast to control its '
                           'MultiView grid.',
                 style: TextStyle(
                   color: hasReceiver
@@ -230,7 +230,7 @@ class _SavedLayoutsList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (layouts.isEmpty) {
       return Text(
-        'No saved layouts yet — build one with "Create layout".',
+        'No saved layouts yet. Build one with "Create layout".',
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),

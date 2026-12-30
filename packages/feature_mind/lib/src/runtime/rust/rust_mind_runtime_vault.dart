@@ -14,7 +14,7 @@ class RustMindRuntimeVault implements VaultPort {
 
   Never _unavailable(String detail) => throw MindPortUnavailable(
     'VaultPort',
-    'not implemented yet — $_issue ($detail)',
+    'not implemented yet: $_issue ($detail)',
   );
 
   @override

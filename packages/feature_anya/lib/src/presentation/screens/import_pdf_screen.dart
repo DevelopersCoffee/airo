@@ -32,7 +32,7 @@ class _ImportPdfScreenState extends ConsumerState<ImportPdfScreen> {
         padding: AiroSpacing.paddingMd,
         children: [
           Text(
-            'Text PDFs extract automatically. Scanned hospital PDFs often have no text layer — paste the plan instead. OCR is not in this slice.',
+            'Text PDFs extract automatically. Scanned hospital PDFs often have no text layer. Paste the plan instead. OCR is not in this slice.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: AiroSpacing.lg),

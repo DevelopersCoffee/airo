@@ -313,10 +313,10 @@ enum SpeechLanguageMode {
   /// Copy under the Settings tile.
   String get settingsSubtitle => switch (this) {
     SpeechLanguageMode.auto =>
-      'Auto (mixed) — multilingual model, auto-detect per recording. '
+      'Auto (mixed): multilingual model, auto-detect per recording. '
           'Best for Marathi / Hindi / English code-switching.',
     SpeechLanguageMode.english =>
-      'English — English-only model. Skips the multilingual download.',
+      'English: English-only model. Skips the multilingual download.',
     _ =>
       'Pins transcription to $badgeLabel (${whisperCode ?? 'auto'}). '
           'Uses the multilingual model.',

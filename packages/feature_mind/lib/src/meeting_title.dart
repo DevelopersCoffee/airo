@@ -26,7 +26,7 @@ String meetingTitleFromTranscript(String transcript) {
   topic ??= _clipTitle(text, 56);
 
   if (name != null && !topic.toLowerCase().contains(name.toLowerCase())) {
-    return _clipTitle('$name — $topic', 64);
+    return _clipTitle('$name: $topic', 64);
   }
   return topic;
 }

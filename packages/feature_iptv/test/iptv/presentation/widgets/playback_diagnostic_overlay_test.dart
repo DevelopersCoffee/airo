@@ -83,7 +83,7 @@ void main() {
       tester,
       const PlaybackDiagnosticOverlay(
         diagnostic: authDenied,
-        plainMessage: 'Could not load this stream URL — it may be expired.',
+        plainMessage: 'Could not load this stream URL. It may be expired.',
         causeLabel: 'playlist/source',
         rawError: raw,
         showDetail: true,

@@ -101,7 +101,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         content: Text(
           granted
               ? 'Bell acquired. Airo can now keep you posted.'
-              : 'No worries — Airo will keep updates inside the app.',
+              : 'No worries, Airo will keep updates inside the app.',
         ),
       ),
     );

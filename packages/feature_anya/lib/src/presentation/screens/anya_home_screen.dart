@@ -149,7 +149,7 @@ class _DietTab extends ConsumerWidget {
                   if (plan != null)
                     Text(
                       plan.overBudget
-                          ? 'This week ${plan.estimatedCost.toStringAsFixed(0)} — over budget'
+                          ? 'This week ${plan.estimatedCost.toStringAsFixed(0)}, over budget'
                           : 'This week ${plan.estimatedCost.toStringAsFixed(0)} estimated',
                     ),
                   Text(
@@ -329,7 +329,7 @@ class _MealsTab extends StatelessWidget {
           ),
           Text(
             plan.overBudget
-                ? '${plan.totals.calories} kcal · ${plan.estimatedCost.toStringAsFixed(0)} estimated — over budget'
+                ? '${plan.totals.calories} kcal · ${plan.estimatedCost.toStringAsFixed(0)} estimated, over budget'
                 : '${plan.totals.calories} kcal · ${plan.estimatedCost.toStringAsFixed(0)} estimated',
           ),
           const SizedBox(height: AiroSpacing.md),

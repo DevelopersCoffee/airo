@@ -10,10 +10,12 @@
 library;
 
 import 'package:core_ui/core_ui.dart';
+import 'package:feature_iptv/feature_iptv.dart' show AppHapticsScope;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../error/global_error_handler.dart';
+import '../platform/device_form_factor.dart';
 import '../platform/platform_config.dart';
 import '../providers/app_theme_provider.dart';
 import '../tv/tv_providers.dart';
@@ -60,7 +62,13 @@ class _AiroTvAppState extends ConsumerState<AiroTvApp> {
         // Wrap entire app with TV input handler for global key handling
         return TvInputHandler(
           onInput: (key) => _handleGlobalInput(key, focusManager),
-          child: child ?? const SizedBox.shrink(),
+          child: AiroGlassScope(
+            // Blur is too slow for TV sticks.
+            blur:
+                DeviceFormFactorDetector.detectSync(context) !=
+                DeviceFormFactor.tv,
+            child: AppHapticsScope(child: child ?? const SizedBox.shrink()),
+          ),
         );
       },
     );

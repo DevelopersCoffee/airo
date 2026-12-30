@@ -85,7 +85,7 @@ class AssistantGroundedReply {
     if (askedAboutTraining) {
       return 'Airo does not store a training-cutoff date for this local '
           'package. The selected model is $name$idSuffix. It is a frozen GGUF '
-          'file on this device — it is not being retrained while you chat.';
+          'file on this device. It is not being retrained while you chat.';
     }
     return 'This chat is using $name$idSuffix, running locally on this device.';
   }

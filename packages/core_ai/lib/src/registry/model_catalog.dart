@@ -280,8 +280,8 @@ class ModelCatalog {
       credibility: ModelCredibility.community,
       provider: AIProvider.gemma,
       description:
-          'Gemma 2 2B Instruct Q4_K_M GGUF from Unsloth. Public download — '
-          'no Hugging Face login or token.',
+          'Gemma 2 2B Instruct Q4_K_M GGUF from Unsloth. Public download. '
+          'No Hugging Face login or token.',
       author: 'Unsloth',
       license: 'Apache-2.0',
       huggingFaceId: 'unsloth/gemma-2-it-GGUF',

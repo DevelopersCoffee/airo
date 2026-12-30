@@ -1,3 +1,4 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -443,7 +444,7 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
   }
 
   void _showPaidByPicker(BuildContext context, List<Participant> participants) {
-    showModalBottomSheet(
+    showAiroGlassSheet(
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -572,7 +573,7 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
   }
 
   void _showSplitOptionPicker(BuildContext context) {
-    showModalBottomSheet(
+    showAiroGlassSheet(
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -739,7 +740,7 @@ class _BillSplitScreenState extends ConsumerState<BillSplitScreen> {
   }
 
   void _showParticipantPicker(BuildContext context) {
-    showModalBottomSheet(
+    showAiroGlassSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

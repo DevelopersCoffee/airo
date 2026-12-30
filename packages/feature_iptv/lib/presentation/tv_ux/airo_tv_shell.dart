@@ -1331,7 +1331,7 @@ class _OfflineBannerState extends ConsumerState<_OfflineBanner> {
           content: Text(
             isConnected
                 ? 'Back online'
-                : 'Still no connection — check your network and try again',
+                : 'Still no connection. Check your network and try again',
           ),
         ),
       );
@@ -1369,7 +1369,7 @@ class _OfflineBannerState extends ConsumerState<_OfflineBanner> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'No network connection — your playlist is cached, but '
+              'No network connection. Your playlist is cached, but '
               'streams need a connection.',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

@@ -144,7 +144,7 @@ class _DevicesSurfaceState extends State<DevicesSurface> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
                 child: Text(
-                  'Revocation is O(contexts), never O(content) — a revoked '
+                  'Revocation is O(contexts), never O(content). A revoked '
                   'device loses every key at once.',
                   style: TextStyle(
                     fontSize: 10,
