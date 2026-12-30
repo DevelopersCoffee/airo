@@ -189,7 +189,7 @@ class _BudgetCard extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: (status.percentUsed / 100).clamp(0.0, 1.0),
-                  semanticsLabel: '${budget.displayName} budget used',
+                  semanticsLabel: '${budget.titleWithBudget} used',
                   minHeight: 8,
                   backgroundColor: Colors.grey[200],
                   valueColor: AlwaysStoppedAnimation<Color>(progressColor),
@@ -246,7 +246,7 @@ class _BudgetCard extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Delete the ${status.budget.displayName} budget?'),
+        title: Text('Delete the ${status.budget.titleWithBudget}?'),
         content: const Text('Your expenses stay. Only the limit is removed.'),
         actions: [
           TextButton(

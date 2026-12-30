@@ -254,6 +254,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.archived, ['group_1']);
     expect(find.text('Open'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).persist,
+      isFalse,
+      reason: 'a bar with an action stays until tapped by default',
+    );
 
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
