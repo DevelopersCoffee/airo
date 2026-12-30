@@ -200,7 +200,9 @@ class AppRouter {
                     GoRoute(
                       path: 'dashboard',
                       name: RouteNames.coinsDashboard,
-                      builder: (context, state) => const CoinsDashboardScreen(),
+                      // Legacy alias. A second dashboard on top of the first
+                      // would keep the Coins header over pages opened from it.
+                      redirect: (context, state) => '/money',
                     ),
                     GoRoute(
                       path: 'add-expense',
