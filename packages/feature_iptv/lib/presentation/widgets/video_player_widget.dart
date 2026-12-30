@@ -383,11 +383,26 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
         // If the D-pad had moved focus onto a control, don't leave it on a
         // now-invisible button — return it to the surface so arrow keys go
         // back to channel surfing instead of traversing hidden controls.
-        if (_playerFocusNode.canRequestFocus) {
-          _playerFocusNode.requestFocus();
-        }
+        _reclaimFocus();
       }
     });
+  }
+
+  /// Takes focus back from the hidden controls, but never from a sheet or a
+  /// text field: that would close the keyboard while someone is typing.
+  void _reclaimFocus() {
+    if (!_playerFocusNode.canRequestFocus) return;
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary != null && !primary.ancestors.contains(_playerFocusNode)) {
+      final typing =
+          primary.context?.findAncestorWidgetOfExactType<EditableText>() !=
+          null;
+      final elsewhere = !_playerFocusNode.ancestors.contains(
+        primary.nearestScope,
+      );
+      if (typing || elsewhere) return;
+    }
+    _playerFocusNode.requestFocus();
   }
 
   void _cancelHideControlsTimer() {
@@ -423,9 +438,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     _hideControlsTimer = Timer(_pointerExitHideDelay, () {
       if (!mounted) return;
       setState(() => _showControlsOverlay = false);
-      if (_playerFocusNode.canRequestFocus) {
-        _playerFocusNode.requestFocus();
-      }
+      _reclaimFocus();
     });
   }
 
