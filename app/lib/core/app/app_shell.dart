@@ -1,7 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 import 'package:core_ui/core_ui.dart';
 import '../auth/auth_service.dart';
@@ -12,13 +12,9 @@ import '../routing/route_names.dart';
 import '../theme/airo_domain_resolver.dart';
 import 'app_glass_navigation_bar.dart';
 import 'app_shell_chrome.dart';
+import 'app_tab_switcher.dart';
 import '../../features/music/presentation/widgets/mini_player.dart';
 import 'package:feature_iptv/feature_iptv.dart';
-
-/// Tabs with a page open over their first screen. A page pushed there has its
-/// own title bar but can keep the first screen's location.
-final _tabsWithOpenPageProvider =
-    StateProvider.autoDispose<Set<AppNavigationTab>>((ref) => const {});
 
 /// Airo super-app shell with destinations that vary by layout width.
 ///
@@ -41,7 +37,7 @@ class AppShell extends ConsumerWidget {
     final sleepTimer = ref.watch(sleepTimerProvider);
     final isFullscreen = ref.watch(isFullscreenModeProvider);
     // Watched before the fullscreen return below, so it is not disposed there.
-    final tabsWithOpenPage = ref.watch(_tabsWithOpenPageProvider);
+    final tabsWithOpenPage = ref.watch(tabsWithOpenPageProvider);
     final user = AuthService.instance.currentUser;
     final domain = airoDomainForLocation(currentLocation);
 
@@ -209,13 +205,16 @@ class AppShell extends ConsumerWidget {
       // would undo the PopScope above: Android then closes the app itself.
       child: NotificationListener<NavigationNotification>(
         onNotification: (notification) {
-          final openPages = ref.read(_tabsWithOpenPageProvider);
-          if (openPages.contains(currentTab) != notification.canHandlePop) {
-            ref
-                .read(_tabsWithOpenPageProvider.notifier)
-                .state = notification.canHandlePop
-                ? {...openPages, currentTab}
-                : openPages.difference({currentTab});
+          // Asks the Navigators themselves: the notification does not say
+          // which tab it is about, and switching tabs mixes them up.
+          final openPages = {
+            for (final (index, branch)
+                in navigationShell.route.branches.indexed)
+              if (branch.navigatorKey.currentState?.canPop() ?? false)
+                AppNavigationTab.values[index],
+          };
+          if (!setEquals(ref.read(tabsWithOpenPageProvider), openPages)) {
+            ref.read(tabsWithOpenPageProvider.notifier).state = openPages;
           }
           if (notification.canHandlePop ||
               currentTab == AppNavigationTab.coins) {

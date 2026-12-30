@@ -4,9 +4,15 @@ import 'package:core_ui/core_ui.dart';
 import 'package:feature_iptv/feature_iptv.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 
 import '../providers/navigation_provider.dart';
+
+/// Tabs with a page open over their first screen. A page pushed there has its
+/// own title bar but can keep the first screen's location.
+final tabsWithOpenPageProvider =
+    StateProvider.autoDispose<Set<AppNavigationTab>>((ref) => const {});
 
 /// Hosts the shell's branches and lets a finger swipe between the tabs that
 /// are visible in the bottom bar.
@@ -48,7 +54,9 @@ class _AppTabSwitcherState extends ConsumerState<AppTabSwitcher> {
     final current = navigationShell.currentIndex;
     _opened.add(current);
     final location = navigationShell.shellRouteContext.routerState.uri.path;
-    final atTabRoot = location == tabs[current].path;
+    final atTabRoot =
+        location == tabs[current].path &&
+        !ref.watch(tabsWithOpenPageProvider).contains(tabs[current]);
 
     return AiroSwipeTabs(
       index: current,
