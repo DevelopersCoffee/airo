@@ -541,6 +541,59 @@ void main() {
     expect(tooEarly.entryForChannel('chan-1')?.current, isNull);
   });
 
+  test('a playlist id finds the guide channel spelled differently', () async {
+    const guide = '''
+<tv>
+  <channel id="Tom.&amp;.Jerry.TV.in"><display-name>T</display-name></channel>
+  <programme start="20260717120000 +0000" stop="20260717123000 +0000" channel="Zee.Telugu.News.in"><title>Bulletin</title></programme>
+  <programme start="20260717120000 +0000" stop="20260717123000 +0000" channel="Tom.&amp;.Jerry.TV.in"><title>Cartoon</title></programme>
+</tv>
+''';
+    await XmltvSourceRefreshService(
+      dio: Dio()..httpClientAdapter = _FakeXmltvAdapter(guide),
+      sourceStore: sourceStore,
+      repository: repository,
+      downloadDirectoryProvider: () async => tempDir,
+    ).refresh('https://example.com/guide.xml');
+
+    final slice = await repository.loadCurrentNext(
+      channelIds: const ['ZeeTeluguNews.in@SD', 'TomJerryTV.in@SD', 'Zee.in'],
+      now: DateTime.utc(2026, 7, 17, 12, 10),
+    );
+
+    expect(
+      slice.entryForChannel('ZeeTeluguNews.in@SD')?.current?.title,
+      'Bulletin',
+    );
+    expect(
+      slice.entryForChannel('TomJerryTV.in@SD')?.current?.title,
+      'Cartoon',
+    );
+    expect(slice.entryForChannel('Zee.in'), isNull);
+  });
+
+  test('a guide stays current for the day after it is downloaded', () async {
+    await service.refresh('https://example.com/guide.xml');
+    final window = await repository.loadWindow(
+      GuideWindowQuery(
+        channelIds: const ['chan-1'],
+        windowStart: DateTime.utc(2026, 7, 17, 12),
+        windowEnd: DateTime.utc(2026, 7, 17, 15),
+        now: DateTime.utc(2026, 7, 17, 12),
+      ),
+    );
+    final now = DateTime.now().toUtc();
+
+    expect(
+      window.availabilityAt(now.add(const Duration(hours: 20))),
+      CompactEpgAvailability.available,
+    );
+    expect(
+      window.availabilityAt(now.add(const Duration(hours: 25))),
+      CompactEpgAvailability.stale,
+    );
+  });
+
   test('refresh rejects ALL_SOURCES before download', () async {
     await expectLater(
       () => service.refresh(
