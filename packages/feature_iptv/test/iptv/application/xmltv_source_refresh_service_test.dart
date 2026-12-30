@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -100,6 +101,54 @@ void main() {
       expect(await tempDir.list().toList(), isEmpty);
     },
   );
+
+  test('parsing a large guide leaves the UI isolate responsive', () async {
+    final start = DateTime.utc(2026, 7, 17);
+    String stamp(DateTime time) =>
+        '${time.toIso8601String().substring(0, 19).replaceAll(RegExp('[-:T]'), '')} +0000';
+    final guide = StringBuffer('<tv>');
+    for (var index = 0; index < 20000; index++) {
+      final begins = start.add(Duration(minutes: 30 * (index % 48)));
+      guide.write(
+        '<programme start="${stamp(begins)}" '
+        'stop="${stamp(begins.add(const Duration(minutes: 30)))}" '
+        'channel="chan-${index ~/ 48}"><title>Show &amp; tell $index</title>'
+        '<desc>Description $index</desc><category>News</category></programme>',
+      );
+    }
+    guide.write('</tv>');
+    final content = guide.toString();
+
+    final onThisIsolate = Stopwatch()..start();
+    XmltvCompactEpgRepository.fromXmltv(content: content, ingestedAt: start);
+    onThisIsolate.stop();
+
+    final largeGuide = XmltvSourceRefreshService(
+      dio: Dio()..httpClientAdapter = _FakeXmltvAdapter(content),
+      sourceStore: sourceStore,
+      repository: repository,
+      downloadDirectoryProvider: () async => tempDir,
+    );
+    var longestStall = Duration.zero;
+    final sinceTick = Stopwatch()..start();
+    void tick([Timer? _]) {
+      if (sinceTick.elapsed > longestStall) longestStall = sinceTick.elapsed;
+      sinceTick.reset();
+    }
+
+    final ticker = Timer.periodic(const Duration(milliseconds: 1), tick);
+    await largeGuide.refresh('https://example.com/guide.xml');
+    tick();
+    ticker.cancel();
+
+    // Relative, so a slow machine does not decide the result.
+    expect(longestStall, lessThan(onThisIsolate.elapsed ~/ 2));
+    final slice = await repository.loadCurrentNext(
+      channelIds: const ['chan-0'],
+      now: start,
+    );
+    expect(slice.entryForChannel('chan-0')?.current?.title, 'Show & tell 0');
+  });
 
   test('reports which guide is downloading and clears when done', () async {
     final seen = <String>[];

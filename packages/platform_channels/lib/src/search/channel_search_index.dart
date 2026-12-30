@@ -86,7 +86,7 @@ class AiroChannelSearchIndex {
 
       matched.add(
         _AiroScoredChannel(
-          entry.channel,
+          entry,
           _preferenceScore(entry.searchText, normalizedPreferences),
         ),
       );
@@ -96,13 +96,11 @@ class AiroChannelSearchIndex {
       if (a.preferenceScore != b.preferenceScore) {
         return b.preferenceScore.compareTo(a.preferenceScore);
       }
-      return _naturalSortKey(
-        a.channel.name,
-      ).compareTo(_naturalSortKey(b.channel.name));
+      return a.entry.sortKey.compareTo(b.entry.sortKey);
     });
 
     return List<IPTVChannel>.unmodifiable(
-      matched.map((match) => match.channel),
+      matched.map((match) => match.entry.channel),
     );
   }
 
@@ -111,8 +109,10 @@ class AiroChannelSearchIndex {
   /// or `.black` sort by their first letter instead of jumping ahead of
   /// the alphabet (raw-ASCII `compareTo` order).
   static String _naturalSortKey(String name) {
-    return name.toLowerCase().replaceFirst(RegExp(r'^[^a-z0-9]+'), '');
+    return name.toLowerCase().replaceFirst(_leadingPunctuation, '');
   }
+
+  static final _leadingPunctuation = RegExp(r'^[^a-z0-9]+');
 
   List<IPTVChannel> channelsByFlavor(ChannelFlavor flavor) {
     return _channelsByFlavor[flavor] ?? const [];
@@ -134,11 +134,17 @@ class _AiroChannelSearchEntry {
 
   final IPTVChannel channel;
   final String searchText;
+
+  /// Computed once per channel: sorting a large playlist compares names
+  /// hundreds of thousands of times, on the UI isolate.
+  late final String sortKey = AiroChannelSearchIndex._naturalSortKey(
+    channel.name,
+  );
 }
 
 class _AiroScoredChannel {
-  const _AiroScoredChannel(this.channel, this.preferenceScore);
+  const _AiroScoredChannel(this.entry, this.preferenceScore);
 
-  final IPTVChannel channel;
+  final _AiroChannelSearchEntry entry;
   final int preferenceScore;
 }
