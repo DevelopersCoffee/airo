@@ -48,7 +48,7 @@ void main() {
       ]);
       expect(AiroTheme.byId(AppThemeId.classic).name, 'Airo Classic');
       expect(AiroTheme.byId(AppThemeId.bedtime).name, 'Bedtime');
-      expect(AiroTheme.byId(AppThemeId.airoTv).name, 'Airo TV');
+      expect(AiroTheme.byId(AppThemeId.airoTv).name, 'Aika Stream');
     });
 
     test('living console exposes ambient precision tokens', () {

@@ -72,7 +72,7 @@ abstract final class AiroTheme {
 
   static AppThemeDefinition get _airoTvDefinition => AppThemeDefinition(
     id: AppThemeId.airoTv,
-    name: 'Airo TV',
+    name: 'Aika Stream',
     description: 'Near-black streaming interface with a green accent.',
     lightTheme: _airoTvDark,
     darkTheme: _airoTvDark,
@@ -82,6 +82,7 @@ abstract final class AiroTheme {
   static ThemeData get _classicLight => ThemeData(
     useMaterial3: true,
     fontFamily: AiroTypography.fontFamily,
+    pageTransitionsTheme: AiroMotion.pageTransitions,
     brightness: Brightness.light,
     colorScheme: const ColorScheme.light(
       primary: AiroColors.primary,
@@ -145,6 +146,7 @@ abstract final class AiroTheme {
   static ThemeData get _classicDark => ThemeData(
     useMaterial3: true,
     fontFamily: AiroTypography.fontFamily,
+    pageTransitionsTheme: AiroMotion.pageTransitions,
     brightness: Brightness.dark,
     colorScheme: const ColorScheme.dark(
       primary: AiroColors.primaryDark,
@@ -206,16 +208,19 @@ abstract final class AiroTheme {
             fontWeight: FontWeight.w700,
             fontSize: 56,
             height: 1,
+            letterSpacing: 0,
           ),
           displayMedium: TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 44,
             height: 1.05,
+            letterSpacing: 0,
           ),
           displaySmall: TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 34,
             height: 1.08,
+            letterSpacing: 0,
           ),
           headlineLarge: TextStyle(
             fontWeight: FontWeight.w700,
@@ -233,39 +238,46 @@ abstract final class AiroTheme {
             fontWeight: FontWeight.w700,
             fontSize: 22,
             height: 1.2,
+            letterSpacing: 0,
           ),
           titleLarge: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 20,
             height: 1.25,
+            letterSpacing: 0,
           ),
           titleMedium: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 16,
             height: 1.35,
+            letterSpacing: 0,
           ),
           titleSmall: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
             height: 1.35,
+            letterSpacing: 0,
           ),
-          bodyLarge: TextStyle(fontSize: 17, height: 1.5),
-          bodyMedium: TextStyle(fontSize: 15, height: 1.5),
-          bodySmall: TextStyle(fontSize: 13, height: 1.45),
+          bodyLarge: TextStyle(fontSize: 17, height: 1.5, letterSpacing: 0),
+          bodyMedium: TextStyle(fontSize: 15, height: 1.5, letterSpacing: 0),
+          bodySmall: TextStyle(fontSize: 13, height: 1.45, letterSpacing: 0),
           labelLarge: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
             height: 1.2,
+            letterSpacing: 0,
           ),
           labelMedium: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 12,
             height: 1.2,
+            letterSpacing: 0,
           ),
           labelSmall: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 11,
             height: 1.2,
+            letterSpacing: 0,
           ),
         ).apply(
           fontFamily: AiroTypography.fontFamily,
@@ -305,6 +317,7 @@ abstract final class AiroTheme {
     final base = ThemeData(
       useMaterial3: true,
       fontFamily: AiroTypography.fontFamily,
+      pageTransitionsTheme: AiroMotion.pageTransitions,
       brightness: Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: AiroColors.cyberBackground,
@@ -313,16 +326,6 @@ abstract final class AiroTheme {
       materialTapTargetSize: MaterialTapTargetSize.padded,
       visualDensity: VisualDensity.standard,
       splashFactory: InkSparkle.splashFactory,
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: AiroPageTransitionsBuilder(),
-          TargetPlatform.iOS: AiroPageTransitionsBuilder(),
-          TargetPlatform.macOS: AiroPageTransitionsBuilder(),
-          TargetPlatform.windows: AiroPageTransitionsBuilder(),
-          TargetPlatform.linux: AiroPageTransitionsBuilder(),
-          TargetPlatform.fuchsia: AiroPageTransitionsBuilder(),
-        },
-      ),
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
@@ -603,6 +606,7 @@ abstract final class AiroTheme {
     return ThemeData(
       useMaterial3: true,
       fontFamily: AiroTypography.fontFamily,
+      pageTransitionsTheme: AiroMotion.pageTransitions,
       brightness: Brightness.dark,
       colorScheme: const ColorScheme.dark(
         primary: AiroColors.airoTvPrimary,

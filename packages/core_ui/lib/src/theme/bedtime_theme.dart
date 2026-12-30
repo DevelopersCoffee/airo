@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'airo_effects.dart';
 import 'airo_domain.dart';
+import 'airo_motion.dart';
 import 'airo_theme_tokens.dart';
 import 'airo_visual_tokens.dart';
 import 'airo_colors.dart';
@@ -18,6 +19,7 @@ class BedtimeTheme {
     return ThemeData(
       useMaterial3: true,
       fontFamily: AiroTypography.fontFamily,
+      pageTransitionsTheme: AiroMotion.pageTransitions,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: _amoledBlack,
       primaryColor: _warmTint,
