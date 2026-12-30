@@ -3,7 +3,6 @@ import 'package:feature_iptv/feature_iptv.dart';
 import 'package:feature_iptv/presentation/tv_ux/sections/channel_library_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:platform_haptics/platform_haptics.dart';
 import 'package:platform_player/platform_player.dart';
 
 /// Playback Settings Screen (CV-031): aspect ratio preference for video
@@ -17,7 +16,6 @@ class PlaybackSettingsScreen extends ConsumerWidget {
     final aspectRatio = ref.watch(videoAspectRatioProvider);
     final notifier = ref.read(videoAspectRatioProvider.notifier);
     final pipEnabled = ref.watch(pictureInPicturePreferenceProvider);
-    final hapticStrength = ref.watch(aikaHapticStrengthProvider);
     final extraSections = ref.watch(playbackSettingsExtraSectionsProvider);
     final spatialMode = ref.watch(spatialAudioModeProvider);
     final sleepMinutes = ref.watch(sleepTimerRemainingProvider);
@@ -146,12 +144,7 @@ class PlaybackSettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          AiroHapticStrengthPicker(
-            value: hapticStrength,
-            onChanged: (strength) => ref
-                .read(aikaHapticStrengthProvider.notifier)
-                .setStrength(strength),
-          ),
+          const HapticStrengthSetting(),
           ...extraSections,
           const SizedBox(height: 24),
           const ChannelGridDensitySection(),

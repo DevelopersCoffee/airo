@@ -1,4 +1,5 @@
 import 'package:feature_coins_core/feature_coins_core.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -45,7 +46,7 @@ class CoinsSettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _pickCurrency(BuildContext context, WidgetRef ref) async {
-    final selected = await showModalBottomSheet<String>(
+    final selected = await showAiroGlassSheet<String>(
       context: context,
       builder: (context) {
         return SafeArea(

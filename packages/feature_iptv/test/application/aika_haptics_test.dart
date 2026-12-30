@@ -33,6 +33,21 @@ void main() {
     expect(haptics.localPlaybackAttached, isFalse);
   });
 
+  test('each strength is stronger than the one before', () async {
+    final played = <double>[];
+    for (final strength in [
+      AiroHapticStrength.soft,
+      AiroHapticStrength.medium,
+      AiroHapticStrength.strong,
+    ]) {
+      await haptics.setStrength(strength);
+      await haptics.play(AikaHapticIntent.playPause);
+      played.add(fake.invocations.last.options!.intensity!);
+    }
+    expect(played[0], lessThan(played[1]));
+    expect(played[1], lessThan(played[2]));
+  });
+
   test('playPause maps to confirm', () async {
     await haptics.play(AikaHapticIntent.playPause);
     expectHapticPlayed(fake, AiroHapticFeedbackType.confirm);

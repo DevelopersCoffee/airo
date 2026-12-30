@@ -416,7 +416,7 @@ class _PassphraseSection extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'If you lose this phrase, the package cannot be opened. Not by '
-          'you, not by us — there is no reset.',
+          'you, not by us. There is no reset.',
           style: TextStyle(
             fontSize: 11,
             height: 1.45,

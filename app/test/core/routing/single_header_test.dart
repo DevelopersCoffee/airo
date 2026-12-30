@@ -2,10 +2,13 @@ import 'package:airo_app/core/routing/app_router.dart';
 import 'package:airo_app/features/coins/application/providers/dashboard_providers.dart';
 import 'package:airo_app/features/coins/presentation/screens/coins_dashboard_screen.dart';
 import 'package:airo_app/main.dart';
+import 'package:core_ui/core_ui.dart';
+import 'package:feature_iptv/feature_iptv.dart';
 import 'package:feature_mind/feature_mind.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,8 +22,13 @@ void main() {
     }
   }
 
-  Future<void> pumpApp(WidgetTester tester, String location) async {
-    tester.view.physicalSize = const Size(560, 1000);
+  Future<void> pumpApp(
+    WidgetTester tester,
+    String location, {
+    Size size = const Size(560, 1000),
+    List<Override> overrides = const [],
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     // Unanswered, this channel leaves a timeout timer behind at teardown.
@@ -46,12 +54,14 @@ void main() {
       ProviderScope(
         overrides: [
           ...registry.allProviderOverrides,
+          sharedPreferencesProvider.overrideWithValue(prefs),
           coinsCurrencyProviderTestOverride(prefs),
           // The real dashboard leaves Drift stream timers behind at teardown.
           dashboardDataProvider.overrideWith(
             (ref) async => const DashboardData(),
           ),
           assistantModelLibraryProvider.overrideWith((ref) async => _library),
+          ...overrides,
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -84,6 +94,98 @@ void main() {
       expectOnlyHeader('Coins');
     });
   }
+
+  testWidgets('a swipe changes tab, except on a page opened inside one', (
+    tester,
+  ) async {
+    await pumpApp(tester, '/money');
+    final home = tester.element(find.byType(CoinsDashboardScreen));
+    final tabs = find.byType(AiroSwipeTabs);
+    AiroSwipeTabs switcher() => tester.widget(tabs);
+
+    Navigator.of(home).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(appBar: AppBar(title: const Text('Groups'))),
+      ),
+    );
+    await settle(tester);
+    await tester.fling(tabs, const Offset(-300, 0), 1500);
+    await settle(tester);
+    expectOnlyHeader('Groups');
+    expect(switcher().index, 0);
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tester.fling(tabs, const Offset(-300, 0), 1500);
+    await settle(tester);
+    expect(switcher().index, isNot(0));
+  });
+
+  testWidgets('a page left open keeps one header after visiting other tabs', (
+    tester,
+  ) async {
+    await pumpApp(tester, '/iptv');
+    Future<void> openTab(String name) async {
+      await tester.tap(find.byKey(ValueKey('app_nav_$name')));
+      await settle(tester);
+    }
+
+    await openTab('coins');
+    Navigator.of(tester.element(find.byType(CoinsDashboardScreen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(appBar: AppBar(title: const Text('Groups'))),
+      ),
+    );
+    await settle(tester);
+    expectOnlyHeader('Groups');
+    // A hidden tab reports about itself while Coins is showing.
+    const NavigationNotification(canHandlePop: false).dispatch(
+      tester.element(find.byType(IPTVScreen, skipOffstage: false).first),
+    );
+    await openTab('assistant');
+    await openTab('coins');
+    expectOnlyHeader('Groups');
+  });
+
+  testWidgets('results leave the Live search buttons above the keyboard', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      '/iptv',
+      size: const Size(412, 923),
+      overrides: [
+        iptvChannelsProvider.overrideWith(
+          (ref) async => [
+            for (var i = 0; i < 20; i++)
+              IPTVChannel(
+                id: '$i',
+                name: 'News $i',
+                streamUrl: 'http://x/$i',
+                group: 'News',
+              ),
+          ],
+        ),
+      ],
+    );
+    await tester.tap(find.byTooltip('Search channels').first);
+    await settle(tester);
+    tester.view.padding = const FakeViewPadding(top: 52);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 370);
+    await tester.enterText(find.byType(TextField).last, 'News');
+    await settle(tester);
+    expect(find.text('News 0'), findsWidgets);
+    final done = find.widgetWithText(FilledButton, 'Done');
+    expect(tester.getRect(done).bottom, lessThan(923 - 370));
+  });
+
+  testWidgets('the keyboard never covers the end of a tab', (tester) async {
+    await pumpApp(tester, '/money');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+    await settle(tester);
+    final body = tester.getRect(find.byType(CoinsDashboardScreen));
+    expect(body.bottom, 1000 - 330);
+  });
 
   testWidgets('a game opened from Arena shows only its own header', (
     tester,

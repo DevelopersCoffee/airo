@@ -17,6 +17,7 @@ import 'core/error/global_error_handler.dart';
 // fall back to the stub.
 import 'core/mind/mind_registration_stub.dart'
     if (dart.library.io) 'core/mind/mind_registration.dart';
+import 'core/onboarding/onboarding_controller.dart';
 import 'core/routing/app_router.dart';
 import 'core/startup/app_startup_tasks.dart';
 import 'features/iptv/iptv_feature_module.dart';
@@ -51,15 +52,20 @@ Future<void> main() {
             CachedNetworkImageProvider(url, scale: scale);
       }
       prefs = await SharedPreferences.getInstance();
+      // Read before startup tasks write their first preferences.
+      final onboarding = OnboardingController.fromPreferences(prefs);
       await pro_bootstrap.prepareProEntitlements();
       moduleRegistry = buildMainModuleRegistry();
       router = AppRouter.createRouter(moduleRegistry: moduleRegistry);
 
       return ProviderScope(
-        overrides: buildMainProviderOverrides(
-          prefs: prefs,
-          moduleRegistry: moduleRegistry,
-        ),
+        overrides: [
+          ...buildMainProviderOverrides(
+            prefs: prefs,
+            moduleRegistry: moduleRegistry,
+          ),
+          onboardingNeededProvider.overrideWith((ref) => onboarding),
+        ],
         child: AiroApp(router: router),
       );
     },

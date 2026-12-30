@@ -117,7 +117,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('No language saved — pick one in the player.'),
+      find.text('No language saved. Pick one in the player.'),
       findsOneWidget,
     );
     expect(find.textContaining('stream default'), findsNothing);

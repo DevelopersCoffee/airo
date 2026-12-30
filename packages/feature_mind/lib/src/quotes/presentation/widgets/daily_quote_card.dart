@@ -289,7 +289,7 @@ class CompactQuoteCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '— ${quote.author}',
+                    quote.author,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colorScheme.primary,
                       fontWeight: FontWeight.w600,

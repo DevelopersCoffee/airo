@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:feature_coins_core/feature_coins_core.dart'
     show CoinsAmountInput;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -579,7 +580,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   /// Show dialog to choose image source
   void _showImageSourceDialog() {
-    showModalBottomSheet(
+    showAiroGlassSheet(
       context: context,
       builder: (context) => SafeArea(
         child: Column(

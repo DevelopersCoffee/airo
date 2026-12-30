@@ -43,7 +43,7 @@ String meetingListPreview(rust.MeetingRecord meeting) {
   if (meeting.actionItems.isNotEmpty) {
     final item = meeting.actionItems.first;
     final owner = item.owner?.trim();
-    return owner == null || owner.isEmpty ? item.task : '${item.task} — $owner';
+    return owner == null || owner.isEmpty ? item.task : '${item.task} ($owner)';
   }
   if (meeting.decisions.isNotEmpty) {
     return meeting.decisions.first.statement;

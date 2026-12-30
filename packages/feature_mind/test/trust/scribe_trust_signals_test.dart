@@ -46,7 +46,7 @@ void main() {
       const state = ScribeTrustState(languageMode: ScribeLanguageMode.unknown);
       expect(state.showLanguageBadge, isTrue);
       expect(state.languageBadgeLabel, 'Language unknown');
-      expect(state.offlineCopy, contains('auto-detect'));
+      expect(state.offlineCopy, contains('Auto-detect'));
       expect(state.honestyNote, contains('Translation is never applied'));
     });
   });
@@ -122,7 +122,7 @@ void main() {
       );
 
       expect(find.text('Language unknown'), findsOneWidget);
-      expect(find.textContaining('auto-detect'), findsOneWidget);
+      expect(find.textContaining('Auto-detect'), findsOneWidget);
     });
   });
 }

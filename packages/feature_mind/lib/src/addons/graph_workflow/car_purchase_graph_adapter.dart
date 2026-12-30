@@ -203,7 +203,7 @@ class CarPurchaseGraphAdapter implements GraphWorkflowAddonAdapter {
 
   String _titleFor(Map<String, String> facts) {
     final vehicle = facts['Shortlisted Cars'];
-    if (vehicle != null) return 'Car purchase — $vehicle';
+    if (vehicle != null) return 'Car purchase: $vehicle';
     return 'Car purchase';
   }
 

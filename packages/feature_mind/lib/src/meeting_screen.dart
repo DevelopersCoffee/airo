@@ -431,7 +431,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
       final ok = await _sharePort.shareMarkdown(
         filename: '${bundle!.folderName}-transcript.md',
         markdown: markdown,
-        subject: '$_displayTitle — transcript',
+        subject: '$_displayTitle: transcript',
       );
       if (ok) _notify('Shared transcript.');
     } on Object catch (e) {
@@ -457,7 +457,7 @@ class _MeetingScreenState extends State<MeetingScreen> {
       final ok = await _sharePort.shareMarkdown(
         filename: '${bundle!.folderName}-mom.md',
         markdown: markdown,
-        subject: '$_displayTitle — minutes',
+        subject: '$_displayTitle: minutes',
       );
       if (ok) _notify('Shared minutes.');
     } on Object catch (e) {

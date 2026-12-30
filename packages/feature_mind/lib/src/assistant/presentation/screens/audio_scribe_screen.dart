@@ -353,7 +353,7 @@ class _ConsentGateBanner extends StatelessWidget {
       final timestamp = DateTime.fromMillisecondsSinceEpoch(record.grantedAtMs);
       final statement = record.allPartiesNotified
           ? 'All parties were notified this conversation may be recorded.'
-          : 'One-party consent jurisdiction — recorded for the record.';
+          : 'One-party consent jurisdiction. Recorded for the record.';
       return Card(
         key: const Key('audio_scribe_consent_granted'),
         color: Theme.of(context).colorScheme.primaryContainer,

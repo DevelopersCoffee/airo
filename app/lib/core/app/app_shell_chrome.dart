@@ -5,7 +5,7 @@ import '../auth/auth_service.dart';
 import '../providers/navigation_provider.dart';
 import '../../shared/widgets/app_icon_placeholder.dart';
 
-enum _CompactShellMenuAction { profile, logout }
+enum _CompactShellMenuAction { profile, appearance, logout }
 
 class AppShellChrome extends StatelessWidget implements PreferredSizeWidget {
   const AppShellChrome({
@@ -16,6 +16,7 @@ class AppShellChrome extends StatelessWidget implements PreferredSizeWidget {
     required this.onHomeTap,
     required this.onNotificationsTap,
     required this.onProfileTap,
+    required this.onAppearanceTap,
     required this.onLogoutTap,
   });
 
@@ -25,6 +26,7 @@ class AppShellChrome extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onHomeTap;
   final VoidCallback onNotificationsTap;
   final VoidCallback onProfileTap;
+  final VoidCallback onAppearanceTap;
   final VoidCallback onLogoutTap;
 
   @override
@@ -95,6 +97,8 @@ class AppShellChrome extends StatelessWidget implements PreferredSizeWidget {
         switch (value) {
           case _CompactShellMenuAction.profile:
             onProfileTap();
+          case _CompactShellMenuAction.appearance:
+            onAppearanceTap();
           case _CompactShellMenuAction.logout:
             onLogoutTap();
         }
@@ -104,6 +108,16 @@ class AppShellChrome extends StatelessWidget implements PreferredSizeWidget {
           value: _CompactShellMenuAction.profile,
           child: Row(
             children: [Icon(Icons.person), SizedBox(width: 8), Text('Profile')],
+          ),
+        ),
+        const PopupMenuItem<_CompactShellMenuAction>(
+          value: _CompactShellMenuAction.appearance,
+          child: Row(
+            children: [
+              Icon(Icons.palette_outlined),
+              SizedBox(width: 8),
+              Text('Appearance'),
+            ],
           ),
         ),
         const PopupMenuDivider(),
@@ -136,6 +150,9 @@ class AppShellChrome extends StatelessWidget implements PreferredSizeWidget {
         if (value == 'profile') {
           onProfileTap();
         }
+        if (value == 'appearance') {
+          onAppearanceTap();
+        }
       },
       icon: CircleAvatar(
         radius: 16,
@@ -165,6 +182,16 @@ class AppShellChrome extends StatelessWidget implements PreferredSizeWidget {
                 const SizedBox(width: 4),
                 Icon(Icons.verified, size: 16, color: colorScheme.primary),
               ],
+            ],
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'appearance',
+          child: Row(
+            children: [
+              Icon(Icons.palette_outlined),
+              SizedBox(width: 8),
+              Text('Appearance'),
             ],
           ),
         ),

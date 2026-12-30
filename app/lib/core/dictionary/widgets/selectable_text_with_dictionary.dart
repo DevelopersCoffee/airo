@@ -1,3 +1,4 @@
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'dictionary_popup.dart';
 
@@ -112,7 +113,7 @@ class TextWithDictionary extends StatelessWidget {
       DictionaryPopup.showAdaptive(context, words.first);
     } else {
       // Multiple words - show word picker
-      showModalBottomSheet(
+      showAiroGlassSheet(
         context: context,
         builder: (context) => _WordPickerSheet(words: words),
       );

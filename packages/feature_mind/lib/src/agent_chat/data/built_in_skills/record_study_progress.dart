@@ -4,7 +4,7 @@ final recordStudyProgressSkill = AgentSkill(
   id: 'record-study-progress',
   name: 'Study Progress',
   description:
-      'Store study progress locally as a LifeTrack journey — subject, last topic, next session.',
+      'Store study progress locally as a LifeTrack journey: subject, last topic, next session.',
   instructions:
       'Use this when the user wants to store, save, or track study progress '
       'with Airo Mind. Call record_lifetrack_facts with template '
@@ -19,6 +19,6 @@ final recordStudyProgressSkill = AgentSkill(
   lifeTrackTemplateId: 'study_progress_v1',
   starterPrompts: const [
     'Store my Java study progress',
-    'I finished chapter 4 of DSA — save that',
+    'I finished chapter 4 of DSA, save that',
   ],
 );

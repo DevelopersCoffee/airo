@@ -29,15 +29,17 @@ List<IPTVChannel> sortChannelsForRegion(
   Iterable<IPTVChannel> channels,
   String? resolvedCountry,
 ) {
-  final indexed = channels.indexed.toList(growable: false);
-  indexed.sort((left, right) {
-    final availability = classifyChannelRegion(
-      left.$2,
-      resolvedCountry,
-    ).index.compareTo(classifyChannelRegion(right.$2, resolvedCountry).index);
-    return availability != 0 ? availability : left.$1.compareTo(right.$1);
-  });
-  return indexed.map((entry) => entry.$2).toList(growable: false);
+  // One pass, keeping playlist order within each availability: a comparison
+  // sort would classify every channel many times over.
+  final byAvailability = [
+    for (final _ in ChannelRegionAvailability.values) <IPTVChannel>[],
+  ];
+  for (final channel in channels) {
+    byAvailability[classifyChannelRegion(channel, resolvedCountry).index].add(
+      channel,
+    );
+  }
+  return byAvailability.expand((group) => group).toList(growable: false);
 }
 
 IPTVChannel? firstRegionAvailableChannel(

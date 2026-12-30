@@ -109,7 +109,7 @@ class DecisionStrategy implements ResearchStrategy {
         nodes.add(
           ResearchPlanNode(
             id: 'd$i',
-            question: '${goal.topic} — ${goal.dimensions[i]}',
+            question: '${goal.topic}: ${goal.dimensions[i]}',
             kind: PlanNodeKind.depth,
             dependsOn: const ['root'],
           ),

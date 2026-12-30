@@ -19,7 +19,7 @@ class MindPortUnavailable implements Exception {
   final String reason;
 
   @override
-  String toString() => 'MindPortUnavailable: $port — $reason';
+  String toString() => 'MindPortUnavailable: $port: $reason';
 }
 
 /// Everything a Mind surface is allowed to do.

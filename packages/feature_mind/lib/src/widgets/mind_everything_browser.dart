@@ -329,7 +329,7 @@ class _RebuildingBanner extends StatelessWidget {
               const CircularProgressIndicator(color: MindPalette.local),
               const SizedBox(height: 12),
               Text(
-                'Rebuilding the search index — '
+                'Rebuilding the search index: '
                 '${groupedNumber(state.opsProcessed)} / '
                 '${groupedNumber(state.opsTotal)} ops',
                 key: const Key('mind.everythingBrowser.rebuilding'),

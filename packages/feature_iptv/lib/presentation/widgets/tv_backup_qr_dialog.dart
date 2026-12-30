@@ -161,7 +161,7 @@ class _TvBackupExportQrPanelState extends ConsumerState<TvBackupExportQrPanel> {
   Widget _buildBody(ThemeData theme) {
     if (_startError != null) {
       return Text(
-        "Couldn't start backup transfer — check your TV's Wi-Fi connection.",
+        "Couldn't start backup transfer. Check your TV's Wi-Fi connection.",
         key: const ValueKey('tv-backup-export-error'),
         style: AiroTypography.bodyMedium.copyWith(
           color: theme.colorScheme.error,
@@ -337,7 +337,7 @@ class _TvBackupImportQrPanelState extends ConsumerState<TvBackupImportQrPanel> {
   Widget _buildBody(ThemeData theme) {
     if (_startError != null) {
       return Text(
-        "Couldn't start backup upload — check your TV's Wi-Fi connection.",
+        "Couldn't start backup upload. Check your TV's Wi-Fi connection.",
         key: const ValueKey('tv-backup-import-error'),
         style: AiroTypography.bodyMedium.copyWith(
           color: theme.colorScheme.error,

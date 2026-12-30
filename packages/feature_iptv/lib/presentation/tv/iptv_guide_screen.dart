@@ -233,7 +233,7 @@ class _IptvGuideScreenState extends ConsumerState<IptvGuideScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'Notifications are off — reminder will only show in-app.',
+                'Notifications are off. Reminder will only show in-app.',
               ),
             ),
           );
@@ -418,8 +418,8 @@ class _GuideAvailabilityBanner extends ConsumerWidget {
     final message = progress != null
         ? [progress.label, ?progress.detail].join(' ')
         : availability == CompactEpgAvailability.stale
-        ? 'Guide data is out of date — refresh your XMLTV source in Settings.'
-        : 'No guide data available yet — add an XMLTV source in Settings to see programme times.';
+        ? 'Guide data is out of date. Refresh your XMLTV source in Settings.'
+        : 'No guide data available yet. Add an XMLTV source in Settings to see programme times.';
 
     return Container(
       width: double.infinity,

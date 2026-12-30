@@ -94,7 +94,7 @@ class RustMindRuntime implements MindRuntime {
 /// Returns [Never] so a method body can be a single expression and still
 /// satisfy any return type.
 Never _pending(String port, String issue) =>
-    throw MindPortUnavailable(port, 'not implemented yet — $issue');
+    throw MindPortUnavailable(port, 'not implemented yet: $issue');
 
 /// The stream equivalent.
 ///
@@ -102,7 +102,7 @@ Never _pending(String port, String issue) =>
 /// and renders an error state, where a synchronous throw would crash it before
 /// the subscription formed.
 Stream<T> _pendingStream<T>(String port, String issue) =>
-    Stream<T>.error(MindPortUnavailable(port, 'not implemented yet — $issue'));
+    Stream<T>.error(MindPortUnavailable(port, 'not implemented yet: $issue'));
 
 class _RustContexts implements ContextPort {
   const _RustContexts();
@@ -339,13 +339,13 @@ class _RustModels implements ModelPort {
     if (path == null) {
       _pending(
         'ModelPort',
-        'model "$modelId" is not on disk — download it before loading',
+        'model "$modelId" is not on disk. Download it before loading',
       );
     }
     try {
       await engine.load(catalogModel.copyWith(filePath: path));
     } on Object catch (error) {
-      _pending('ModelPort', 'load failed — $_runtimeIssue ($error)');
+      _pending('ModelPort', 'load failed: $_runtimeIssue ($error)');
     }
   }
 
@@ -359,7 +359,7 @@ class _RustModels implements ModelPort {
     try {
       await engine.unload();
     } on Object catch (error) {
-      _pending('ModelPort', 'unload failed — $_runtimeIssue ($error)');
+      _pending('ModelPort', 'unload failed: $_runtimeIssue ($error)');
     }
   }
 
@@ -423,7 +423,7 @@ class _RustModels implements ModelPort {
     if (!downloaded) {
       return _pending(
         'ModelPort',
-        'model "$modelId" is not on disk — download it before benchmarking',
+        'model "$modelId" is not on disk. Download it before benchmarking',
       );
     }
     final runner = _benchRunner;
@@ -441,7 +441,7 @@ class _RustModels implements ModelPort {
     } on Object catch (error) {
       return _pending(
         'ModelPort',
-        'generation bench failed — $_runtimeIssue ($error)',
+        'generation bench failed: $_runtimeIssue ($error)',
       );
     }
     return report.toModelBench(

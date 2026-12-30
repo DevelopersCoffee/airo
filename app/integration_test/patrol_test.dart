@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:airo_app/core/onboarding/onboarding_controller.dart';
 import 'package:airo_app/main.dart' as app;
 import 'package:airo_app/features/bill_split/presentation/screens/bill_split_screen.dart';
 import 'package:airo_app/features/bill_split/presentation/screens/itemized_split_screen.dart';
@@ -18,11 +20,21 @@ import 'package:airo_app/features/bill_split/presentation/screens/itemized_split
 /// Testing Strategy:
 /// 1. Playwright tests (browser) → 2. Patrol tests (device) → 3. Deploy
 
+/// These journeys start after the first-launch welcome.
+Future<void> _skipWelcome() async {
+  final preferences = await SharedPreferences.getInstance();
+  await preferences.setString(
+    OnboardingController.storageKey,
+    OnboardingController.done,
+  );
+}
+
 void main() {
   patrolTest(
     'Bill Split - Complete flow on device',
     ($) async {
       // Launch the app
+      await _skipWelcome();
       app.main();
       await $.pumpAndSettle();
 
@@ -44,6 +56,7 @@ void main() {
   patrolTest(
     'Bill Split - Add participant and enter amount',
     ($) async {
+      await _skipWelcome();
       app.main();
       await $.pumpAndSettle();
 
@@ -75,6 +88,7 @@ void main() {
   patrolTest(
     'Itemized Split - Open and verify UI',
     ($) async {
+      await _skipWelcome();
       app.main();
       await $.pumpAndSettle();
 
@@ -104,6 +118,7 @@ void main() {
   patrolTest(
     'Itemized Split - Camera permission and photo capture',
     ($) async {
+      await _skipWelcome();
       app.main();
       await $.pumpAndSettle();
 
@@ -139,6 +154,7 @@ void main() {
   );
 
   patrolTest('Itemized Split - Gallery selection', ($) async {
+    await _skipWelcome();
     app.main();
     await $.pumpAndSettle();
 

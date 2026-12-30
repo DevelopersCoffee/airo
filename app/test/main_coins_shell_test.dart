@@ -112,12 +112,12 @@ void main() {
     expect(find.text('Shared expenses'), findsOneWidget);
     expect(find.text('Secure vault'), findsOneWidget);
     expect(
-      find.text('Groups, balances, and settle-up — works offline.'),
+      find.text('Groups, balances, and settle-up. Works offline.'),
       findsOneWidget,
     );
     expect(
       find.text(
-        'Bank accounts, cards, insurance, and tax documents — encrypted on device.',
+        'Bank accounts, cards, insurance, and tax documents. Encrypted on device.',
       ),
       findsOneWidget,
     );

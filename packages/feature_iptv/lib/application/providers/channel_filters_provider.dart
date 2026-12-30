@@ -607,9 +607,16 @@ ChannelFilterDimensions channelFilterDimensions({
   final categoriesByKey = <String, String>{};
   final countries = <String>{};
   final languages = <String>{};
+  // Few distinct groups, many channels: split each group label once.
+  final seenGroups = <String>{};
   for (final channel in channels) {
-    for (final category in channelCategoryLabels(channel.group)) {
-      categoriesByKey.putIfAbsent(categoryFilterKey(category), () => category);
+    if (seenGroups.add(channel.group)) {
+      for (final category in channelCategoryLabels(channel.group)) {
+        categoriesByKey.putIfAbsent(
+          categoryFilterKey(category),
+          () => category,
+        );
+      }
     }
     final metadata = metadataByChannelId[channel.id];
     final channelCountry = effectiveChannelCountry(channel, metadata);
@@ -631,6 +638,17 @@ List<IPTVChannel> applyChannelFilters({
   required Map<String, ChannelBrowseMetadata> metadataByChannelId,
 }) {
   final query = filters.search.toLowerCase();
+  final category = filters.category;
+  final categoryKey = category == null ? null : categoryFilterKey(category);
+  final groupMatches = <String, bool>{};
+  bool matchesCategory(String group) =>
+      categoryKey == null ||
+      groupMatches.putIfAbsent(
+        group,
+        () => channelCategoryLabels(
+          group,
+        ).map(categoryFilterKey).contains(categoryKey),
+      );
   return applyChannelScope(
         channels: channels,
         filters: filters,
@@ -641,11 +659,7 @@ List<IPTVChannel> applyChannelFilters({
             query.isEmpty ||
             channel.name.toLowerCase().contains(query) ||
             channel.group.toLowerCase().contains(query);
-        return matchesQuery &&
-            (filters.category == null ||
-                channelCategoryLabels(channel.group)
-                    .map(categoryFilterKey)
-                    .contains(categoryFilterKey(filters.category!)));
+        return matchesQuery && matchesCategory(channel.group);
       })
       .toList(growable: false);
 }
@@ -742,22 +756,23 @@ List<IPTVChannel> sortChannels({
   required Map<String, ChannelBrowseMetadata> metadataByChannelId,
   required ChannelSort sort,
 }) {
-  final sorted = List<IPTVChannel>.of(channels);
-  sorted.sort((left, right) {
-    final leftValue = _sortValue(
-      left,
-      metadataByChannelId[left.id],
-      sort.column,
-    );
-    final rightValue = _sortValue(
-      right,
-      metadataByChannelId[right.id],
-      sort.column,
-    );
-    final result = _compareNullable(leftValue, rightValue);
+  // Build each sort key once rather than on every comparison.
+  final keyed = [
+    for (final channel in channels)
+      (
+        channel,
+        _sortValue(
+          channel,
+          metadataByChannelId[channel.id],
+          sort.column,
+        )?.toLowerCase(),
+      ),
+  ];
+  keyed.sort((left, right) {
+    final result = _compareNullable(left.$2, right.$2);
     return sort.ascending ? result : -result;
   });
-  return sorted;
+  return [for (final (channel, _) in keyed) channel];
 }
 
 String? _sortValue(
@@ -783,7 +798,7 @@ int _compareNullable(String? left, String? right) {
   if (!leftPresent && !rightPresent) return 0;
   if (!leftPresent) return 1;
   if (!rightPresent) return -1;
-  return left!.toLowerCase().compareTo(right!.toLowerCase());
+  return left!.compareTo(right!);
 }
 
 bool _isPresent(String? value) => value != null && value.isNotEmpty;

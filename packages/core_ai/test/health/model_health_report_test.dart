@@ -304,7 +304,7 @@ void main() {
     expect(markdown, contains('| Runtime | `liteRt` |'));
     expect(markdown, contains('| Accelerator | `vulkan` |'));
     expect(markdown, contains('| Available memory | `2100 MB` |'));
-    expect(markdown, contains('- `compatible`: `blocked` — Budget exceeded'));
+    expect(markdown, contains('- `compatible`: `blocked`, Budget exceeded'));
     expect(markdown, contains('- `reduceContext`'));
     expect(markdown, contains('- `1` `initializing` `0 ms`'));
     expect(markdown, isNot(contains('/models/')));

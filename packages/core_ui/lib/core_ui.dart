@@ -26,9 +26,11 @@ export 'src/widgets/airo_channel_artwork.dart';
 export 'src/widgets/airo_channel_card.dart';
 export 'src/widgets/airo_cover_art.dart';
 export 'src/widgets/airo_entrance.dart';
+export 'src/widgets/airo_glass.dart';
 export 'src/widgets/airo_rail.dart';
 export 'src/widgets/airo_rail_card.dart';
 export 'src/widgets/airo_skeleton.dart';
+export 'src/widgets/airo_theme_picker.dart';
 export 'src/widgets/media_card.dart';
 export 'src/widgets/airo_text_field.dart';
 export 'src/widgets/app_button.dart';
@@ -52,6 +54,7 @@ export 'src/frame/airo_frame_pace.dart';
 
 // Motion
 export 'src/motion/airo_stream_glow.dart';
+export 'src/motion/airo_swipe_tabs.dart';
 
 // Adaptive UI
 export 'src/adaptive/adaptive_ui_models.dart';

@@ -74,7 +74,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
             const SizedBox(height: AiroSpacing.sm),
             Text(
-              'This builds a household catalog week as a fallback. If you have a clinic PDF, import that — it stays the source of truth.',
+              'This builds a household catalog week as a fallback. If you have a clinic PDF, import that. It stays the source of truth.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AiroSpacing.md),

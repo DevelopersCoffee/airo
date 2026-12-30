@@ -163,7 +163,7 @@ void main() {
     await tester.tap(find.text('Download'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Paused — mobile data'), findsOneWidget);
+    expect(find.textContaining('Paused: mobile data'), findsOneWidget);
     expect(find.text('Download anyway'), findsOneWidget);
   });
 
