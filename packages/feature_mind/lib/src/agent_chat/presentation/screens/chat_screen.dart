@@ -64,7 +64,7 @@ import '../../../agent_chat/domain/services/intent_parser.dart';
 import '../../../agent_chat/domain/services/persona_session.dart';
 import '../../../agent_chat/domain/services/tool_registry.dart';
 import '../../../agent_chat/presentation/widgets/chat_entity_graph_panel.dart';
-import '../../../agent_chat/presentation/widgets/chat_markdown.dart';
+import '../../../agent_chat/presentation/widgets/chat_message_body.dart';
 import '../../../agent_chat/presentation/widgets/deep_research_progress_panel.dart';
 import '../../../agent_chat/presentation/widgets/mind_directory_chats_pane.dart';
 import '../../../surfaces/memory_surface.dart';
@@ -75,6 +75,7 @@ import '../../../agent_chat/presentation/widgets/mind_safety_banner.dart';
 import '../../../agent_chat/presentation/widgets/chat_model_config_dialog.dart';
 import '../../../agent_chat/presentation/widgets/pick_assistant_sheet.dart';
 import '../../../agent_chat/presentation/widgets/skill_action_trace_card.dart';
+import '../../../agent_chat/presentation/widgets/stick_to_bottom_scroll_controller.dart';
 import '../../../reasoning/chat_reasoning_request.dart';
 import '../../../reasoning/reasoning_models.dart';
 import '../../../reasoning/reasoning_progress_panel.dart';
@@ -228,6 +229,32 @@ String formatChatTranscript(Iterable<AgentChatMessage> messages) {
   return buffer.toString();
 }
 
+/// Where the messages on screen are saved.
+///
+/// Each switch to another chat makes a new one, so a save that is still
+/// running keeps writing to the chat it started from.
+class _ChatSession {
+  _ChatSession({this.id, this.folderId, this.graphKey, this.temporary = false});
+
+  /// Null until the first message is saved, so unused chats leave nothing.
+  String? id;
+
+  /// Folder a new chat goes to once it is saved.
+  final String? folderId;
+
+  /// Where this chat's in-memory entity graph lives.
+  final String? graphKey;
+
+  /// Never written to the chat list, history or turn traces.
+  final bool temporary;
+
+  bool deleted = false;
+
+  /// True once the person has sent something here.
+  bool used = false;
+  List<ChatTranscriptTurn>? savedTurns;
+}
+
 /// Agent chat screen
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
@@ -281,11 +308,27 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   late TextEditingController _messageController;
-  final ScrollController _messageScrollController = ScrollController();
+  final StickToBottomScrollController _messageScrollController =
+      StickToBottomScrollController();
+
+  /// Ticks when the reply being written changes, so only its bubble redraws.
+  final ValueNotifier<int> _replyRevision = ValueNotifier<int>(0);
+
+  /// Ticks when the chat list changes, for the list opened over the chat.
+  final ValueNotifier<int> _chatListRevision = ValueNotifier<int>(0);
   final List<AgentChatMessage> _messages = [];
   final ChatHistoryStore _chatHistoryStore = ChatHistoryStore();
   late ChatWorkspaceStore _workspace;
-  String? _conversationId;
+  _ChatSession _session = _ChatSession();
+  final Map<String, String> _graphKeyByChat = {};
+  Future<void> _persistTail = Future<void>.value();
+
+  /// False while the saved chats are still being opened.
+  bool _workspaceReady = true;
+
+  /// True from sending until a reply, or its placeholder, is in the list.
+  bool _awaitingReply = false;
+  String? get _conversationId => _session.id;
   List<MindChatRecord> _chats = const [];
   List<MindChatFolder> _folders = const [];
   static const _desktopBreakpoint = 1024.0;
@@ -407,6 +450,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     unawaited(_loadEntityGraph());
     _workspace = widget.workspace ?? MemoryChatWorkspaceStore();
     if (widget.enableAiInitialization && widget.workspace == null) {
+      _workspaceReady = false;
       unawaited(_openDiskWorkspace());
     }
     MindChatMenuActions.attach(
@@ -604,6 +648,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _messageInputFocusNode.dispose();
     _sendButtonFocusNode.dispose();
     _messageScrollController.dispose();
+    _replyRevision.dispose();
+    _chatListRevision.dispose();
     _localRuntimePreloader.abortPreload();
     unawaited(closeLifeTrackStatusConnector());
     _messageController.dispose();
@@ -617,8 +663,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         );
       }
     }
+    final hasUnsavedChanges = _historyPersistTimer?.isActive ?? false;
     _historyPersistTimer?.cancel();
-    if (_historyRestored) {
+    if (hasUnsavedChanges) unawaited(_persistWorkspace());
+    if (_historyRestored && !_session.temporary) {
       unawaited(
         _chatHistoryStore.save(
           _messages.map((message) => message.toHistoryEntry()),
@@ -647,7 +695,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (!mounted) return;
     setState(() {
       _historyRestored = true;
-      if (restored.isNotEmpty) {
+      if (restored.isNotEmpty && !_session.used && !_session.temporary) {
         _messages
           ..clear()
           ..addAll(restored);
@@ -655,10 +703,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  void _scheduleHistoryPersist() {
-    if (!_historyRestored) return;
+  void _scheduleHistoryPersist({
+    Duration delay = const Duration(milliseconds: 250),
+  }) {
+    if (!_historyRestored || _session.temporary) return;
     _historyPersistTimer?.cancel();
-    _historyPersistTimer = Timer(const Duration(milliseconds: 250), () {
+    _historyPersistTimer = Timer(delay, () {
+      if (_session.temporary) return;
       unawaited(
         _chatHistoryStore.save(
           _messages.map((message) => message.toHistoryEntry()),
@@ -669,22 +720,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _openDiskWorkspace() async {
-    final store = await openChatWorkspaceStore();
-    if (!mounted) return;
-    _workspace = store;
-    await _restoreFromWorkspace();
+    try {
+      final store = await openChatWorkspaceStore();
+      if (!mounted) return;
+      _workspace = store;
+      await _restoreFromWorkspace();
+    } finally {
+      _workspaceReady = true;
+    }
+    // Messages sent while the saved chats were opening.
+    if (mounted && _session.used) _scheduleHistoryPersist();
   }
 
   Future<void> _restoreFromWorkspace() async {
     final chats = await _workspace.listChats();
     final folders = await _workspace.listFolders();
-    if (!mounted || chats.isEmpty) {
-      if (mounted) {
-        setState(() {
-          _chats = chats;
-          _folders = folders;
-        });
-      }
+    if (!mounted) return;
+    // Never replace a chat the person already started.
+    if (chats.isEmpty || _session.used || _session.temporary) {
+      _applyChatList(chats, folders);
       return;
     }
     final prefs = await SharedPreferences.getInstance();
@@ -693,16 +747,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       id = chats.first.id;
     }
     final turns = await _workspace.loadTranscript(id);
-    chatEntityGraphSession.bindConversation(id);
+    if (!mounted) return;
+    if (_session.used || _session.temporary) {
+      _applyChatList(chats, folders);
+      return;
+    }
+    _session = _sessionForChat(id);
+    chatEntityGraphSession.bindConversation(_session.graphKey);
     final graph = await chatEntityGraphSession.ensureLoaded();
     if (!mounted) return;
+    _applyChatList(chats, folders);
+    _messageScrollController.following.value = true;
     setState(() {
-      _conversationId = id;
-      _chats = chats;
-      _folders = folders;
       _entityGraph = graph;
       _historyRestored = true;
-      if (turns.isNotEmpty) {
+      if (turns.isNotEmpty && !_session.used) {
         _messages
           ..clear()
           ..addAll(turns.map(_messageFromTurn));
@@ -710,13 +769,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
+  _ChatSession _sessionForChat(String id) =>
+      _ChatSession(id: id, graphKey: _graphKeyByChat[id] ?? id);
+
+  /// Redraws the list without scheduling another save of the messages.
+  void _applyChatList(
+    List<MindChatRecord> chats,
+    List<MindChatFolder> folders,
+  ) {
+    _chats = chats;
+    _folders = folders;
+    if (!mounted) return;
+    super.setState(() {});
+    _chatListRevision.value++;
+  }
+
   Future<void> _refreshChatList() async {
     final chats = await _workspace.listChats();
     final folders = await _workspace.listFolders();
-    _chats = chats;
-    _folders = folders;
-    if (mounted) setState(() {});
+    _applyChatList(chats, folders);
   }
+
+  String? get _activeFolderId =>
+      _session.id == null ? _session.folderId : _folderIdFor(_session.id);
 
   String? _folderIdFor(String? chatId, [List<MindChatRecord>? chats]) {
     if (chatId == null) return null;
@@ -727,55 +802,116 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _loadEphemeralGraphForActiveConversation() async {
-    chatEntityGraphSession.bindConversation(_conversationId);
+    chatEntityGraphSession.bindConversation(_session.graphKey);
     final graph = await chatEntityGraphSession.ensureLoaded();
     if (mounted) setState(() => _entityGraph = graph);
   }
 
-  Future<void> _persistWorkspace() async {
+  Future<void> _persistWorkspace() {
+    final session = _session;
+    if (session.temporary || !_workspaceReady) return Future<void>.value();
     final turns = _messages
         .where((message) => message.text.trim().isNotEmpty)
         .map(_turnFromMessage)
         .toList(growable: false);
-    if (turns.every((turn) => !turn.isUser) && _conversationId == null) {
-      return;
+    if (session.id == null && turns.every((turn) => !turn.isUser)) {
+      return Future<void>.value();
     }
-    _conversationId ??= await _workspace.createChat();
-    final id = _conversationId!;
+    // One save at a time, so two quick saves cannot create two chats.
+    final save = _persistTail.then((_) => _saveTurns(session, turns));
+    _persistTail = save.then<void>((_) {}, onError: (_, _) {});
+    return save;
+  }
+
+  Future<void> _saveTurns(
+    _ChatSession session,
+    List<ChatTranscriptTurn> turns,
+  ) async {
+    if (session.deleted || _sameTurns(session.savedTurns, turns)) return;
+    var id = session.id;
+    if (id == null) {
+      id = await _workspace.createChat(folderId: session.folderId);
+      session.id = id;
+      final graphKey = session.graphKey;
+      if (graphKey != null) _graphKeyByChat[id] = graphKey;
+    }
     await _workspace.replaceTranscript(id, turns);
+    session.savedTurns = turns;
     // Ephemeral add-on graphs are not persisted to workspace storage (§8).
+    if (identical(session, _session)) await _rememberActiveChat(id);
+    await _refreshChatList();
+  }
+
+  static bool _sameTurns(
+    List<ChatTranscriptTurn>? saved,
+    List<ChatTranscriptTurn> turns,
+  ) {
+    if (saved == null || saved.length != turns.length) return false;
+    for (var i = 0; i < turns.length; i++) {
+      if (saved[i].text != turns[i].text ||
+          saved[i].role != turns[i].role ||
+          saved[i].runId != turns[i].runId) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _rememberActiveChat(String id) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_activeChatPref, id);
     } on Object {
       // Tests without a mock still persist the transcript in-memory.
     }
-    final chats = await _workspace.listChats();
-    final folders = await _workspace.listFolders();
-    _chats = chats;
-    _folders = folders;
   }
 
-  Future<void> _startNewChat({String? folderId}) async {
-    await _persistWorkspace();
-    final previousFolder = _folderIdFor(_conversationId);
-    final targetFolder = folderId ?? previousFolder;
-    final id = await _workspace.createChat(folderId: targetFolder);
-    _conversationId = id;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_activeChatPref, id);
-    } on Object {
-      // Ignore missing prefs in tests.
+  /// A reply is written into the chat on screen, so leaving waits for it.
+  /// Deep Research is the exception: it stops when the chat changes.
+  bool _canLeaveChat() {
+    if (_researchControl != null || (!_isGenerating && !_awaitingReply)) {
+      return true;
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Wait for this reply to finish first.')),
+    );
+    return false;
+  }
+
+  Future<void> _switchSession(
+    _ChatSession session, [
+    List<AgentChatMessage> messages = const [],
+  ]) async {
+    final previous = _session;
+    if (previous.temporary && previous.graphKey != null) {
+      chatEntityGraphSession.clearConversation(previous.graphKey!);
+    }
+    _session = session;
+    _pendingCalendarEvent = null;
+    _pendingLifeTrackWrite = null;
+    _pendingCalendarPermissionPrompt = null;
     _resetResearchUi();
+    _messageScrollController.following.value = true;
     setState(() {
-      _messages.clear();
+      _messages
+        ..clear()
+        ..addAll(messages);
     });
-    await _refreshChatList();
-    if (targetFolder != previousFolder) {
-      await _loadEphemeralGraphForActiveConversation();
-    }
+    _chatListRevision.value++;
+    await _loadEphemeralGraphForActiveConversation();
+  }
+
+  Future<void> _startNewChat({String? folderId, bool temporary = false}) async {
+    if (!_canLeaveChat()) return;
+    // Leaving a temporary chat has nothing to save.
+    unawaited(_persistWorkspace());
+    await _switchSession(
+      _ChatSession(
+        folderId: temporary ? null : folderId ?? _activeFolderId,
+        graphKey: newChatId(),
+        temporary: temporary,
+      ),
+    );
   }
 
   Future<void> _createFolder(String name) async {
@@ -797,24 +933,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _openChat(String id) async {
-    if (id == _conversationId) return;
+    if (id == _conversationId || !_canLeaveChat()) return;
     await _persistWorkspace();
     final turns = await _workspace.loadTranscript(id);
-    _conversationId = id;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_activeChatPref, id);
-    } on Object {
-      // Ignore missing prefs in tests.
-    }
-    if (!mounted) return;
-    _resetResearchUi();
-    setState(() {
-      _messages
-        ..clear()
-        ..addAll(turns.map(_messageFromTurn));
-    });
-    await _loadEphemeralGraphForActiveConversation();
+    if (!mounted || !_canLeaveChat()) return;
+    unawaited(_rememberActiveChat(id));
+    await _switchSession(
+      _sessionForChat(id),
+      turns.map(_messageFromTurn).toList(growable: false),
+    );
   }
 
   Future<void> _moveChat(String chatId, String? folderId) async {
@@ -826,28 +953,154 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  Future<void> _removeChat(String id) async {
-    final wasActive = id == _conversationId;
-    final folderId = _folderIdFor(id);
-    chatEntityGraphSession.clearConversation(id);
-    if (wasActive) {
-      _conversationId = null;
-    } else {
-      await _persistWorkspace();
-    }
-    await _workspace.deleteChat(id);
+  Future<void> _renameChat(String chatId, String title) async {
+    await _workspace.renameChat(chatId, title);
     await _refreshChatList();
-    if (!wasActive || !mounted) return;
-    if (_chats.isNotEmpty) {
-      await _openChat(_chats.first.id);
+  }
+
+  Future<void> _pinChat(String chatId, bool pinned) async {
+    await _workspace.setChatPinned(chatId, pinned: pinned);
+    await _refreshChatList();
+  }
+
+  Future<void> _renameFolder(String folderId, String name) async {
+    for (final folder in _folders) {
+      if (folder.id != folderId) continue;
+      await _workspace.updateFolder(folder.copyWith(name: name));
+      await _refreshChatList();
       return;
     }
-    final nextId = await _workspace.createChat(folderId: folderId);
-    _conversationId = nextId;
-    _resetResearchUi();
-    setState(() => _messages.clear());
+  }
+
+  Future<void> _deleteFolder(String folderId) async {
+    await _workspace.deleteFolder(folderId);
     await _refreshChatList();
-    await _loadEphemeralGraphForActiveConversation();
+  }
+
+  Future<void> _removeChat(String id) async {
+    final wasActive = id == _conversationId;
+    if (wasActive && !_canLeaveChat()) return;
+    final folderId = _folderIdFor(id);
+    chatEntityGraphSession.clearConversation(_graphKeyByChat.remove(id) ?? id);
+    if (wasActive) {
+      _session.deleted = true;
+      await _switchSession(
+        _ChatSession(folderId: folderId, graphKey: newChatId()),
+      );
+    } else if (_session.temporary) {
+      // The restore copy still holds the last saved chat, which may be this
+      // one, and nothing overwrites it during a temporary chat.
+      await _chatHistoryStore.clear();
+    }
+    // A save that already started must finish before the files go.
+    await _persistTail;
+    await _workspace.deleteChat(id);
+    await _refreshChatList();
+  }
+
+  void _openChatList() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(_persistWorkspace());
+    unawaited(
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Close chats',
+        transitionDuration: const Duration(milliseconds: 220),
+        transitionBuilder: (_, animation, _, child) => SlideTransition(
+          position: Tween(
+            begin: const Offset(-1, 0),
+            end: Offset.zero,
+          ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation),
+          child: child,
+        ),
+        pageBuilder: (dialogContext, _, _) => Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: (MediaQuery.sizeOf(dialogContext).width * 0.88).clamp(
+              0,
+              360,
+            ),
+            child: Material(
+              child: SafeArea(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _chatListRevision,
+                  builder: (_, _, _) => _buildChatsPane(
+                    close: () => Navigator.of(dialogContext).pop(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The chat list. [close] is set when it is open over the chat, and runs
+  /// before anything that shows a different chat.
+  Widget _buildChatsPane({VoidCallback? close}) {
+    void leave(VoidCallback action) {
+      close?.call();
+      action();
+    }
+
+    return MindDirectoryChatsPane(
+      compact: close != null,
+      directory: _entityGraph,
+      chats: _chats,
+      folders: _folders,
+      activeChatId: _conversationId,
+      activeFolderId: _activeFolderId,
+      onOpenChat: (id) => leave(() => unawaited(_openChat(id))),
+      onNewChat: () => leave(() => unawaited(_startNewChat())),
+      onTemporaryChat: () =>
+          leave(() => unawaited(_startNewChat(temporary: true))),
+      onSearch: (query) => _workspace.searchChats(query),
+      onOpenMemory: () => leave(_openMemoryGraph),
+      onCreateFolder: (name) => unawaited(_createFolder(name)),
+      onRenameFolder: (id, name) => unawaited(_renameFolder(id, name)),
+      onDeleteFolder: (id) => unawaited(_deleteFolder(id)),
+      onMoveChat: (chatId, folderId) => unawaited(_moveChat(chatId, folderId)),
+      onRenameChat: (id, title) => unawaited(_renameChat(id, title)),
+      onPinChat: (id, pinned) => unawaited(_pinChat(id, pinned)),
+      onRemoveChat: (id) => unawaited(_removeChat(id)),
+      onNewChatInFolder: (folderId) =>
+          leave(() => unawaited(_startNewChat(folderId: folderId))),
+      onSetFolderPlugins: (folderId, pluginIds) =>
+          unawaited(_setFolderPlugins(folderId, pluginIds)),
+      onBrowseAddOns: () => leave(_openAddOns),
+      pluginOptions: _folderPluginOptions,
+    );
+  }
+
+  Widget _buildTemporaryChatBar() {
+    final theme = Theme.of(context);
+    return Padding(
+      key: const Key('agent_chat_temporary_bar'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+      child: Row(
+        children: [
+          Icon(
+            Icons.timer_outlined,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Temporary chat. It is not saved to your chats.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          TextButton(
+            key: const Key('agent_chat_temporary_exit'),
+            onPressed: () => unawaited(_startNewChat()),
+            child: const Text('End'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _openMemoryGraph() {
@@ -991,7 +1244,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // No AppBar here - global AppBar is in AppShell
     final colorScheme = Theme.of(context).colorScheme;
     final readiness = ref.watch(assistantRuntimeReadinessProvider);
-    final canSend = readiness.canSend && !_isGenerating;
+    final canSend = readiness.canSend && !_isGenerating && !_awaitingReply;
     final session = _personaSession;
     return AiroResponsiveScaffold(
       backgroundColor: Colors.transparent,
@@ -1007,25 +1260,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 final wide = constraints.maxWidth >= _desktopBreakpoint;
                 final transcript = Column(
                   children: [
-                    _buildSelectedModelBar(selectedAssistantModelId),
+                    _buildSelectedModelBar(
+                      selectedAssistantModelId,
+                      showChatsButton: !wide,
+                    ),
+                    if (_session.temporary) _buildTemporaryChatBar(),
                     if (session.isPinned) _buildPinnedAssistantBar(session),
                     if (!wide) ChatEntityGraphPanel(graph: _entityGraph),
                     Expanded(
-                      child: ListView.builder(
-                        key: const Key('agent_chat_message_list'),
-                        controller: _messageScrollController,
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                        itemCount:
-                            _messages.length +
-                            (_shouldShowPromptSuggestions ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == _messages.length) {
-                            return _buildSamplePrompts();
-                          }
-
-                          final message = _messages[index];
-                          return _buildMessage(message, index);
-                        },
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _buildMessageList(),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: _buildJumpToLatest(),
+                          ),
+                        ],
                       ),
                     ),
                     if (_researchSession != null)
@@ -1125,30 +1376,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 if (!wide) return transcript;
                 return Row(
                   children: [
-                    SizedBox(
-                      width: 260,
-                      child: MindDirectoryChatsPane(
-                        directory: _entityGraph,
-                        chats: _chats,
-                        folders: _folders,
-                        activeChatId: _conversationId,
-                        activeFolderId: _folderIdFor(_conversationId),
-                        onOpenChat: (id) => unawaited(_openChat(id)),
-                        onNewChat: () => unawaited(_startNewChat()),
-                        onOpenMemory: _openMemoryGraph,
-                        onCreateFolder: (name) =>
-                            unawaited(_createFolder(name)),
-                        onMoveChat: (chatId, folderId) =>
-                            unawaited(_moveChat(chatId, folderId)),
-                        onRemoveChat: (id) => unawaited(_removeChat(id)),
-                        onNewChatInFolder: (folderId) =>
-                            unawaited(_startNewChat(folderId: folderId)),
-                        onSetFolderPlugins: (folderId, pluginIds) =>
-                            unawaited(_setFolderPlugins(folderId, pluginIds)),
-                        onBrowseAddOns: _openAddOns,
-                        pluginOptions: _folderPluginOptions,
-                      ),
-                    ),
+                    SizedBox(width: 260, child: _buildChatsPane()),
                     const VerticalDivider(width: 1),
                     Expanded(child: transcript),
                   ],
@@ -1159,8 +1387,74 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  Widget _buildMessageList() {
+    final waiting =
+        _awaitingReply && _messages.isNotEmpty && _messages.last.isUser;
+    final trailing = waiting || _shouldShowPromptSuggestions;
+    return NotificationListener<ScrollNotification>(
+      onNotification: _messageScrollController.handleNotification,
+      child: ListView.builder(
+        key: const Key('agent_chat_message_list'),
+        controller: _messageScrollController,
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        itemCount: _messages.length + (trailing ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == _messages.length) {
+            return waiting ? _buildWaitingBubble() : _buildSamplePrompts();
+          }
+          if (!_isGenerating || index != _messages.length - 1) {
+            return _buildMessage(_messages[index], index);
+          }
+          return ValueListenableBuilder<int>(
+            valueListenable: _replyRevision,
+            builder: (_, _, _) => index < _messages.length
+                ? _buildMessage(_messages[index], index)
+                : const SizedBox.shrink(),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Shown while Airo works out how to answer, before the reply starts.
+  Widget _buildWaitingBubble() => Align(
+    alignment: Alignment.centerLeft,
+    child: _bubble(isUser: false, child: const ChatThinkingIndicator()),
+  );
+
+  Widget _bubble({required bool isUser, required Widget child}) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: isUser
+            ? colorScheme.primary.withValues(alpha: 0.16)
+            : colorScheme.surface.withValues(alpha: 0.72),
+        border: Border.all(color: colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildJumpToLatest() => ValueListenableBuilder<bool>(
+    valueListenable: _messageScrollController.following,
+    builder: (_, following, _) => following || _shouldShowPromptSuggestions
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: IconButton.filledTonal(
+              key: const Key('agent_chat_jump_to_latest'),
+              tooltip: 'Jump to latest',
+              onPressed: _scrollMessagesToLatest,
+              icon: const Icon(Icons.arrow_downward, size: 20),
+            ),
+          ),
+  );
+
   MindChatFolder? get _activeFolder {
-    final id = _folderIdFor(_conversationId);
+    final id = _activeFolderId;
     if (id == null) return null;
     for (final folder in _folders) {
       if (folder.id == id) return folder;
@@ -1253,7 +1547,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  Widget _buildSelectedModelBar(String selectedModelId) {
+  Widget _buildSelectedModelBar(
+    String selectedModelId, {
+    required bool showChatsButton,
+  }) {
     final library = ref.watch(assistantModelLibraryProvider);
     final readiness = ref.watch(assistantRuntimeReadinessProvider);
 
@@ -1361,6 +1658,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   }
                   final identityRow = Row(
                     children: [
+                      if (showChatsButton) _buildChatsButton(),
                       MindPresencePip(isLocal: isLocal),
                       const SizedBox(width: AiroSpacing.sm),
                       Expanded(child: identity),
@@ -1415,8 +1713,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   /// One-row version of the bar for phones, so the chat gets the height.
   ///
-  /// The two choices people change per chat stay visible; the rest move to a
-  /// labelled menu.
+  /// The chat list and a new chat are one tap away, and tapping the model name
+  /// changes the model. The rest is in a labelled menu.
   Widget _buildCompactModelBar({
     required String label,
     required String statusLine,
@@ -1426,48 +1724,63 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final hasMessages = _messages.isNotEmpty;
     return Row(
       children: [
+        _buildChatsButton(),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelLarge?.copyWith(color: MindPalette.ink),
-              ),
-              const SizedBox(height: 2),
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  MindPresencePip(isLocal: isLocal),
-                  Text(
-                    statusLine,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: MindPalette.local,
+          child: Tooltip(
+            message: 'Customize',
+            child: InkWell(
+              focusNode: _selectedModelBarFocusNode,
+              onTap: _openChatCustomize,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelLarge?.copyWith(
+                              color: MindPalette.ink,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.expand_more,
+                          size: 18,
+                          color: MindPalette.ink,
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        MindPresencePip(isLocal: isLocal),
+                        Text(
+                          statusLine,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: MindPalette.local,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
         IconButton(
-          key: const Key('agent_chat_assistants_button'),
-          tooltip: _personaSession.pinned?.name ?? 'Assistants',
-          onPressed: _showPickAssistant,
-          icon: Icon(
-            _personaSession.isPinned ? Icons.badge : Icons.badge_outlined,
-            size: 20,
-          ),
-        ),
-        IconButton(
-          focusNode: _selectedModelBarFocusNode,
-          tooltip: 'Customize',
-          onPressed: _openChatCustomize,
-          icon: const Icon(Icons.tune, size: 20),
+          key: const Key('agent_chat_new_chat_button'),
+          tooltip: 'New chat',
+          onPressed: () => unawaited(_startNewChat()),
+          icon: const Icon(Icons.edit_square, size: 20),
         ),
         PopupMenuButton<VoidCallback>(
           key: const Key('agent_chat_more_button'),
@@ -1475,6 +1788,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           icon: const Icon(Icons.more_vert, size: 20),
           onSelected: (action) => action(),
           itemBuilder: (_) => [
+            PopupMenuItem(
+              key: const Key('agent_chat_temporary_button'),
+              value: () => unawaited(_startNewChat(temporary: true)),
+              child: const Text('Temporary chat'),
+            ),
+            PopupMenuItem(
+              key: const Key('agent_chat_assistants_button'),
+              value: _showPickAssistant,
+              child: Text(_personaSession.pinned?.name ?? 'Assistants'),
+            ),
             PopupMenuItem(
               key: const Key('agent_chat_model_config_button'),
               value: _openModelConfig,
@@ -1497,6 +1820,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ],
     );
   }
+
+  Widget _buildChatsButton() => IconButton(
+    key: const Key('agent_chat_chats_button'),
+    tooltip: 'Chats',
+    onPressed: _openChatList,
+    icon: const Icon(Icons.menu, size: 20),
+  );
 
   Widget _buildSamplePrompts() {
     final session = _personaSession;
@@ -1644,24 +1974,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 inProgress: message.reasoningInProgress,
                 summary: message.reasoningSummary,
               ),
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: message.isUser
-                    ? colorScheme.primary.withValues(alpha: 0.16)
-                    : colorScheme.surface.withValues(alpha: 0.72),
-                border: Border.all(color: colorScheme.outlineVariant),
-                borderRadius: BorderRadius.circular(8),
-              ),
+            _bubble(
+              isUser: message.isUser,
               child: _isAwaitingReply(message, index)
-                  ? const _ThinkingIndicator()
-                  : _ChatMessageBody(
+                  ? const ChatThinkingIndicator()
+                  : ChatMessageBody(
                       // Models often end on blank lines, which would show as
                       // an empty strip at the bottom of the bubble.
                       text: message.text.trimRight(),
                       color: colorScheme.onSurface,
                       onCopyCode: _copyMessageText,
+                      streaming:
+                          _isGenerating &&
+                          !message.isUser &&
+                          index == _messages.length - 1,
                     ),
             ),
             if (canCopy)
@@ -1856,9 +2182,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ).showSnackBar(const SnackBar(content: Text('Conversation cleared')));
   }
 
-  void _sendMessage() async {
+  Future<void> _sendMessage() async {
     final message = _messageController.text.trim();
-    if (message.isEmpty) {
+    if (message.isEmpty || _awaitingReply || _isGenerating) {
       return;
     }
 
@@ -1888,10 +2214,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _restoreComposerFocus();
 
     // Add user message
+    _session.used = true;
     setState(() {
       _messages.add(AgentChatMessage(text: message, isUser: true));
+      _awaitingReply = true;
     });
     _scrollMessagesToLatest();
+    try {
+      await _answer(message);
+    } finally {
+      if (mounted) {
+        setState(() => _awaitingReply = false);
+      } else {
+        _awaitingReply = false;
+      }
+    }
+  }
+
+  Future<void> _answer(String message) async {
     await _ingestChatEntities(message);
 
     if (_deepResearchEnabled) {
@@ -2215,7 +2555,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 Icons.travel_explore,
                 color: MindPalette.local,
               ),
-              onPressed: _isGenerating
+              // Research keeps its own progress on the device, which a
+              // temporary chat must not do.
+              onPressed: _isGenerating || _session.temporary
                   ? null
                   : () {
                       setState(() {
@@ -2758,9 +3100,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _activeTurnBuilder?.markFirstToken().markStreaming().stats(
           timeToFirstTokenMs: timeToFirstTokenMs,
         );
-        final snapshot = _activeTurnBuilder?.build();
+        final snapshot = recordedFirstToken
+            ? null
+            : _activeTurnBuilder?.build();
         _replaceStreamingMessage(chunk, turnTrace: snapshot);
-        if (!recordedFirstToken && snapshot != null) {
+        if (snapshot != null) {
           recordedFirstToken = true;
           unawaited(_persistTurnTrace(snapshot));
         }
@@ -3048,9 +3392,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         : fold.cancelled && fold.answer.trim().isEmpty
         ? 'Stopped.'
         : fold.answer;
-    setState(() {
-      final current = _messages.last;
-      _messages[_messages.length - 1] = AgentChatMessage(
+    final current = _messages.last;
+    _showReplyUpdate(
+      AgentChatMessage(
         text: text,
         isUser: false,
         timestamp: current.timestamp,
@@ -3074,9 +3418,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           fold.clarificationCandidates,
         ),
         turnTrace: current.turnTrace,
-      );
-    });
-    _scrollMessagesToLatest(animated: false);
+      ),
+    );
   }
 
   bool _completeVerifiedTurn({
@@ -3101,28 +3444,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _replaceStreamingMessage(String text, {ChatTurnTrace? turnTrace}) {
     if (!mounted || _messages.isEmpty) return;
-    setState(() {
-      _messages[_messages.length - 1] = _messages.last.copyWith(
-        text: text,
-        turnTrace: turnTrace,
-      );
-    });
-    _scrollMessagesToLatest(animated: false);
+    _showReplyUpdate(_messages.last.copyWith(text: text, turnTrace: turnTrace));
   }
 
-  void _scrollMessagesToLatest({bool animated = true}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+  /// Runs for every streamed token, so it must not rebuild the whole screen.
+  void _showReplyUpdate(AgentChatMessage message) {
+    _messages[_messages.length - 1] = message;
+    if (!_isGenerating) {
+      setState(() {});
+      return;
+    }
+    _replyRevision.value++;
+    // Keep a long reply recoverable without saving it on every token.
+    if (!(_historyPersistTimer?.isActive ?? false)) {
+      _scheduleHistoryPersist(delay: const Duration(seconds: 3));
+    }
+  }
+
+  void _scrollMessagesToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !_messageScrollController.hasClients) return;
-      final target = _messageScrollController.position.maxScrollExtent;
-      if (animated) {
-        _messageScrollController.animateTo(
-          target,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-        );
-      } else {
-        _messageScrollController.jumpTo(target);
-      }
+      final following = _messageScrollController.following..value = true;
+      await _messageScrollController.animateTo(
+        _messageScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+      // The end moves while a reply grows, and a touch can stop the scroll.
+      if (!mounted || !following.value) return;
+      _messageScrollController.jumpTo(
+        _messageScrollController.position.maxScrollExtent,
+      );
     });
   }
 
@@ -3565,7 +3917,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _persistTurnTrace(ChatTurnTrace? trace) async {
-    if (trace == null || !kMindChatTurnInspector) return;
+    if (trace == null || !kMindChatTurnInspector || _session.temporary) return;
     try {
       await _chatTurnTraceStore.upsert(trace);
     } catch (error) {
@@ -3834,193 +4186,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       ),
     );
-  }
-}
-
-/// Shown in the reply bubble until the first words arrive.
-class _ThinkingIndicator extends StatelessWidget {
-  const _ThinkingIndicator();
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Semantics(
-      liveRegion: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.more_horiz, size: 20, color: color),
-          const SizedBox(width: 8),
-          Text('Thinking…', style: TextStyle(color: color)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChatMessageBody extends StatelessWidget {
-  const _ChatMessageBody({
-    required this.text,
-    required this.color,
-    required this.onCopyCode,
-  });
-
-  final String text;
-  final Color color;
-  final ValueChanged<String> onCopyCode;
-
-  static final _codePattern = RegExp(r'```([^\n]*)\n([\s\S]*?)```');
-
-  @override
-  Widget build(BuildContext context) {
-    final matches = _codePattern.allMatches(text).toList(growable: false);
-    if (matches.isEmpty) {
-      return SelectableText.rich(
-        TextSpan(
-          style: TextStyle(color: color),
-          children: chatMarkdownSpans(text, style: TextStyle(color: color)),
-        ),
-      );
-    }
-
-    final children = <Widget>[];
-    var cursor = 0;
-    for (final match in matches) {
-      if (match.start > cursor) {
-        final prose = text.substring(cursor, match.start);
-        children.add(
-          SelectableText.rich(
-            TextSpan(
-              style: TextStyle(color: color),
-              children: chatMarkdownSpans(
-                prose,
-                style: TextStyle(color: color),
-              ),
-            ),
-          ),
-        );
-      }
-      final language = match.group(1)?.trim() ?? '';
-      final code = match.group(2) ?? '';
-      children.add(
-        _CodeBlock(
-          language: language,
-          code: code,
-          onCopy: () => onCopyCode(code),
-        ),
-      );
-      cursor = match.end;
-    }
-    if (cursor < text.length) {
-      children.add(
-        SelectableText.rich(
-          TextSpan(
-            style: TextStyle(color: color),
-            children: chatMarkdownSpans(
-              text.substring(cursor),
-              style: TextStyle(color: color),
-            ),
-          ),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    );
-  }
-}
-
-class _CodeBlock extends StatelessWidget {
-  const _CodeBlock({
-    required this.language,
-    required this.code,
-    required this.onCopy,
-  });
-
-  final String language;
-  final String code;
-  final VoidCallback onCopy;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: Text(
-                    language.isEmpty ? 'Code' : language,
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Copy code',
-                onPressed: onCopy,
-                icon: const Icon(Icons.content_copy, size: 16),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: SelectableText.rich(
-              key: const Key('agent_chat_code_block'),
-              TextSpan(children: _highlight(code, theme.colorScheme.onSurface)),
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<TextSpan> _highlight(String source, Color foreground) {
-    final keyword = RegExp(
-      r'\b(?:class|const|final|function|fun|if|else|for|while|return|import|from|async|await|var|let|def|true|false|null)\b',
-    );
-    final spans = <TextSpan>[];
-    var cursor = 0;
-    for (final match in keyword.allMatches(source)) {
-      if (match.start > cursor) {
-        spans.add(TextSpan(text: source.substring(cursor, match.start)));
-      }
-      spans.add(
-        TextSpan(
-          text: match.group(0),
-          style: TextStyle(color: Colors.lightBlue.shade300),
-        ),
-      );
-      cursor = match.end;
-    }
-    if (cursor < source.length) {
-      spans.add(TextSpan(text: source.substring(cursor)));
-    }
-    if (spans.isEmpty) {
-      spans.add(
-        TextSpan(
-          text: source,
-          style: TextStyle(color: foreground),
-        ),
-      );
-    }
-    return spans;
   }
 }
 
