@@ -756,7 +756,7 @@ class ChannelLibrarySortChip extends StatelessWidget {
   }
 
   void _showChannelSortSheet(BuildContext context) {
-    showModalBottomSheet<void>(
+    showAiroGlassSheet<void>(
       context: context,
       useSafeArea: true,
       builder: (sheetContext) => SafeArea(
@@ -1036,7 +1036,7 @@ class _ChannelTileState extends State<_ChannelTile> {
       widget.onNotForMeToggle != null;
 
   Future<void> _showActionsMenu(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showAiroGlassSheet<void>(
       context: context,
       useSafeArea: true,
       builder: (sheetContext) => _ChannelActionsSheet(

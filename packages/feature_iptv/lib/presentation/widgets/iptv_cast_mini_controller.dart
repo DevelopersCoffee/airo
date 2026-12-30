@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:platform_player/platform_player.dart';
@@ -20,7 +21,7 @@ void _playVolumeTickIfChanged(WidgetRef ref, double current, double next) {
 }
 
 Future<void> showIptvCastRemoteControlSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAiroGlassSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

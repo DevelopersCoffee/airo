@@ -13,6 +13,7 @@ enum AikaHapticIntent {
   muteOff,
   fullscreen,
   stop,
+  tabSwipe,
 }
 
 abstract class AikaHaptics {
@@ -48,6 +49,7 @@ class EngineAikaHaptics implements AikaHaptics {
 
   @override
   Future<void> play(AikaHapticIntent intent) async {
+    AiroTapHaptics.markHandled();
     try {
       switch (intent) {
         case AikaHapticIntent.playPause:
@@ -55,6 +57,7 @@ class EngineAikaHaptics implements AikaHaptics {
         case AikaHapticIntent.fullscreen:
           await AiroHaptics.confirm();
         case AikaHapticIntent.channelStep:
+        case AikaHapticIntent.tabSwipe:
           await AiroHaptics.navigation();
         case AikaHapticIntent.favoriteOn:
         case AikaHapticIntent.muteOn:

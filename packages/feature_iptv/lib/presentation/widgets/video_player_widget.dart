@@ -2983,7 +2983,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     _cancelHideControlsTimer();
     setState(() => _playerModalOpen = true);
     try {
-      await showModalBottomSheet<void>(
+      await showAiroGlassSheet<void>(
         context: context,
         requestFocus: true,
         builder: (sheetContext) {
@@ -3386,7 +3386,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     ];
     final selectedIndex = options.indexWhere((option) => option.selected);
     try {
-      await showModalBottomSheet<void>(
+      await showAiroGlassSheet<void>(
         context: context,
         requestFocus: true,
         builder: (selectorContext) => _TvSelectionSheet(
@@ -3423,7 +3423,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     ];
     final selectedIndex = sheetOptions.indexWhere((option) => option.selected);
     try {
-      await showModalBottomSheet<void>(
+      await showAiroGlassSheet<void>(
         context: context,
         requestFocus: true,
         builder: (selectorContext) => _TvSelectionSheet(

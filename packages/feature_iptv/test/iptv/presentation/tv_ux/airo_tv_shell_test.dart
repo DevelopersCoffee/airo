@@ -338,7 +338,7 @@ void main() {
       await tester.pump();
 
       expect(find.byIcon(Icons.wifi_off_rounded), findsOneWidget);
-      expect(find.textContaining('your playlist is cached'), findsOneWidget);
+      expect(find.textContaining('Your playlist is cached'), findsOneWidget);
     },
   );
 
