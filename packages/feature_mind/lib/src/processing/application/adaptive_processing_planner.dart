@@ -141,9 +141,9 @@ class AdaptiveProcessingPlanner {
         'Device RAM: ${hardware.totalRamMb} MB total, '
             '${hardware.availableRamMb} MB available',
       'Speech memory budget: $budgetMb MB',
-      if (hardware.isAppleSilicon) 'Apple Silicon — GPU offload when available',
-      if (hardware.isLowMemoryPressure) 'Memory pressure — capped model tier',
-      if (hardware.isBatteryConstrained) 'Low battery — capped model tier',
+      if (hardware.isAppleSilicon) 'Apple Silicon: GPU offload when available',
+      if (hardware.isLowMemoryPressure) 'Memory pressure: capped model tier',
+      if (hardware.isBatteryConstrained) 'Low battery: capped model tier',
       if (audioDurationSec != null)
         'Recording length: ${_formatDuration(audioDurationSec)}',
       if (audioBytes != null) 'Audio size: ${formatProgressByteSize(audioBytes)}',

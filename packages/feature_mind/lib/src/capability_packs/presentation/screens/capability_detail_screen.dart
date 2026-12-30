@@ -66,7 +66,7 @@ class _CapabilityDetailScreenState extends State<CapabilityDetailScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text('Remove ${_capability.name}?'),
         content: const Text(
-          'The pack is removed. Contexts it created are not — they stay in '
+          'The pack is removed. Contexts it created are not. They stay in '
           'the vault.',
         ),
         actions: [

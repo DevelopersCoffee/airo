@@ -152,7 +152,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('ggml-tiny.en.bin — 39 MB of 78 MB'), findsOneWidget);
+    expect(find.text('ggml-tiny.en.bin: 39 MB of 78 MB'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 

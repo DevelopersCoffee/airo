@@ -250,7 +250,7 @@ class _Unavailable extends StatelessWidget {
             const SizedBox(height: 10),
             // Names the port, so a person learns the rest of the app works.
             Text(
-              '$port — $reason',
+              '$port: $reason',
               style: const TextStyle(
                 color: MindPalette.ink,
                 fontSize: 14,

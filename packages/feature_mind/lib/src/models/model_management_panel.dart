@@ -397,7 +397,7 @@ class ModelDownloadRow extends StatelessWidget {
           Semantics(
             liveRegion: true,
             child: Text(
-              'Paused — mobile data (${formatBytesOf(received, total)})',
+              'Paused: mobile data (${formatBytesOf(received, total)})',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.tertiary,
                 fontWeight: FontWeight.w600,

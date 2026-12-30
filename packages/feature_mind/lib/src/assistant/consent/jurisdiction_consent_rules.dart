@@ -54,57 +54,57 @@ class ConsentJurisdiction {
 const List<ConsentJurisdiction> knownJurisdictions = [
   ConsentJurisdiction(
     code: 'US-CA',
-    label: 'United States — California',
+    label: 'United States (California)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-CT',
-    label: 'United States — Connecticut',
+    label: 'United States (Connecticut)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-FL',
-    label: 'United States — Florida',
+    label: 'United States (Florida)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-IL',
-    label: 'United States — Illinois',
+    label: 'United States (Illinois)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-MD',
-    label: 'United States — Maryland',
+    label: 'United States (Maryland)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-MA',
-    label: 'United States — Massachusetts',
+    label: 'United States (Massachusetts)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-MT',
-    label: 'United States — Montana',
+    label: 'United States (Montana)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-NV',
-    label: 'United States — Nevada',
+    label: 'United States (Nevada)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-NH',
-    label: 'United States — New Hampshire',
+    label: 'United States (New Hampshire)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-PA',
-    label: 'United States — Pennsylvania',
+    label: 'United States (Pennsylvania)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
     code: 'US-WA',
-    label: 'United States — Washington',
+    label: 'United States (Washington)',
     rule: ConsentRule.twoPartyConsent,
   ),
   ConsentJurisdiction(
@@ -119,7 +119,7 @@ const List<ConsentJurisdiction> knownJurisdictions = [
   ),
   ConsentJurisdiction(
     code: 'US-OTHER',
-    label: 'United States — other state',
+    label: 'United States (other state)',
     rule: ConsentRule.onePartyConsent,
   ),
   ConsentJurisdiction(

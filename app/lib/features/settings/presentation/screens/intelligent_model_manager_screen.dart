@@ -263,7 +263,7 @@ class IntelligentModelManagerScreen extends ConsumerWidget {
             for (final item in queue)
               Text(
                 '${item.queuePosition == null ? '•' : '#${item.queuePosition! + 1}'} '
-                '${item.modelId} — ${item.statusDisplay}',
+                '${item.modelId}: ${item.statusDisplay}',
               ),
           ],
         ),

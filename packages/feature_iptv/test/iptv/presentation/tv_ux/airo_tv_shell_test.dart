@@ -1062,7 +1062,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Still no connection — check your network and try again'),
+      find.text('Still no connection. Check your network and try again'),
       findsOneWidget,
     );
   });

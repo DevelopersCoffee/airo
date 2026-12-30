@@ -115,7 +115,7 @@ class AddonWorkflowPolicy {
         ],
         pendingEmptyMessage:
             'I have no stored claim entities yet. Paste the insurer, claim ID, '
-            'and whether documents were received — I will extract them from this chat.',
+            'and whether documents were received. I will extract them from this chat.',
         pendingSubjectLabel: 'claim',
       ),
       'medical_surgery_v1': const AddonWorkflowTemplatePolicy(
@@ -140,8 +140,8 @@ class AddonWorkflowPolicy {
         ],
         pendingEmptyMessage:
             'I have no stored hospital or surgery entities yet. Paste the '
-            'hospital, surgery date, required tests, and authorization reference '
-            '— I will extract them from this chat.',
+            'hospital, surgery date, required tests, and authorization reference. '
+            'I will extract them from this chat.',
         pendingSubjectLabel: 'hospital',
       ),
       'real_estate_under_construction_v1': const AddonWorkflowTemplatePolicy(
@@ -166,13 +166,13 @@ class AddonWorkflowPolicy {
         ],
         pendingEmptyMessage:
             'I have no stored property entities yet. Paste the RERA number, '
-            'builder, project, and floor — I will extract them from this chat.',
+            'builder, project, and floor. I will extract them from this chat.',
         pendingSubjectLabel: 'property',
       ),
       'study_progress_v1': const AddonWorkflowTemplatePolicy(
         templateId: 'study_progress_v1',
         recordClarificationHint:
-            'I store study progress as a local LifeTrack — not a notes app. '
+            'I store study progress as a local LifeTrack, not a notes app. '
             'Tell me the subject, last topic, and exam date if you have one.',
         pendingKeywords: ['study', 'subject', 'exam', 'topic', 'course'],
         pendingUsualOptionalFields: [
@@ -182,7 +182,7 @@ class AddonWorkflowPolicy {
         ],
         pendingEmptyMessage:
             'I have no stored study entities yet. Paste the subject and what '
-            'you are working on — I will extract them from this chat.',
+            'you are working on. I will extract them from this chat.',
         pendingSubjectLabel: 'study track',
       ),
       'car_purchase_v1': const AddonWorkflowTemplatePolicy(

@@ -15,7 +15,7 @@ final class ChannelShareMessageComposer {
         'Watch {channel} in Airo:\n{link}',
     'The remote has spoken. 📺 {channel} is on.\n'
         'Open it in Airo: {link}',
-    'No spoilers—just a watchable link. 👀\n'
+    'No spoilers, just a watchable link. 👀\n'
         'Watch {channel} in Airo: {link}',
     'Your group chat now has programming. 😄\n'
         'Open {channel} in Airo: {link}',

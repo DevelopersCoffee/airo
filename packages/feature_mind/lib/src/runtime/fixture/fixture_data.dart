@@ -85,7 +85,7 @@ const List<MindOp> fixtureOps = [
   MindOp(
     sequence: 12463,
     kind: MindOpKind.merge,
-    title: 'Physio plan · week 4 — merged from 2 devices',
+    title: 'Physio plan · week 4, merged from 2 devices',
     contextId: 'kneesurgery2026',
     deviceName: 'iPad Air',
     signature: SignatureState.verified,

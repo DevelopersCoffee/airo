@@ -150,7 +150,7 @@ class _MindHomeScreenState extends ConsumerState<MindHomeScreen> {
       return 'Waiting to start on this device…';
     }
     if (job.status == MeetingProcessingStatus.paused) {
-      return 'Paused — device is warm';
+      return 'Paused: device is warm';
     }
     final stage = job.progressStage;
     if (stage != null) {
@@ -1160,7 +1160,7 @@ class _ModelDownloadState extends State<_ModelDownload> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Best on Wi-Fi — this is a large, one-time download.',
+              'Best on Wi-Fi. This is a large, one-time download.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -1240,7 +1240,7 @@ class _ModelDownloadState extends State<_ModelDownload> {
       Text(
         progress == null
             ? 'Starting download…'
-            : '${progress.fileName} — '
+            : '${progress.fileName}: '
                   '${_megabytes(progress.fetched)} of '
                   '${_megabytes(progress.total)}',
         textAlign: TextAlign.center,

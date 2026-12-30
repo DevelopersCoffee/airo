@@ -141,7 +141,7 @@ class _XmltvSourceSheetState extends ConsumerState<XmltvSourceSheet> {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    'No published guides available yet — use Advanced '
+                    'No published guides available yet. Use Advanced '
                     'below to add one manually.',
                   ),
                 );

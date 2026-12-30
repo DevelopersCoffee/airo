@@ -216,7 +216,7 @@ List<RouteBase> buildMindRoutes(ModuleRegistry registry) {
   if (scribeRoutes.isEmpty) {
     throw ModuleCompositionException(
       'The Airo Mind shell requires the Mind module to contribute the scribe '
-      'route for shell "${registry.shell.value}" — it is the shell\'s home.',
+      'route for shell "${registry.shell.value}", it is the shell\'s home.',
     );
   }
 

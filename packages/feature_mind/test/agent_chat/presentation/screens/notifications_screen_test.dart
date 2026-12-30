@@ -220,7 +220,7 @@ void main() {
     expect(permissionService.requestCount, 1);
     expect(find.text('Let Airo ring the tiny bell?'), findsOneWidget);
     expect(
-      find.text('No worries — Airo will keep updates inside the app.'),
+      find.text('No worries, Airo will keep updates inside the app.'),
       findsOneWidget,
     );
   });

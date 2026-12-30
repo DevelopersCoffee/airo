@@ -104,7 +104,7 @@ class _StreamingEngineDebugScreenState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Video surface (Wave A) — should show the bipbop test stream once the native side is running.',
+              'Video surface (Wave A), should show the bipbop test stream once the native side is running.',
             ),
             const SizedBox(height: 8),
             const AspectRatio(

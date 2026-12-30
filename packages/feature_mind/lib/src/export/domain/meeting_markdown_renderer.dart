@@ -137,7 +137,7 @@ String renderActionItemsMarkdown(List<ExportActionItem> items) {
     ..writeln('| --- | --- | --- | --- |');
   for (final item in items) {
     buf.writeln(
-      '| ${item.task} | ${item.owner ?? '—'} | ${item.due ?? '—'} | '
+      '| ${item.task} | ${item.owner ?? '-'} | ${item.due ?? '-'} | '
       '${item.status ?? 'Open'} |',
     );
   }

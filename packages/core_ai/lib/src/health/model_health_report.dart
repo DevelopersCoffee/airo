@@ -137,7 +137,7 @@ class ModelHealthReport {
       ..writeln();
     for (final entry in stages) {
       buffer.writeln(
-        '- `${entry.stage.name}`: `${entry.status.name}` — ${entry.detail}',
+        '- `${entry.stage.name}`: `${entry.status.name}`, ${entry.detail}',
       );
     }
     if (actions.isNotEmpty) {

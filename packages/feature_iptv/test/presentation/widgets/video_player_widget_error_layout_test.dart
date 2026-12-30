@@ -544,7 +544,7 @@ void main() {
     final reports = container.read(deadLinkReportStorageProvider).readAll();
     expect(reports, hasLength(1));
     expect(reports.single.channelName, 'City News Live');
-    expect(find.text('Saved locally — nothing was sent'), findsOneWidget);
+    expect(find.text('Saved locally. Nothing was sent'), findsOneWidget);
   });
 
   testWidgets('Skip channel moves to the next channel in the playlist', (

@@ -2015,7 +2015,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(content: Text('Saved locally — nothing was sent')),
+        const SnackBar(content: Text('Saved locally. Nothing was sent')),
       );
   }
 

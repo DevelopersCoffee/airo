@@ -200,10 +200,10 @@ class UniversityAdmissionGraphAdapter implements GraphWorkflowAddonAdapter {
     final institution = facts['University Shortlist'];
     final intake = facts['Intake Term'];
     if (institution != null && intake != null) {
-      return '$institution — $intake';
+      return '$institution, $intake';
     }
     if (institution != null) return institution;
-    if (intake != null) return 'Admission — $intake';
+    if (intake != null) return 'Admission: $intake';
     return 'University admission';
   }
 

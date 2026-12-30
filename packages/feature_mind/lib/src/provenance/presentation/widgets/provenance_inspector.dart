@@ -139,7 +139,7 @@ class _ProvenanceBroken extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Text(
-        'Provenance chain broken — op $sequence is not in the log. It may '
+        'Provenance chain broken: op $sequence is not in the log. It may '
         'have been shredded with its context, or this device has not '
         'replayed far enough to have it yet.',
         key: const Key('provenance.broken'),
@@ -267,7 +267,7 @@ class _InspectorBodyState extends State<_InspectorBody> {
         SnackBar(
           key: const Key('provenance.chain.broken'),
           content: Text(
-            'Provenance chain broken — "${entity.text}" is not confirmed '
+            'Provenance chain broken: "${entity.text}" is not confirmed '
             'by the search index. The projection may be stale; try replay.',
           ),
         ),
@@ -500,7 +500,7 @@ class _InspectorBodyState extends State<_InspectorBody> {
       final seconds = _replayDuration!.inMilliseconds / 1000;
       return Text(
         'Rebuilt in ${seconds.toStringAsFixed(1)}s. Projections are '
-        'disposable — this always rebuilds in seconds.',
+        'disposable. This always rebuilds in seconds.',
         key: const Key('provenance.replay.done'),
       );
     }

@@ -26,7 +26,7 @@ void main() {
         memoryInfo: MemoryInfo.fromMegabytes(totalMB: 8192, availableMB: 900),
       );
       expect(plan.effectiveProfile, ProcessingProfile.balanced);
-      expect(plan.detailLines, contains('Memory pressure — capped model tier'));
+      expect(plan.detailLines, contains('Memory pressure: capped model tier'));
     });
 
     test('powerful device upgrades balanced to maximum quality', () async {

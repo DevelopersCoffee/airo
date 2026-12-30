@@ -5,12 +5,12 @@ enum TranscriptionMode {
   afterRecording(
     storageValue: 'after_recording',
     menuLabel: 'After recording',
-    settingsSubtitle: 'Transcribe when you stop — best battery and accuracy per watt',
+    settingsSubtitle: 'Transcribe when you stop. Best battery and accuracy per watt',
   ),
   live(
     storageValue: 'live',
     menuLabel: 'Live',
-    settingsSubtitle: 'Transcript while you record — uses more CPU and battery',
+    settingsSubtitle: 'Transcript while you record. Uses more CPU and battery',
   ),
   liveRefine(
     storageValue: 'live_refine',

@@ -8,9 +8,9 @@ class CoinsStandaloneHome extends StatelessWidget {
   const CoinsStandaloneHome({super.key});
 
   static const _sharedExpensesSubtitle =
-      'Groups, balances, and settle-up — works offline.';
+      'Groups, balances, and settle-up. Works offline.';
   static const _secureVaultSubtitle =
-      'Bank accounts, cards, insurance, and tax documents — encrypted on device.';
+      'Bank accounts, cards, insurance, and tax documents. Encrypted on device.';
 
   @override
   Widget build(BuildContext context) {

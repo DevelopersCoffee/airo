@@ -83,7 +83,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('there is no reset'), findsOneWidget);
+    expect(find.textContaining('There is no reset'), findsOneWidget);
   });
 
   testWidgets('sealing is disabled until a passphrase is entered', (

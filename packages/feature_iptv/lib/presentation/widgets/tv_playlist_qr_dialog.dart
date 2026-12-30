@@ -164,7 +164,7 @@ class _TvPlaylistQrPanelState extends ConsumerState<TvPlaylistQrPanel> {
   Widget _buildBody(ThemeData theme) {
     if (_startError != null) {
       return Text(
-        "Couldn't start pairing — check your TV's Wi-Fi connection.",
+        "Couldn't start pairing. Check your TV's Wi-Fi connection.",
         key: const ValueKey('tv-playlist-qr-error'),
         style: AiroTypography.bodyMedium.copyWith(
           color: theme.colorScheme.error,

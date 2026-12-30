@@ -490,7 +490,7 @@ class _TvSourceManagementSectionState
     };
     final hint = switch (snapshot.recentFailureCategory) {
       ProviderHealthFailureCategory.auth =>
-        'Credentials rejected — reconnect the source.',
+        'Credentials rejected. Reconnect the source.',
       ProviderHealthFailureCategory.network => 'Cannot reach the server.',
       ProviderHealthFailureCategory.server =>
         'The source server is having issues.',
