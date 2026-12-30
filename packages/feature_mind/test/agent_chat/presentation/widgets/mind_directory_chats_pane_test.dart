@@ -339,6 +339,12 @@ void main() {
     await tester.pump();
     expect(find.text('Ancient'), findsOneWidget);
     expect(find.text('Newest'), findsNothing);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.byKey(const Key('mind.chats.row.menu.c')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(1, 1));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pump();
     expect(find.text('Newest'), findsOneWidget);

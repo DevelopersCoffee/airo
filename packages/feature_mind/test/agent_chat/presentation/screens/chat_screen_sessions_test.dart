@@ -9,6 +9,7 @@ import 'package:feature_mind/src/agent_chat/domain/models/assistant_runtime_ids.
 import 'package:feature_mind/src/agent_chat/domain/models/chat_transcript_turn.dart';
 import 'package:feature_mind/src/agent_chat/presentation/screens/chat_screen.dart';
 import 'package:feature_mind/src/agent_chat/presentation/screens/model_library_screen.dart';
+import 'package:feature_mind/src/agent_chat/presentation/widgets/chat_message_body.dart';
 import 'package:feature_mind/src/host/assistant_host_adapter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,6 +97,65 @@ void main() {
     expect(find.text('Thinking…'), findsNothing);
     expect(find.text('A purr-fect day.'), findsOneWidget);
     expect(modelCalls, 0);
+  });
+
+  testWidgets('a long draft scrolls inside the box above the keyboard', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+    await tester.enterText(
+      find.byKey(const Key('agent_chat_input')),
+      List.generate(40, (i) => 'Line $i').join('\n'),
+    );
+    await tester.pumpAndSettle();
+
+    final input = tester.getRect(find.byKey(const Key('agent_chat_input')));
+    final send = find.byKey(const Key('agent_chat_send_button'));
+    expect(tester.takeException(), isNull);
+    expect(input.height, lessThan(220));
+    expect(input.bottom, lessThanOrEqualTo(915 - 340));
+    expect(tester.getRect(send).bottom, lessThanOrEqualTo(915 - 340));
+    expect(send.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a reply keeps its width when it finishes', (tester) async {
+    final text = 'A long enough sentence to fill the bubble. ' * 6;
+    double width() => tester.getSize(find.byType(ChatMessageBody).last).width;
+    await pumpChat(tester);
+    await send(tester, 'Tell me a joke about cats');
+    reply.add(text);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final streaming = width();
+    // The details button belongs to a finished reply.
+    expect(find.byKey(const Key('agent_chat_metadata_button')), findsNothing);
+    await finish(tester, text);
+
+    expect(find.byKey(const Key('agent_chat_metadata_button')), findsOneWidget);
+    expect(width(), streaming);
+  });
+
+  testWidgets('a copied "Airo:" label never shows', (tester) async {
+    await pumpChat(tester);
+    await send(tester, 'Which planet is red?');
+    for (final partial in ['Ai', 'Airo', 'Airo:']) {
+      reply.add(partial);
+      await tester.pump();
+      expect(find.text('Thinking…'), findsOneWidget);
+    }
+    await finish(tester, 'Airo: Mars.');
+    expect(find.text('Mars.'), findsOneWidget);
+    final saved = await store.listChats();
+    final turns = await store.loadTranscript(saved.single.id);
+    expect(turns.last.text, 'Mars.');
+  });
+
+  testWidgets('a reply that is only the word Airo still shows', (tester) async {
+    await pumpChat(tester);
+    await send(tester, 'What is your name?');
+    await finish(tester, 'Airo');
+    expect(find.text('Airo'), findsOneWidget);
   });
 
   testWidgets('a phone can open the chat list and switch chats', (
