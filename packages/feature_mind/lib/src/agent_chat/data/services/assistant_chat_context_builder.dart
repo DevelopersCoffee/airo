@@ -139,6 +139,11 @@ class AssistantChatContextBuilder {
   );
 }
 
+final _replyLabel = RegExp(r'^\s*(\*\*)?Airo:(\*\*)?\s*');
+
+/// Earlier turns reach the model as `Airo: ...`, and it may copy that label.
+String stripReplyLabel(String reply) => reply.replaceFirst(_replyLabel, '');
+
 /// Status / setup copy that must never be fed back into the local model.
 bool isAssistantOperationalStatus(String text) {
   final trimmed = text.trim();

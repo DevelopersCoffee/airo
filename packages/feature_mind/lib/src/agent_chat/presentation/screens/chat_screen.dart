@@ -1969,7 +1969,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final maxWidth =
         MediaQuery.of(context).size.width *
-        (message.traces.isNotEmpty || message.metadata != null ? 0.86 : 0.75);
+        // Never depends on details that arrive with the end of a reply, or the
+        // finished text would re-wrap.
+        (message.isUser ? 0.75 : 0.86);
     final canCopy = message.text.trim().isNotEmpty;
 
     return Align(
@@ -2052,6 +2054,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
               ),
             if (!message.isUser &&
+                !(_isGenerating && index == _messages.length - 1) &&
                 (message.metadata != null || message.turnTrace != null))
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -2615,7 +2618,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 vertical: 12,
               ),
             ),
-            maxLines: null,
+            // A long draft scrolls inside the box, so the line being typed and
+            // the send button stay above the keyboard.
+            minLines: 1,
+            maxLines: MediaQuery.sizeOf(context).height < 500 ? 3 : 6,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) {
               _sendMessage();
@@ -3113,14 +3119,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ),
       )) {
         timeToFirstTokenMs ??= stopwatch.elapsedMilliseconds;
-        latestChunk = chunk;
+        latestChunk = stripReplyLabel(chunk);
         _activeTurnBuilder?.markFirstToken().markStreaming().stats(
           timeToFirstTokenMs: timeToFirstTokenMs,
         );
         final snapshot = recordedFirstToken
             ? null
             : _activeTurnBuilder?.build();
-        _replaceStreamingMessage(chunk, turnTrace: snapshot);
+        _replaceStreamingMessage(
+          // Wait for the rest of what may be a label.
+          'Airo:'.startsWith(latestChunk.trim()) ? '' : latestChunk,
+          turnTrace: snapshot,
+        );
         if (snapshot != null) {
           recordedFirstToken = true;
           unawaited(_persistTurnTrace(snapshot));
@@ -3133,6 +3143,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         );
         return null;
       }
+      _replaceStreamingMessage(latestChunk);
       if (addonPlan != null) {
         final review = coordinator.reviewOutput(
           plan: addonPlan,
@@ -3317,7 +3328,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _applyReasoningFold(fold);
     }
     stopwatch.stop();
-    var latest = fold.answer;
+    var latest = stripReplyLabel(fold.answer);
     if (fold.cancelled && latest.trim().isEmpty) {
       _applyReasoningFold(fold);
       return null;
@@ -3408,7 +3419,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ? fold.error!
         : fold.cancelled && fold.answer.trim().isEmpty
         ? 'Stopped.'
-        : fold.answer;
+        : stripReplyLabel(fold.answer);
     final current = _messages.last;
     _showReplyUpdate(
       AgentChatMessage(
