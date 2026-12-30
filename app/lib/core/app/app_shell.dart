@@ -191,7 +191,9 @@ class AppShell extends ConsumerWidget {
       // A page open over the dashboard also keeps Back here. Closing a dialog
       // makes the root Navigator report its own routes only, and Android would
       // then close the app from that page.
-      canPop: currentTab == AppNavigationTab.coins && !coinsPageOpen,
+      canPop:
+          currentTab == AppNavigationTab.coins &&
+          !tabsWithOpenPage.contains(currentTab),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (currentTab == AppNavigationTab.live && currentLocation == '/vod') {
