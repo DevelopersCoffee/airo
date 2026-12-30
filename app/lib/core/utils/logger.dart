@@ -221,6 +221,11 @@ class AppLogger {
       // Real apps would use a logging service
       // ignore: avoid_print
       print('$fullTag $fullMessage');
+      // Without the stack, an error seen once on a phone cannot be traced.
+      if (level >= _levelError && stackTrace != null) {
+        // ignore: avoid_print
+        print('$fullTag $stackTrace');
+      }
     }
   }
 
