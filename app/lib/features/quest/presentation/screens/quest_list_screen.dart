@@ -505,7 +505,7 @@ class _MetricChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.65),
+        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.65),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(

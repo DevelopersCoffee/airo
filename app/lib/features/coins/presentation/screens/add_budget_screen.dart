@@ -41,6 +41,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
     super.initState();
     final budget = widget.budget;
     if (budget == null) return;
+    _nameController.text = budget.name ?? '';
     _selectedCategory = budget.categoryId;
     _limitController.text = (budget.limitCents / 100).toStringAsFixed(2);
   }
@@ -59,21 +60,20 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
     final limitCents = CoinsAmountInput.parseToCents(_limitController.text)!;
 
     final existing = widget.budget;
-    if (existing != null) {
-      ref
-          .read(setBudgetProvider.notifier)
-          .setBudget(existing.copyWith(limitCents: limitCents));
-      return;
-    }
-
+    final now = DateTime.now();
+    // Built in full because copyWith cannot clear a name.
     final budget = Budget(
-      id: const Uuid().v4(),
+      id: existing?.id ?? const Uuid().v4(),
       name: name.isEmpty ? null : name,
       categoryId: _selectedCategory,
       limitCents: limitCents,
-      period: BudgetPeriod.monthly,
-      startDate: DateTime.now(),
-      createdAt: DateTime.now(),
+      currencyCode: existing?.currencyCode ?? 'INR',
+      period: existing?.period ?? BudgetPeriod.monthly,
+      startDate: existing?.startDate ?? now,
+      endDate: existing?.endDate,
+      isActive: existing?.isActive ?? true,
+      alertThresholdPercent: existing?.alertThresholdPercent ?? 80,
+      createdAt: existing?.createdAt ?? now,
     );
 
     ref.read(setBudgetProvider.notifier).setBudget(budget);
@@ -127,18 +127,16 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
           padding: const EdgeInsets.all(24),
           children: [
             // Name Field
-            if (!isEditing) ...[
-              TextFormField(
-                key: const ValueKey('add_budget_name_field'),
-                controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Budget Name (optional)',
-                  border: OutlineInputBorder(),
-                ),
-                textCapitalization: TextCapitalization.words,
+            TextFormField(
+              key: const ValueKey('add_budget_name_field'),
+              controller: _nameController,
+              decoration: const InputDecoration(
+                labelText: 'Budget Name (optional)',
+                border: OutlineInputBorder(),
               ),
-              const SizedBox(height: 20),
-            ],
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: 20),
 
             // Limit Field
             TextFormField(

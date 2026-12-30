@@ -82,6 +82,40 @@ void main() {
       },
     );
 
+    for (final keepsColumns in [false, true]) {
+      test(
+        'upgrades a version 2 database '
+        '${keepsColumns ? 'that already has' : 'without'} the new columns',
+        () async {
+          final path = _dbPath(tempDir, 'v2.db');
+          final old = AppDatabase(databasePath: path);
+          await _seedTransactions(old, count: 2);
+          if (!keepsColumns) {
+            await old.customStatement(
+              'ALTER TABLE transaction_entries DROP COLUMN notes',
+            );
+            await old.customStatement(
+              'ALTER TABLE budget_entries DROP COLUMN name',
+            );
+          }
+          await old.customStatement('PRAGMA user_version = 2');
+          await old.close();
+
+          final db = AppDatabase(databasePath: path);
+          addTearDown(db.close);
+
+          final rows = await db.select(db.transactionEntries).get();
+          expect(rows, hasLength(2));
+          expect(rows.first.notes, isNull);
+          expect(await db.select(db.budgetEntries).get(), isEmpty);
+          final version = await db
+              .customSelect('PRAGMA user_version')
+              .getSingle();
+          expect(version.data.values.single, 3);
+        },
+      );
+    }
+
     test('restores larger local histories without dropping rows', () async {
       final sourcePath = _dbPath(tempDir, 'history-source.db');
       final restoredPath = _dbPath(tempDir, 'history-restored.db');

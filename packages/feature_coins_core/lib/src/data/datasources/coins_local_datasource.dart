@@ -157,7 +157,7 @@ class TransactionEntity {
 
 class BudgetEntity {
   final String id;
-  final String name;
+  final String? name;
   final String categoryId;
   final int limitCents;
   final String period;
@@ -171,7 +171,7 @@ class BudgetEntity {
 
   BudgetEntity({
     required this.id,
-    required this.name,
+    this.name,
     required this.categoryId,
     required this.limitCents,
     required this.period,

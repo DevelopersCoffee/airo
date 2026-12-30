@@ -29,18 +29,22 @@ void main() {
       await tester.pumpWidget(buildScreen());
       await tester.pumpAndSettle();
 
-      expect(find.text('Solitaire'), findsNothing);
+      // Word Quest is fifth in Coming Soon, after the four previewed games.
+      expect(find.text('Word Quest'), findsNothing);
       expect(find.text('View All'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('games_view_all_card_games')));
+      final viewAll = find.byKey(const ValueKey('games_view_all_coming_soon'));
+      await tester.ensureVisible(viewAll);
+      await tester.pumpAndSettle();
+      await tester.tap(viewAll);
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const ValueKey('games_section_sheet_card_games')),
+        find.byKey(const ValueKey('games_section_sheet_coming_soon')),
         findsOneWidget,
       );
       expect(find.text('5 games'), findsOneWidget);
-      expect(find.text('Solitaire'), findsOneWidget);
+      expect(find.text('Word Quest'), findsOneWidget);
     });
 
     testWidgets(

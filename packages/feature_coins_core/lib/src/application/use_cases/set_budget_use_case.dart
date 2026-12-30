@@ -61,7 +61,7 @@ class SetBudgetUseCase {
       // Create new budget
       final budget = Budget(
         id: _generateId(),
-        name: params.name ?? 'Budget for ${params.categoryId}',
+        name: params.name,
         categoryId: params.categoryId,
         limitCents: params.limitCents,
         period: params.period ?? BudgetPeriod.monthly,

@@ -161,9 +161,13 @@ class _BudgetCard extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    budget.categoryId,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  Expanded(
+                    child: Text(
+                      budget.displayName,
+                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Budget options',
@@ -185,7 +189,7 @@ class _BudgetCard extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: (status.percentUsed / 100).clamp(0.0, 1.0),
-                  semanticsLabel: '${budget.categoryId} budget used',
+                  semanticsLabel: '${budget.displayName} budget used',
                   minHeight: 8,
                   backgroundColor: Colors.grey[200],
                   valueColor: AlwaysStoppedAnimation<Color>(progressColor),
@@ -242,7 +246,7 @@ class _BudgetCard extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Delete the ${status.budget.categoryId} budget?'),
+        title: Text('Delete the ${status.budget.displayName} budget?'),
         content: const Text('Your expenses stay. Only the limit is removed.'),
         actions: [
           TextButton(

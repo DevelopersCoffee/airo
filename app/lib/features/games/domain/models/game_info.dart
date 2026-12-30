@@ -181,7 +181,7 @@ class GameRegistry {
       '4. Final betting round',
       '5. Showdown: Best hand wins',
     ],
-    isAvailable: true,
+    isAvailable: false,
     routePath: '/games/poker',
     metadata: {'deckCount': 1},
   );
@@ -210,7 +210,7 @@ class GameRegistry {
       '4. Discard one card',
       '5. First to meld all cards wins',
     ],
-    isAvailable: true,
+    isAvailable: false,
     routePath: '/games/rummy',
     metadata: {'deckCount': 1},
   );
@@ -241,7 +241,7 @@ class GameRegistry {
       '5. Draw from stock when stuck',
       '6. Win by moving all cards to foundations',
     ],
-    isAvailable: true,
+    isAvailable: false,
     routePath: '/games/solitaire',
     metadata: {'deckCount': 1},
   );

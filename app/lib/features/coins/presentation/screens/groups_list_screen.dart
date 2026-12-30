@@ -63,7 +63,8 @@ class GroupsListScreen extends ConsumerWidget {
             ],
           ),
         ),
-        data: (groups) {
+        data: (allGroups) {
+          final groups = allGroups.where((g) => !g.isArchived).toList();
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
