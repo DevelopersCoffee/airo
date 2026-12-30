@@ -417,7 +417,7 @@ class XmltvSourceRefreshService {
       } else {
         await downloadFile.rename(guideFile.path);
       }
-      return await XmltvCompactEpgRepository.fromXmltvFileNative(
+      return await _parseGuideOffMain(
         path: guideFile.path,
         ingestedAt: DateTime.now().toUtc(),
         naiveOffset: naiveOffsetProvider(),
@@ -433,3 +433,24 @@ class XmltvSourceRefreshService {
     }
   }
 }
+
+/// Reads and parses the guide in a worker.
+///
+/// Despite its name, `fromXmltvFileNative` is synchronous Dart: on the UI
+/// isolate a country guide stopped Live for over three seconds, long enough
+/// for Android to report a key press as "not responding".
+///
+/// Top level so the job captures only these values, not the service.
+Future<XmltvCompactEpgRepository> _parseGuideOffMain({
+  required String path,
+  required DateTime ingestedAt,
+  required Duration naiveOffset,
+}) => const AiroWorkerExecutor().run(
+  debugName: 'xmltv_source_parse',
+  kind: AiroWorkerJobKind.epgRefresh,
+  computation: () => XmltvCompactEpgRepository.fromXmltvFileNative(
+    path: path,
+    ingestedAt: ingestedAt,
+    naiveOffset: naiveOffset,
+  ),
+);
