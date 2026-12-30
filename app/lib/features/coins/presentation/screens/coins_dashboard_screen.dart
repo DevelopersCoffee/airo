@@ -32,13 +32,46 @@ import 'budget_management_screen.dart';
 ///
 /// Phase: 1 (Foundation)
 /// See: docs/features/coins/UI_WIREFRAMES.md (Screen 1)
-class CoinsDashboardScreen extends ConsumerWidget {
+class CoinsDashboardScreen extends ConsumerStatefulWidget {
   final VoidCallback? onOpenAddExpense;
 
   const CoinsDashboardScreen({super.key, this.onOpenAddExpense});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CoinsDashboardScreen> createState() =>
+      _CoinsDashboardScreenState();
+}
+
+class _CoinsDashboardScreenState extends ConsumerState<CoinsDashboardScreen> {
+  final _quickActionsKey = GlobalKey();
+  final _addButtonKey = GlobalKey();
+
+  /// The shortcuts include Add Expense, so the floating button steps aside
+  /// instead of covering one of them.
+  bool _addButtonCoversShortcuts = false;
+
+  void _checkAddButton() {
+    // The new scroll position is laid out after the notification.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final shortcuts = _globalRect(_quickActionsKey);
+      final button = _globalRect(_addButtonKey);
+      if (button == null) return;
+      final covers = shortcuts?.overlaps(button.inflate(8)) ?? false;
+      if (covers != _addButtonCoversShortcuts) {
+        setState(() => _addButtonCoversShortcuts = covers);
+      }
+    });
+  }
+
+  static Rect? _globalRect(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final dashboardAsync = ref.watch(dashboardDataProvider);
 
     return Scaffold(
@@ -63,87 +96,113 @@ class CoinsDashboardScreen extends ConsumerWidget {
         ),
         data: (data) => RefreshIndicator(
           onRefresh: () => ref.refresh(dashboardRefreshProvider.future),
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                16,
-                16,
-                16 + MediaQuery.paddingOf(context).bottom,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Safe to Spend Card
-                  _SafeToSpendCard(data: data),
-                  const SizedBox(height: 12),
+          child: NotificationListener<Notification>(
+            onNotification: (notification) {
+              if (notification is ScrollUpdateNotification ||
+                  notification is ScrollMetricsNotification) {
+                _checkAddButton();
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  // Room to scroll the last card clear of the floating button.
+                  88 + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Safe to Spend Card
+                    _SafeToSpendCard(data: data),
+                    const SizedBox(height: 12),
 
-                  _FinancialSnapshotSection(data: data),
-                  const SizedBox(height: 16),
-
-                  const _QuickAddExpenseCard(),
-                  const SizedBox(height: 16),
-
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.lock_outline),
-                      title: const Text('Secure Vault'),
-                      subtitle: const Text(
-                        'Bank accounts, PAN, cards & documents',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push(RouteNames.coinVaultPath),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  const _BankAlertTile(),
-                  const SizedBox(height: 16),
-
-                  const _CurrencyTile(),
-                  const SizedBox(height: 16),
-
-                  _TransactionReviewQueueSection(
-                    transactions: data.pendingTransactionReviews,
-                  ),
-                  if (data.pendingTransactionReviews.isNotEmpty)
+                    _FinancialSnapshotSection(data: data),
                     const SizedBox(height: 16),
 
-                  // Quick Actions
-                  const _QuickActionsRow(),
-                  const SizedBox(height: 16),
+                    const _QuickAddExpenseCard(),
+                    const SizedBox(height: 16),
 
-                  _SplitwiseSummarySection(data: data),
-                  const SizedBox(height: 16),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.lock_outline),
+                        title: const Text('Secure Vault'),
+                        subtitle: const Text(
+                          'Bank accounts, PAN, cards & documents',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push(RouteNames.coinVaultPath),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
 
-                  // Recent Transactions
-                  _RecentTransactionsSection(transactions: data.recentExpenses),
-                  const SizedBox(height: 16),
+                    const _BankAlertTile(),
+                    const SizedBox(height: 16),
 
-                  // Budget Overview
-                  _BudgetOverviewSection(budgetStatuses: data.budgetStatuses),
-                  const SizedBox(height: 16),
+                    const _CurrencyTile(),
+                    const SizedBox(height: 16),
 
-                  _FinanceInsightsSection(data: data),
-                ],
+                    _TransactionReviewQueueSection(
+                      transactions: data.pendingTransactionReviews,
+                    ),
+                    if (data.pendingTransactionReviews.isNotEmpty)
+                      const SizedBox(height: 16),
+
+                    // Quick Actions
+                    _QuickActionsRow(key: _quickActionsKey),
+                    const SizedBox(height: 16),
+
+                    _SplitwiseSummarySection(data: data),
+                    const SizedBox(height: 16),
+
+                    // Recent Transactions
+                    _RecentTransactionsSection(
+                      transactions: data.recentExpenses,
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Budget Overview
+                    _BudgetOverviewSection(budgetStatuses: data.budgetStatuses),
+                    const SizedBox(height: 16),
+
+                    _FinanceInsightsSection(data: data),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
       floatingActionButton: Builder(
-        builder: (buttonContext) => FloatingActionButton.extended(
-          onPressed: () => _openAddExpense(buttonContext),
-          icon: const Icon(Icons.add),
-          label: const Text('Add Expense'),
+        key: _addButtonKey,
+        builder: (buttonContext) => ExcludeFocus(
+          excluding: _addButtonCoversShortcuts,
+          child: ExcludeSemantics(
+            excluding: _addButtonCoversShortcuts,
+            child: IgnorePointer(
+              ignoring: _addButtonCoversShortcuts,
+              child: AnimatedScale(
+                scale: _addButtonCoversShortcuts ? 0 : 1,
+                duration: const Duration(milliseconds: 150),
+                child: FloatingActionButton.extended(
+                  onPressed: () => _openAddExpense(buttonContext),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Expense'),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 
   void _openAddExpense(BuildContext context) {
-    final override = onOpenAddExpense;
+    final override = widget.onOpenAddExpense;
     if (override != null) {
       override();
       return;
@@ -701,7 +760,7 @@ class _MetricTile extends StatelessWidget {
 }
 
 class _QuickActionsRow extends StatelessWidget {
-  const _QuickActionsRow();
+  const _QuickActionsRow({super.key});
 
   @override
   Widget build(BuildContext context) {

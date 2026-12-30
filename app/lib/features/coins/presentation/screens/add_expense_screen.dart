@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:feature_coins_core/feature_coins_core.dart'
     show CoinsAmountInput;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,9 +76,44 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   ParsedReceipt? _scannedReceipt;
   String? _receiptImagePath;
 
+  late final _textFields = [
+    _amountController,
+    _descriptionController,
+    _notesController,
+    _budgetTagController,
+  ];
+
+  /// What the form held when it opened, to tell whether anything would be lost.
+  late final List<Object?> _initialEntries;
+  bool _hasUnsavedEntries = false;
+
+  List<Object?> get _entries => [
+    for (final field in _textFields) field.text,
+    _selectedCategoryId,
+    _selectedAccountId,
+    _selectedDate,
+    _transactionType,
+    _isRecurring,
+    _receiptImagePath,
+  ];
+
   @override
   void initState() {
     super.initState();
+    _prefill();
+    _initialEntries = _entries;
+    for (final field in _textFields) {
+      field.addListener(_onTextChanged);
+    }
+  }
+
+  void _onTextChanged() {
+    if (_hasUnsavedEntries != !listEquals(_entries, _initialEntries)) {
+      setState(() {});
+    }
+  }
+
+  void _prefill() {
     final expense = widget.expense;
     if (expense != null) {
       _descriptionController.text = expense.description;
@@ -117,8 +152,37 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     super.dispose();
   }
 
+  Future<void> _confirmDiscard() async {
+    // A save in progress closes the form by itself.
+    if (ref.read(addExpenseProvider).isLoading) return;
+    final navigator = Navigator.of(context);
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          widget.expense != null
+              ? 'Discard your changes?'
+              : 'Discard this expense?',
+        ),
+        content: const Text('What you entered has not been saved.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) navigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    _hasUnsavedEntries = !listEquals(_entries, _initialEntries);
     final isEditing = widget.expense != null;
     final addExpenseState = ref.watch(addExpenseProvider);
     final categories = ref.watch(expenseCategoryOptionsProvider);
@@ -148,173 +212,180 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       );
     });
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isEditing ? 'Edit Expense' : 'Add Expense'),
-        actions: [
-          if (isEditing)
-            IconButton(
-              tooltip: 'Delete expense',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: addExpenseState.isLoading ? null : _deleteExpense,
-            ),
-          TextButton(
-            onPressed: addExpenseState.isLoading ? null : _saveExpense,
-            child: addExpenseState.isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Save'),
-          ),
-        ],
-      ),
-      body: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Transaction Type Toggle
-              SegmentedButton<TransactionType>(
-                segments: const [
-                  ButtonSegment(
-                    value: TransactionType.expense,
-                    label: Text('Expense'),
-                    icon: Icon(Icons.remove_circle_outline),
-                  ),
-                  ButtonSegment(
-                    value: TransactionType.income,
-                    label: Text('Income'),
-                    icon: Icon(Icons.add_circle_outline),
-                  ),
-                ],
-                selected: {_transactionType},
-                onSelectionChanged: (types) {
-                  setState(() => _transactionType = types.first);
-                },
+    return PopScope<void>(
+      canPop: !_hasUnsavedEntries,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(isEditing ? 'Edit Expense' : 'Add Expense'),
+          actions: [
+            if (isEditing)
+              IconButton(
+                tooltip: 'Delete expense',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: addExpenseState.isLoading ? null : _deleteExpense,
               ),
-              const SizedBox(height: 24),
-
-              // Amount Input
-              _AmountInputField(
-                controller: _amountController,
-                currencySymbol: currencyFormatter.currency.symbol,
-              ),
-              const SizedBox(height: 16),
-
-              // Description
-              TextFormField(
-                key: const ValueKey('add_expense_description_field'),
-                controller: _descriptionController,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'Example: Dinner at Haldiram\'s',
-                  helperText: 'Merchant or short note',
-                  prefixIcon: Icon(Icons.description_outlined),
-                ),
-                textInputAction: TextInputAction.next,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Description is required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              _CategorySelector(
-                key: _categoryKey,
-                categories: categories
-                    .where(
-                      (category) => _transactionType == TransactionType.income
-                          ? (category.type == coins.CategoryType.income ||
-                                category.type == coins.CategoryType.both)
-                          : (category.type == coins.CategoryType.expense ||
-                                category.type == coins.CategoryType.both),
+            TextButton(
+              onPressed: addExpenseState.isLoading ? null : _saveExpense,
+              child: addExpenseState.isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                    .toList(),
-                selectedCategoryId: _selectedCategoryId,
-                errorText: _categoryError,
-                onSelected: (categoryId) {
-                  setState(() {
-                    _selectedCategoryId = categoryId;
-                    _categoryError = null;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-
-              _AccountSelector(
-                key: _accountKey,
-                accountsAsync: accountsAsync,
-                selectedAccountId: _selectedAccountId,
-                errorText: _accountError,
-                onSelected: (accountId) {
-                  setState(() {
-                    _selectedAccountId = accountId;
-                    _accountError = null;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-
-              TextFormField(
-                key: const ValueKey('add_expense_budget_tag_field'),
-                controller: _budgetTagController,
-                decoration: const InputDecoration(
-                  labelText: 'Budget tag',
-                  hintText: 'Food, Travel, Bills',
-                  helperText: 'Optional: connects this expense to budget views',
-                  prefixIcon: Icon(Icons.sell_outlined),
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+        body: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Transaction Type Toggle
+                SegmentedButton<TransactionType>(
+                  segments: const [
+                    ButtonSegment(
+                      value: TransactionType.expense,
+                      label: Text('Expense'),
+                      icon: Icon(Icons.remove_circle_outline),
+                    ),
+                    ButtonSegment(
+                      value: TransactionType.income,
+                      label: Text('Income'),
+                      icon: Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                  selected: {_transactionType},
+                  onSelectionChanged: (types) {
+                    setState(() => _transactionType = types.first);
+                  },
                 ),
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 24),
 
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Recurring expense'),
-                subtitle: const Text('Mark rent, subscriptions, or bills'),
-                value: _isRecurring,
-                onChanged: (value) => setState(() => _isRecurring = value),
-              ),
-              const SizedBox(height: 8),
-
-              // Date Picker
-              ListTile(
-                leading: const Icon(Icons.calendar_today),
-                title: const Text('Date'),
-                subtitle: Text(
-                  '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                // Amount Input
+                _AmountInputField(
+                  controller: _amountController,
+                  currencySymbol: currencyFormatter.currency.symbol,
                 ),
-                onTap: _selectDate,
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-              // Notes
-              TextFormField(
-                key: const ValueKey('add_expense_notes_field'),
-                controller: _notesController,
-                decoration: InputDecoration(
-                  labelText: 'Notes (optional)',
-                  hintText: 'Add any additional details',
-                  helperText: widget.initialDraft?.isSplit ?? false
-                      ? 'This is only a note. To track who owes you, use '
-                            'Split New Expense on the Coins screen.'
-                      : null,
-                  helperMaxLines: 3,
-                  prefixIcon: const Icon(Icons.note_outlined),
+                // Description
+                TextFormField(
+                  key: const ValueKey('add_expense_description_field'),
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    hintText: 'Example: Dinner at Haldiram\'s',
+                    helperText: 'Merchant or short note',
+                    prefixIcon: Icon(Icons.description_outlined),
+                  ),
+                  textInputAction: TextInputAction.next,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Description is required';
+                    }
+                    return null;
+                  },
                 ),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-              // Receipt Attachment
-              _buildReceiptSection(),
-            ],
+                _CategorySelector(
+                  key: _categoryKey,
+                  categories: categories
+                      .where(
+                        (category) => _transactionType == TransactionType.income
+                            ? (category.type == coins.CategoryType.income ||
+                                  category.type == coins.CategoryType.both)
+                            : (category.type == coins.CategoryType.expense ||
+                                  category.type == coins.CategoryType.both),
+                      )
+                      .toList(),
+                  selectedCategoryId: _selectedCategoryId,
+                  errorText: _categoryError,
+                  onSelected: (categoryId) {
+                    setState(() {
+                      _selectedCategoryId = categoryId;
+                      _categoryError = null;
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                _AccountSelector(
+                  key: _accountKey,
+                  accountsAsync: accountsAsync,
+                  selectedAccountId: _selectedAccountId,
+                  errorText: _accountError,
+                  onSelected: (accountId) {
+                    setState(() {
+                      _selectedAccountId = accountId;
+                      _accountError = null;
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  key: const ValueKey('add_expense_budget_tag_field'),
+                  controller: _budgetTagController,
+                  decoration: const InputDecoration(
+                    labelText: 'Budget tag',
+                    hintText: 'Food, Travel, Bills',
+                    helperText:
+                        'Optional: connects this expense to budget views',
+                    prefixIcon: Icon(Icons.sell_outlined),
+                  ),
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: 8),
+
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Recurring expense'),
+                  subtitle: const Text('Mark rent, subscriptions, or bills'),
+                  value: _isRecurring,
+                  onChanged: (value) => setState(() => _isRecurring = value),
+                ),
+                const SizedBox(height: 8),
+
+                // Date Picker
+                ListTile(
+                  leading: const Icon(Icons.calendar_today),
+                  title: const Text('Date'),
+                  subtitle: Text(
+                    '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                  ),
+                  onTap: _selectDate,
+                ),
+                const SizedBox(height: 16),
+
+                // Notes
+                TextFormField(
+                  key: const ValueKey('add_expense_notes_field'),
+                  controller: _notesController,
+                  decoration: InputDecoration(
+                    labelText: 'Notes (optional)',
+                    hintText: 'Add any additional details',
+                    helperText: widget.initialDraft?.isSplit ?? false
+                        ? 'This is only a note. To track who owes you, use '
+                              'Split New Expense on the Coins screen.'
+                        : null,
+                    helperMaxLines: 3,
+                    prefixIcon: const Icon(Icons.note_outlined),
+                  ),
+                  maxLines: 3,
+                ),
+                const SizedBox(height: 16),
+
+                // Receipt Attachment
+                _buildReceiptSection(),
+              ],
+            ),
           ),
         ),
       ),
