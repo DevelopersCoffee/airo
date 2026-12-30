@@ -364,7 +364,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   String? _pinnedPersonaId;
   final PinnedPersonaStore _pinnedPersonaStore = PinnedPersonaStore();
   String? _pendingCalendarPermissionPrompt;
-  bool _isDeviceSupported = false;
   bool _isGenerating = false;
   bool _isCapturingVoice = false;
   bool _deepResearchEnabled = false;
@@ -443,7 +442,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ],
     );
     if (widget.enableAiInitialization) {
-      _initializeAI();
+      unawaited(_preloadLocalRuntimes());
       if (widget.initialMessages == null) {
         unawaited(_restoreChatHistory());
       }
@@ -547,99 +546,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  Future<void> _initializeAI() async {
-    try {
-      // Gemini Nano is an Android/AICore capability. Avoid probing the native
-      // channel on desktop and web hosts (including Flutter widget tests),
-      // where there is no platform implementation to answer the request.
-      // Besides avoiding needless work, this prevents an orphaned timeout
-      // timer when a test/widget is torn down before an unsupported channel
-      // call completes.
-      if (!ref.read(assistantHostAdapterProvider).isAndroidHost) {
-        if (mounted) {
-          setState(() {
-            _isDeviceSupported = false;
-          });
-        }
-        unawaited(_preloadLocalRuntimes());
-        return;
-      }
-
-      // Check device support
-      final isSupported = await _geminiNano.isSupported();
-
-      if (mounted) {
-        setState(() {
-          _isDeviceSupported = isSupported;
-        });
-      }
-
-      unawaited(_preloadLocalRuntimes());
-
-      // Show bottom banner popup
-      if (mounted) {
-        _showBottomBanner();
-      }
-    } catch (e) {
-      debugPrint('Error initializing AI: $e');
-    }
-  }
-
   Future<void> _preloadLocalRuntimes() async {
     final report = await _localRuntimePreloader.preloadSelectedModels();
     debugPrint(
       'Local preload completed: '
       '${report.entries.map((entry) => '${entry.runtimeId}:${entry.reason}').join(', ')}',
-    );
-  }
-
-  void _showBottomBanner() {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              _isDeviceSupported ? Icons.phone_android : Icons.cloud,
-              color: Colors.white,
-              size: 20,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _isDeviceSupported
-                        ? 'Optimized for Your Device'
-                        : 'Choose AI Runtime',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Text(
-                    _isDeviceSupported
-                        ? 'On-device AI ready - fast and private'
-                        : 'On-device AI is not available here',
-                    style: const TextStyle(fontSize: 11, color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: _isDeviceSupported
-            ? Colors.green.shade700
-            : Colors.orange.shade700,
-        duration: const Duration(seconds: 3),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
     );
   }
 
