@@ -221,6 +221,59 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  testWidgets(
+    'closing a dialog over a Coins page keeps Back inside Airo',
+    (tester) async {
+      bool? airoHandlesBack;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+          airoHandlesBack = call.arguments as bool;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+      await pumpShellRoute(tester, initialLocation: '/money');
+      Navigator.of(tester.element(find.text('Money body'))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const _RouteOwnedScreen(title: 'Budgets'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(airoHandlesBack, isTrue);
+
+      showDialog<void>(
+        context: tester.element(find.text('Budgets body')),
+        builder: (_) => const AlertDialog(title: Text('Delete?')),
+      );
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Delete?'))).pop();
+      await tester.pumpAndSettle();
+      expect(airoHandlesBack, isTrue, reason: 'Budgets is still open');
+
+      // Leaving the tab with the page open and coming back changes nothing.
+      await tester.tap(find.byKey(const ValueKey('app_nav_beats')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('app_nav_coins')));
+      await tester.pumpAndSettle();
+      final budgetsOpen = find.text('Budgets body').evaluate().isNotEmpty;
+      expect(airoHandlesBack, budgetsOpen);
+
+      if (budgetsOpen) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Budgets body'), findsNothing);
+      expect(find.text('Money body'), findsOneWidget);
+      expect(airoHandlesBack, isFalse, reason: 'Back leaves from Coins');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('leaving fullscreen sends light status bar icons again', (
     tester,
   ) async {

@@ -52,6 +52,12 @@ class Budget extends Equatable {
   /// Display name used by budget UI.
   String get displayName => name ?? categoryId;
 
+  /// [displayName] followed by "budget", unless it already ends with it.
+  String get titleWithBudget =>
+      displayName.trim().toLowerCase().endsWith('budget')
+      ? displayName.trim()
+      : '$displayName budget';
+
   /// Check if budget is recurring (no end date)
   bool get isRecurring => endDate == null;
 
