@@ -16,6 +16,7 @@ void main() {
 
       expect(insights.first.title, 'Start your money baseline');
       expect(insights.first.actionLabel, 'Add first expense');
+      expect(insights.first.action, FinanceInsightAction.addExpense);
     });
 
     test('surfaces budget warnings before the user overspends', () {

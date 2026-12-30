@@ -9,6 +9,7 @@ class BudgetMapper {
   Budget toDomain(BudgetEntity entity) {
     return Budget(
       id: entity.id,
+      name: entity.name,
       categoryId: entity.categoryId,
       limitCents: entity.limitCents,
       period: _parseBudgetPeriod(entity.period),
@@ -25,7 +26,7 @@ class BudgetMapper {
   BudgetEntity toEntity(Budget budget) {
     return BudgetEntity(
       id: budget.id,
-      name: budget.categoryId, // Use categoryId as name for database entity
+      name: budget.name,
       categoryId: budget.categoryId,
       limitCents: budget.limitCents,
       period: budget.period.name,

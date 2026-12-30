@@ -114,6 +114,26 @@ void main() {
     expect(find.text('Mind body'), findsOneWidget);
   });
 
+  testWidgets('a page pushed over Coins shows only its own title bar', (
+    tester,
+  ) async {
+    await pumpShellRoute(tester, initialLocation: '/money');
+    expect(find.widgetWithText(AppBar, 'Coins'), findsOneWidget);
+
+    Navigator.of(tester.element(find.text('Money body'))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const _RouteOwnedScreen(title: 'Budgets'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Budgets'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Coins'), findsOneWidget);
+  });
+
   testWidgets('Coins dashboard alias delegates to one global shell header', (
     tester,
   ) async {

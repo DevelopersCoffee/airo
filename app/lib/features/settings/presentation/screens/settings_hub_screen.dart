@@ -87,10 +87,10 @@ class SettingsHubScreen extends ConsumerWidget {
             ],
 
             // Every tile below comes from the shared iptvSettingsSections
-            // manifest (SSOT with TvSettingsScreen) — grouped under one
-            // header so IPTV configuration reads as a single section instead
-            // of appearing inter-mixed with app-wide settings.
-            Text('IPTV', style: Theme.of(context).textTheme.titleMedium),
+            // manifest (SSOT with TvSettingsScreen). Theme, accessibility and
+            // audio apply to the whole app; the IPTV header below starts the
+            // ones that do not.
+            Text('General', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
 
             ListTile(
@@ -138,8 +138,6 @@ class SettingsHubScreen extends ConsumerWidget {
               },
             ),
 
-            const SizedBox(height: 24),
-
             // Compact `ShellId.tv` hub is phone layout + opt-in Privacy;
             // do not iterate the TV-visible manifest set. Audio stays
             // super-app only — Aika Stream has no Smart Audio on TV.
@@ -164,6 +162,10 @@ class SettingsHubScreen extends ConsumerWidget {
                   );
                 },
               ),
+
+            const SizedBox(height: 24),
+            Text('IPTV', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
 
             ListTile(
               leading: Icon(

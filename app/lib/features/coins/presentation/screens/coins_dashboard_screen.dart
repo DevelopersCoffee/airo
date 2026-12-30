@@ -554,7 +554,7 @@ class _QuickAddExpenseCardState extends State<_QuickAddExpenseCard> {
               // Keeps the Add Expense button off this box while typing.
               scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 152),
               decoration: const InputDecoration(
-                hintText: 'Pizza 420 split with Alex',
+                hintText: 'Pizza 420',
                 prefixIcon: Icon(Icons.auto_awesome),
               ),
               onSubmitted: (_) => _draftExpense(context),
@@ -579,9 +579,7 @@ class _QuickAddExpenseCardState extends State<_QuickAddExpenseCard> {
     final draft = _parser.parse(_controller.text);
     if (draft == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Try an amount like "Pizza 420 split with Alex".'),
-        ),
+        const SnackBar(content: Text('Try an amount like "Pizza 420".')),
       );
       return;
     }
@@ -1040,7 +1038,7 @@ class _FinanceInsightsSection extends StatelessWidget {
                     ),
                     subtitle: Text(insight.message),
                     trailing: TextButton(
-                      onPressed: () {},
+                      onPressed: () => _open(context, insight),
                       child: Text(insight.actionLabel),
                     ),
                   ),
@@ -1051,6 +1049,18 @@ class _FinanceInsightsSection extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  void _open(BuildContext context, FinanceInsight insight) {
+    final screen = switch (insight.action) {
+      FinanceInsightAction.editExpense => AddExpenseScreen(
+        expense: insight.transaction,
+      ),
+      FinanceInsightAction.openBudgets => const BudgetManagementScreen(),
+      FinanceInsightAction.addExpense => const AddExpenseScreen(),
+      FinanceInsightAction.viewExpenses => const AllExpensesScreen(),
+    };
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
   }
 
   IconData _insightIcon(FinanceInsightSeverity severity) {

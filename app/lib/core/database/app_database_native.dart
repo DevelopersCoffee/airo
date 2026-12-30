@@ -47,6 +47,7 @@ class TransactionEntries extends Table {
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().nullable()();
+  TextColumn get notes => text().nullable()();
 }
 
 /// Budgets table for storing budget limits per category/tag
@@ -64,6 +65,9 @@ class BudgetEntries extends Table {
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  /// Name the user gave the budget; null shows the category instead.
+  TextColumn get name => text().nullable()();
 }
 
 /// Accounts table for storing money accounts (checking, savings, etc.)
@@ -372,7 +376,7 @@ class AppDatabase extends _$AppDatabase {
   final String? _databasePath;
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -389,6 +393,14 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(meetingAudioMetadata);
         await m.createTable(meetingEmbeddings);
       }
+      if (from < 3) {
+        await _addColumnIfMissing(
+          m,
+          transactionEntries,
+          transactionEntries.notes,
+        );
+        await _addColumnIfMissing(m, budgetEntries, budgetEntries.name);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -397,6 +409,21 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA cache_size = 10000');
     },
   );
+
+  /// Installing an older build over a newer one lowers the stored version but
+  /// keeps the columns, so the next upgrade must not add them twice.
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo<Table, Object?> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final existing = await customSelect(
+      "SELECT 1 FROM pragma_table_info('${table.actualTableName}') "
+      'WHERE name = ?',
+      variables: [Variable.withString(column.name)],
+    ).get();
+    if (existing.isEmpty) await m.addColumn(table, column);
+  }
 
   /// Export database for backup
   Future<List<int>> exportDatabase() async {

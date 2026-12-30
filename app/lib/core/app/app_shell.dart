@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 import 'package:core_ui/core_ui.dart';
 import '../auth/auth_service.dart';
@@ -12,6 +13,10 @@ import '../theme/airo_domain_resolver.dart';
 import 'app_shell_chrome.dart';
 import '../../features/music/presentation/widgets/mini_player.dart';
 import 'package:feature_iptv/feature_iptv.dart';
+
+/// True while a page pushed over the Coins dashboard is open. Such a page has
+/// its own title bar but keeps the dashboard's location.
+final _coinsPageOpenProvider = StateProvider.autoDispose<bool>((ref) => false);
 
 /// Airo super-app shell with destinations that vary by layout width.
 ///
@@ -33,6 +38,8 @@ class AppShell extends ConsumerWidget {
     final isBedtimeMode = ref.watch(bedtimeModeProvider);
     final sleepTimer = ref.watch(sleepTimerProvider);
     final isFullscreen = ref.watch(isFullscreenModeProvider);
+    // Watched before the fullscreen return below, so it is not disposed there.
+    final coinsPageOpen = ref.watch(_coinsPageOpenProvider);
     final user = AuthService.instance.currentUser;
     final domain = airoDomainForLocation(currentLocation);
 
@@ -96,7 +103,9 @@ class AppShell extends ConsumerWidget {
     );
 
     final scaffold = Scaffold(
-      appBar: headerMode == AppShellHeaderMode.shell
+      appBar:
+          headerMode == AppShellHeaderMode.shell &&
+              !(currentLocation == AppNavigationTab.coins.path && coinsPageOpen)
           ? AppShellChrome(
               title: Text(currentPageName),
               user: user,
@@ -190,6 +199,10 @@ class AppShell extends ConsumerWidget {
       // would undo the PopScope above: Android then closes the app itself.
       child: NotificationListener<NavigationNotification>(
         onNotification: (notification) {
+          if (currentTab == AppNavigationTab.coins) {
+            ref.read(_coinsPageOpenProvider.notifier).state =
+                notification.canHandlePop;
+          }
           if (notification.canHandlePop ||
               currentTab == AppNavigationTab.coins) {
             return false;

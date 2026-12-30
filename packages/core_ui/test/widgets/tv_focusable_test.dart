@@ -692,6 +692,32 @@ void main() {
       reason: 'Material children must not add a second D-pad stop by default',
     );
   });
+
+  testWidgets('remote button hints are left out for touch apps', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    Future<String> hint({required bool enabled}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TvRemoteHints(
+            enabled: enabled,
+            child: TvFocusable(
+              semanticLabel: 'News',
+              semanticHint: 'Press OK to play channel',
+              onSelect: () {},
+              child: const SizedBox(width: 100, height: 100),
+            ),
+          ),
+        ),
+      );
+      return tester.getSemantics(find.bySemanticsLabel('News')).hint;
+    }
+
+    expect(await hint(enabled: true), 'Press OK to play channel');
+    expect(await hint(enabled: false), isEmpty);
+    semantics.dispose();
+  });
 }
 
 class _BuildCounter extends StatelessWidget {

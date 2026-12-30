@@ -297,10 +297,15 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               TextFormField(
                 key: const ValueKey('add_expense_notes_field'),
                 controller: _notesController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Notes (optional)',
                   hintText: 'Add any additional details',
-                  prefixIcon: Icon(Icons.note_outlined),
+                  helperText: widget.initialDraft?.isSplit ?? false
+                      ? 'This is only a note. To track who owes you, use '
+                            'Split New Expense on the Coins screen.'
+                      : null,
+                  helperMaxLines: 3,
+                  prefixIcon: const Icon(Icons.note_outlined),
                 ),
                 maxLines: 3,
               ),

@@ -177,6 +177,28 @@ void main() {
     expect(openedAddExpense, isTrue);
   });
 
+  testWidgets('the insight button opens what it names', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _dashboardOverrides(coinsTestPrefs, [
+          dashboardDataProvider.overrideWith(
+            (ref) async => const DashboardData(),
+          ),
+        ]),
+        child: const MaterialApp(home: CoinsDashboardScreen()),
+      ),
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.text('Add first expense'));
+    await tester.pump();
+    await tester.tap(find.text('Add first expense'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(AddExpenseScreen), findsOneWidget);
+  });
+
   testWidgets('quick add opens a prefilled expense draft', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

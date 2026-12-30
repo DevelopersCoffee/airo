@@ -182,6 +182,82 @@ void main() {
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text('Paid by Uday'), findsOneWidget);
     expect(find.text('Paid by uday'), findsNothing);
+
+    await tester.tap(find.text('Dinner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Equal Split'), findsOneWidget);
+    expect(find.text('Rahul'), findsOneWidget);
+    expect(find.text(r'$12.00'), findsNWidgets(2));
+  });
+
+  testWidgets('the group menu renames and archives, and Undo restores', (
+    tester,
+  ) async {
+    final repository = _MenuGroupRepository();
+    final group = Group(
+      id: 'group_1',
+      name: 'Goa Trip',
+      creatorId: 'uday',
+      createdAt: DateTime(2026, 5, 13),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          coinsCurrencyFormatterProvider.overrideWithValue(
+            CurrencyFormatter.fromCode('USD'),
+          ),
+          groupRepositoryProvider.overrideWithValue(repository),
+          groupByIdProvider(
+            'group_1',
+          ).overrideWith((ref) => Stream.value(group)),
+          groupExpensesProvider(
+            'group_1',
+          ).overrideWith((ref) => Stream.value(const [])),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const GroupDetailScreen(groupId: 'group_1'),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    Future<void> choose(String item) async {
+      await tester.tap(find.byKey(const ValueKey('group_menu_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Edit group');
+    await tester.enterText(
+      find.byKey(const ValueKey('edit_group_name_field')),
+      'Goa 2026',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(repository.updated.single.name, 'Goa 2026');
+
+    await choose('Archive group');
+    await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
+    await tester.pumpAndSettle();
+    expect(repository.archived, ['group_1']);
+    expect(find.text('Open'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(repository.updated.last.isArchived, isFalse);
   });
 
   testWidgets('shows completed settlement history with member names', (
@@ -405,4 +481,21 @@ BalanceSummary _settledSummary(String groupId, DateTime now) {
     totalSettlementsCents: 0,
     calculatedAt: now,
   );
+}
+
+class _MenuGroupRepository extends FakeGroupRepository {
+  final updated = <Group>[];
+  final archived = <String>[];
+
+  @override
+  Future<Result<Group>> update(Group group) async {
+    updated.add(group);
+    return (data: group, error: null);
+  }
+
+  @override
+  Future<Result<void>> archive(String id) async {
+    archived.add(id);
+    return (data: null, error: null);
+  }
 }

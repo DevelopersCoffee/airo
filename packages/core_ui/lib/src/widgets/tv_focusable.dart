@@ -169,6 +169,25 @@ class TvFocusConstants {
   static const double focusGlowOpacity = 0.20;
 }
 
+/// Whether [TvFocusable.semanticHint]s, which name remote buttons such as
+/// "Press OK", are read out below this point.
+///
+/// On unless an ancestor turns it off. Touch apps do, because their screen
+/// readers already say how to activate a control.
+class TvRemoteHints extends InheritedWidget {
+  const TvRemoteHints({super.key, required this.enabled, required super.child});
+
+  final bool enabled;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TvRemoteHints>()?.enabled ??
+      true;
+
+  @override
+  bool updateShouldNotify(TvRemoteHints oldWidget) =>
+      enabled != oldWidget.enabled;
+}
+
 /// A focusable wrapper for TV/D-pad navigation: draws a focus ring + glow,
 /// optionally scales on focus, announces semantics, and maps the remote's
 /// select/enter key to [onSelect].
@@ -490,7 +509,7 @@ class _TvFocusableState extends State<TvFocusable>
             if (widget.semanticLabel != null || isButton) {
               focusEffect = Semantics(
                 label: widget.semanticLabel,
-                hint: widget.semanticHint,
+                hint: TvRemoteHints.of(context) ? widget.semanticHint : null,
                 button: isButton,
                 enabled: widget.enabled,
                 focused: isFocused,

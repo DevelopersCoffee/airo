@@ -1,3 +1,10 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:core_app_shell/core_app_shell.dart' show CurrencyFormatter;
+import 'package:core_workers/core_workers.dart';
+import 'package:feature_coins_core/feature_coins_core.dart'
+    show GroupCsvExporter;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
@@ -96,20 +103,35 @@ class GroupDetailScreen extends ConsumerWidget {
                     _showAddMemberDialog(context, ref, groupId);
                   },
                 ),
-                PopupMenuButton(
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'settings',
-                      child: Text('Group Settings'),
+                PopupMenuButton<_GroupMenuAction>(
+                  key: const ValueKey('group_menu_button'),
+                  tooltip: 'Group options',
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: _GroupMenuAction.edit,
+                      child: Text('Edit group'),
                     ),
-                    const PopupMenuItem(value: 'export', child: Text('Export')),
-                    const PopupMenuItem(
-                      value: 'leave',
-                      child: Text('Leave Group'),
+                    PopupMenuItem(
+                      value: _GroupMenuAction.export,
+                      child: Text('Export as spreadsheet'),
+                    ),
+                    PopupMenuItem(
+                      value: _GroupMenuAction.archive,
+                      child: Text('Archive group'),
                     ),
                   ],
-                  onSelected: (value) {
-                    // TODO: Handle menu actions
+                  onSelected: (action) => switch (action) {
+                    _GroupMenuAction.edit => _editGroup(context, group),
+                    _GroupMenuAction.export => _exportGroup(
+                      context,
+                      ref,
+                      group,
+                    ),
+                    _GroupMenuAction.archive => _archiveGroup(
+                      context,
+                      ref,
+                      group,
+                    ),
                   },
                 ),
               ],
@@ -146,6 +168,107 @@ class GroupDetailScreen extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _editGroup(BuildContext context, Group group) =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => _EditGroupDialog(group: group),
+      );
+
+  Future<void> _exportGroup(
+    BuildContext context,
+    WidgetRef ref,
+    Group group,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final expenses = await ref.read(groupExpensesProvider(group.id).future);
+      final settlements = await ref.read(
+        groupSettlementsProvider(group.id).future,
+      );
+      final members = await ref.read(groupMembersProvider(group.id).future);
+      if (expenses.isEmpty && settlements.isEmpty) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Nothing to export yet')),
+        );
+        return;
+      }
+      final names = {for (final m in members) m.userId: m.displayName};
+      final bytes = await _encodeCsv(expenses, settlements, names);
+      final fileName =
+          '${group.name.replaceAll(RegExp(r'[^\w\- ]'), '').trim()} expenses.csv';
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'text/csv', name: fileName)],
+          fileNameOverrides: [fileName.trim()],
+          subject: '${group.name} expenses',
+        ),
+      );
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not export the group: $error')),
+      );
+    }
+  }
+
+  /// Static so the isolate closure captures only the rows.
+  static Future<Uint8List> _encodeCsv(
+    List<SharedExpense> expenses,
+    List<Settlement> settlements,
+    Map<String, String> names,
+  ) => runOffMain(
+    // The byte order mark makes Excel read names and currency as UTF-8.
+    () => utf8.encode(
+      '\uFEFF${const GroupCsvExporter().export(expenses: expenses, settlements: settlements, namesByUserId: names)}',
+    ),
+  );
+
+  Future<void> _archiveGroup(
+    BuildContext context,
+    WidgetRef ref,
+    Group group,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final repository = ref.read(groupRepositoryProvider);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Archive ${group.name}?'),
+        content: const Text(
+          'It leaves your groups list and your balances on this phone. '
+          'Its expenses are kept, and other members are not affected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Archive'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final result = await repository.archive(group.id);
+    if (result.error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(result.error!)));
+      return;
+    }
+    if (navigator.mounted && navigator.canPop()) navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('${group.name} archived'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => repository.update(group),
+        ),
+      ),
     );
   }
 
@@ -292,6 +415,89 @@ class GroupDetailScreen extends ConsumerWidget {
   }
 }
 
+enum _GroupMenuAction { edit, export, archive }
+
+class _EditGroupDialog extends ConsumerStatefulWidget {
+  const _EditGroupDialog({required this.group});
+
+  final Group group;
+
+  @override
+  ConsumerState<_EditGroupDialog> createState() => _EditGroupDialogState();
+}
+
+class _EditGroupDialogState extends ConsumerState<_EditGroupDialog> {
+  late final _name = TextEditingController(text: widget.group.name);
+  late final _description = TextEditingController(
+    text: widget.group.description,
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Enter a name');
+      return;
+    }
+    final result = await ref
+        .read(groupRepositoryProvider)
+        .update(
+          widget.group.copyWith(
+            name: name,
+            description: _description.text.trim(),
+          ),
+        );
+    if (!mounted) return;
+    if (result.error != null) {
+      setState(() => _error = result.error);
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit group'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('edit_group_name_field'),
+            controller: _name,
+            decoration: InputDecoration(
+              labelText: 'Group name',
+              errorText: _error,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _description,
+            decoration: const InputDecoration(
+              labelText: 'Description (optional)',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}
+
 class _ExpensesTab extends ConsumerWidget {
   final String groupId;
   const _ExpensesTab({required this.groupId});
@@ -323,7 +529,7 @@ class _ExpensesTab extends ConsumerWidget {
             final expense = expenses[index];
             return _ExpenseListTile(
               expense: expense,
-              payerName: namesByUserId[expense.paidByUserId],
+              namesByUserId: namesByUserId,
             );
           },
         );
@@ -334,9 +540,11 @@ class _ExpensesTab extends ConsumerWidget {
 
 class _ExpenseListTile extends ConsumerWidget {
   final SharedExpense expense;
-  final String? payerName;
+  final Map<String, String> namesByUserId;
 
-  const _ExpenseListTile({required this.expense, this.payerName});
+  const _ExpenseListTile({required this.expense, required this.namesByUserId});
+
+  String _nameOf(String userId) => namesByUserId[userId] ?? userId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -346,13 +554,62 @@ class _ExpenseListTile extends ConsumerWidget {
         child: Text(expense.description.substring(0, 1).toUpperCase()),
       ),
       title: Text(expense.description),
-      subtitle: Text('Paid by ${payerName ?? expense.paidByUserId}'),
+      subtitle: Text('Paid by ${_nameOf(expense.paidByUserId)}'),
       trailing: Text(
         formatter.formatCents(expense.totalAmountCents),
         style: Theme.of(context).textTheme.titleMedium,
       ),
-      onTap: () {
-        // TODO: Show expense details
+      onTap: () => _showDetails(context, formatter),
+    );
+  }
+
+  void _showDetails(BuildContext context, CurrencyFormatter formatter) {
+    final notes = expense.notes?.trim() ?? '';
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) {
+        final textTheme = Theme.of(context).textTheme;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(expense.description, style: textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  formatter.formatCents(expense.totalAmountCents),
+                  style: textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Paid by ${_nameOf(expense.paidByUserId)} on '
+                  '${MaterialLocalizations.of(context).formatMediumDate(expense.expenseDate)}',
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  expense.splitType.displayName,
+                  style: textTheme.titleSmall,
+                ),
+                for (final split in expense.splits)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_nameOf(split.userId)),
+                    trailing: Text(formatter.formatCents(split.amountCents)),
+                  ),
+                if (notes.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text('Notes', style: textTheme.titleSmall),
+                  const SizedBox(height: 4),
+                  Text(notes),
+                ],
+              ],
+            ),
+          ),
+        );
       },
     );
   }

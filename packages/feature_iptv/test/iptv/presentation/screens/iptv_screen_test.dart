@@ -242,6 +242,9 @@ void main() {
     await tester.pumpWidget(createWidget(hostOwnsBottomNavigation: true));
     await tester.pumpAndSettle();
 
+    expect(find.widgetWithText(AppBar, 'Live'), findsOneWidget);
+    expect(find.text('Aika Stream'), findsNothing);
+
     expect(find.byType(IptvBottomNavBar), findsNothing);
     expect(find.byKey(const ValueKey('iptv-app-bar-search')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('iptv-app-bar-my-aika')));
