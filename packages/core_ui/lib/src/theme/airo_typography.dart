@@ -4,11 +4,13 @@ import 'airo_display_profile.dart';
 
 /// Application typography styles
 abstract final class AiroTypography {
-  static const String _fontFamily = 'Roboto';
+  /// Figtree, bundled in this package so every flavor gets it. Scripts it
+  /// lacks (Devanagari, Cyrillic) fall back to the system font.
+  static const String fontFamily = 'packages/core_ui/Figtree';
 
   // Display styles
   static const TextStyle displayLarge = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 57,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
@@ -16,7 +18,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle displayMedium = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 45,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
@@ -24,7 +26,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle displaySmall = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 36,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
@@ -33,7 +35,7 @@ abstract final class AiroTypography {
 
   // Headline styles
   static const TextStyle headlineLarge = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 32,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
@@ -41,7 +43,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle headlineMedium = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 28,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
@@ -49,7 +51,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle headlineSmall = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 24,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
@@ -58,7 +60,7 @@ abstract final class AiroTypography {
 
   // Title styles
   static const TextStyle titleLarge = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 22,
     fontWeight: FontWeight.w500,
     letterSpacing: 0,
@@ -66,7 +68,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle titleMedium = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 16,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.15,
@@ -74,7 +76,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle titleSmall = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 14,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.1,
@@ -83,7 +85,7 @@ abstract final class AiroTypography {
 
   // Body styles
   static const TextStyle bodyLarge = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 16,
     fontWeight: FontWeight.w400,
     letterSpacing: 0.5,
@@ -91,7 +93,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle bodyMedium = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 14,
     fontWeight: FontWeight.w400,
     letterSpacing: 0.25,
@@ -99,7 +101,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle bodySmall = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 12,
     fontWeight: FontWeight.w400,
     letterSpacing: 0.4,
@@ -108,7 +110,7 @@ abstract final class AiroTypography {
 
   // Label styles
   static const TextStyle labelLarge = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 14,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.1,
@@ -116,7 +118,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle labelMedium = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 12,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.5,
@@ -124,7 +126,7 @@ abstract final class AiroTypography {
   );
 
   static const TextStyle labelSmall = TextStyle(
-    fontFamily: _fontFamily,
+    fontFamily: fontFamily,
     fontSize: 11,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.5,

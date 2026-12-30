@@ -81,6 +81,7 @@ abstract final class AiroTheme {
 
   static ThemeData get _classicLight => ThemeData(
     useMaterial3: true,
+    fontFamily: AiroTypography.fontFamily,
     brightness: Brightness.light,
     colorScheme: const ColorScheme.light(
       primary: AiroColors.primary,
@@ -143,6 +144,7 @@ abstract final class AiroTheme {
 
   static ThemeData get _classicDark => ThemeData(
     useMaterial3: true,
+    fontFamily: AiroTypography.fontFamily,
     brightness: Brightness.dark,
     colorScheme: const ColorScheme.dark(
       primary: AiroColors.primaryDark,
@@ -198,76 +200,78 @@ abstract final class AiroTheme {
     const shapeLarge = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(24)),
     );
-    final textTheme = const TextTheme(
-      displayLarge: TextStyle(
-        fontFamily: 'AiroRulesExpanded',
-        fontWeight: FontWeight.w700,
-        fontSize: 56,
-        height: 1,
-      ),
-      displayMedium: TextStyle(
-        fontFamily: 'AiroRulesExpanded',
-        fontWeight: FontWeight.w700,
-        fontSize: 44,
-        height: 1.05,
-      ),
-      displaySmall: TextStyle(
-        fontFamily: 'AiroRulesExpanded',
-        fontWeight: FontWeight.w700,
-        fontSize: 34,
-        height: 1.08,
-      ),
-      headlineLarge: TextStyle(
-        fontWeight: FontWeight.w700,
-        fontSize: 32,
-        height: 1.15,
-        letterSpacing: -0.4,
-      ),
-      headlineMedium: TextStyle(
-        fontWeight: FontWeight.w700,
-        fontSize: 26,
-        height: 1.2,
-        letterSpacing: -0.2,
-      ),
-      headlineSmall: TextStyle(
-        fontWeight: FontWeight.w700,
-        fontSize: 22,
-        height: 1.2,
-      ),
-      titleLarge: TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 20,
-        height: 1.25,
-      ),
-      titleMedium: TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 16,
-        height: 1.35,
-      ),
-      titleSmall: TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 14,
-        height: 1.35,
-      ),
-      bodyLarge: TextStyle(fontSize: 17, height: 1.5),
-      bodyMedium: TextStyle(fontSize: 15, height: 1.5),
-      bodySmall: TextStyle(fontSize: 13, height: 1.45),
-      labelLarge: TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 14,
-        height: 1.2,
-      ),
-      labelMedium: TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 12,
-        height: 1.2,
-      ),
-      labelSmall: TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 11,
-        height: 1.2,
-      ),
-    ).apply(bodyColor: AiroColors.cyberText, displayColor: AiroColors.cyberText);
+    final textTheme =
+        const TextTheme(
+          displayLarge: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 56,
+            height: 1,
+          ),
+          displayMedium: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 44,
+            height: 1.05,
+          ),
+          displaySmall: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 34,
+            height: 1.08,
+          ),
+          headlineLarge: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 32,
+            height: 1.15,
+            letterSpacing: -0.4,
+          ),
+          headlineMedium: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 26,
+            height: 1.2,
+            letterSpacing: -0.2,
+          ),
+          headlineSmall: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 22,
+            height: 1.2,
+          ),
+          titleLarge: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 20,
+            height: 1.25,
+          ),
+          titleMedium: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 16,
+            height: 1.35,
+          ),
+          titleSmall: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            height: 1.35,
+          ),
+          bodyLarge: TextStyle(fontSize: 17, height: 1.5),
+          bodyMedium: TextStyle(fontSize: 15, height: 1.5),
+          bodySmall: TextStyle(fontSize: 13, height: 1.45),
+          labelLarge: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            height: 1.2,
+          ),
+          labelMedium: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+            height: 1.2,
+          ),
+          labelSmall: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 11,
+            height: 1.2,
+          ),
+        ).apply(
+          fontFamily: AiroTypography.fontFamily,
+          bodyColor: AiroColors.cyberText,
+          displayColor: AiroColors.cyberText,
+        );
     final scheme = const ColorScheme.dark(
       primary: AiroColors.cyberPrimary,
       onPrimary: AiroColors.cyberOnPrimary,
@@ -300,6 +304,7 @@ abstract final class AiroTheme {
     );
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: AiroTypography.fontFamily,
       brightness: Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: AiroColors.cyberBackground,
@@ -475,7 +480,9 @@ abstract final class AiroTheme {
         backgroundColor: AiroColors.cyberSurfaceHigh,
         selectedColor: AiroColors.cyberPrimary.withValues(alpha: 0.18),
         disabledColor: AiroColors.cyberSurface,
-        labelStyle: textTheme.labelMedium?.copyWith(color: AiroColors.cyberText),
+        labelStyle: textTheme.labelMedium?.copyWith(
+          color: AiroColors.cyberText,
+        ),
         secondaryLabelStyle: textTheme.labelMedium?.copyWith(
           color: AiroColors.cyberPrimary,
         ),
@@ -595,6 +602,7 @@ abstract final class AiroTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: AiroTypography.fontFamily,
       brightness: Brightness.dark,
       colorScheme: const ColorScheme.dark(
         primary: AiroColors.airoTvPrimary,

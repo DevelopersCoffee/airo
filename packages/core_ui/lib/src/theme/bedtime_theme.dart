@@ -5,6 +5,7 @@ import 'airo_domain.dart';
 import 'airo_theme_tokens.dart';
 import 'airo_visual_tokens.dart';
 import 'airo_colors.dart';
+import 'airo_typography.dart';
 
 /// Bedtime mode theme with AMOLED black, warm tint, and reduced motion
 class BedtimeTheme {
@@ -16,6 +17,7 @@ class BedtimeTheme {
   static ThemeData get bedtimeTheme {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: AiroTypography.fontFamily,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: _amoledBlack,
       primaryColor: _warmTint,

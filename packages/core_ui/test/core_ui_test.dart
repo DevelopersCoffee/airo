@@ -62,7 +62,10 @@ void main() {
       expect(theme.colorScheme.primary, const Color(0xFF5CE1E6));
       expect(theme.colorScheme.secondary, const Color(0xFF9B8CFF));
       expect(theme.textTheme.bodyMedium?.fontFamily, isNot('AiroMondwest'));
-      expect(theme.textTheme.displayLarge?.fontFamily, 'AiroRulesExpanded');
+      expect(
+        theme.textTheme.displayLarge?.fontFamily,
+        AiroTypography.fontFamily,
+      );
       expect(theme.cardTheme.shape, isA<RoundedRectangleBorder>());
       expect(tokens, isNotNull);
       expect(tokens!.gridLine, const Color(0x24FFFFFF));
