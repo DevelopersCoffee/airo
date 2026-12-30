@@ -125,8 +125,20 @@ class MutableXmltvCompactEpgRepository implements CompactEpgRepository {
     final windows = await Future.wait([
       for (final source in sources) source.repository.loadWindow(query),
     ]);
+    // The merger scans every entry for each requested channel. Playlists run to
+    // thousands of channels and guides cover a few hundred, so ask only for the
+    // ones that have programmes.
+    final coveredIds = {
+      for (final window in windows)
+        for (final entry in window.entries) entry.channelId,
+    };
     return const MultiSourceEpgMerger().merge(
-      query: query,
+      query: GuideWindowQuery(
+        channelIds: query.channelIds.where(coveredIds.contains),
+        windowStart: query.windowStart,
+        windowEnd: query.windowEnd,
+        now: query.now,
+      ),
       sources: [
         for (var index = 0; index < sources.length; index++)
           EpgSourceWindow(

@@ -23,7 +23,8 @@ import '../mutable_xmltv_compact_epg_repository.dart';
 import '../../domain/favorite_reimport_coordinator.dart';
 import '../../domain/channel_region_availability.dart';
 import '../../domain/vod_resume_coordinator.dart';
-import 'guide_providers.dart' show guideTimeOffsetProvider;
+import 'guide_providers.dart'
+    show guideTimeOffsetProvider, mutableXmltvCompactEpgRepositoryProvider;
 import 'content_source_providers.dart';
 import 'provider_health_providers.dart';
 import 'channel_library_merger_extension_point.dart';
@@ -819,10 +820,11 @@ class CompactEpgChannelQuery {
 /// Platform compact EPG repository consumed by Airo TV.
 ///
 /// Apps can override this with `XmltvCompactEpgRepository`, a storage-backed
-/// repository, or a delegated compact EPG source. The default keeps guide UI
-/// unavailable without parsing XMLTV in presentation code.
+/// repository, or a delegated compact EPG source. The default is the repository
+/// that guide downloads fill, so a shell without an override (the phone app)
+/// still shows them; it is empty until the first download lands.
 final compactEpgRepositoryProvider = Provider<CompactEpgRepository>((ref) {
-  return const EmptyCompactEpgRepository();
+  return ref.watch(mutableXmltvCompactEpgRepositoryProvider);
 });
 
 final compactEpgSliceForChannelsProvider =
