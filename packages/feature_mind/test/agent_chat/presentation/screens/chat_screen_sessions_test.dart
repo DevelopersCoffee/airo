@@ -30,7 +30,7 @@ void main() {
     modelCalls = 0;
   });
 
-  Future<void> pumpChat(WidgetTester tester) async {
+  Future<void> pumpChat(WidgetTester tester, {bool android = false}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(412, 915);
     addTearDown(tester.view.reset);
@@ -40,7 +40,7 @@ void main() {
       ProviderScope(
         overrides: [
           assistantHostAdapterProvider.overrideWithValue(
-            FakeAssistantHostAdapter(),
+            FakeAssistantHostAdapter(isAndroidHost: android),
           ),
           assistantModelLibraryProvider.overrideWith((ref) async => _library),
           selectedAssistantModelIdProvider.overrideWith((ref) => _Selected()),
@@ -97,6 +97,15 @@ void main() {
     expect(find.text('Thinking…'), findsNothing);
     expect(find.text('A purr-fect day.'), findsOneWidget);
     expect(modelCalls, 0);
+  });
+
+  testWidgets('nothing covers the message box when the chat opens', (
+    tester,
+  ) async {
+    await pumpChat(tester, android: true);
+    expect(find.byType(SnackBar), findsNothing);
+    final input = find.byKey(const Key('agent_chat_input'));
+    expect(input.hitTestable(), findsOneWidget);
   });
 
   testWidgets('a long draft scrolls inside the box above the keyboard', (
