@@ -943,7 +943,9 @@ class _AiroTvShellState extends ConsumerState<AiroTvShell> {
   void _scheduleVisibleChannelScan(List<IPTVChannel> channels) {
     final autoScanState = ref.read(channelAutoScanProvider);
     final plan = planChannelWarmup(
-      totalChannelCount: ref.read(filteredChannelsProvider).length,
+      // The loaded library, not filteredChannelsProvider: reading that here
+      // filtered and sorted every channel only to count them.
+      totalChannelCount: widget.channels.length,
       candidateCount: channels.length,
       cachedChannelCount: autoScanState.availabilityByChannelId.length,
       playbackState: ref.read(playbackStateProvider),
