@@ -14,9 +14,10 @@ import 'app_shell_chrome.dart';
 import '../../features/music/presentation/widgets/mini_player.dart';
 import 'package:feature_iptv/feature_iptv.dart';
 
-/// True while a page pushed over the Coins dashboard is open. Such a page has
-/// its own title bar but keeps the dashboard's location.
-final _coinsPageOpenProvider = StateProvider.autoDispose<bool>((ref) => false);
+/// Tabs with a page open over their first screen. A page pushed there has its
+/// own title bar but can keep the first screen's location.
+final _tabsWithOpenPageProvider =
+    StateProvider.autoDispose<Set<AppNavigationTab>>((ref) => const {});
 
 /// Airo super-app shell with destinations that vary by layout width.
 ///
@@ -39,7 +40,7 @@ class AppShell extends ConsumerWidget {
     final sleepTimer = ref.watch(sleepTimerProvider);
     final isFullscreen = ref.watch(isFullscreenModeProvider);
     // Watched before the fullscreen return below, so it is not disposed there.
-    final coinsPageOpen = ref.watch(_coinsPageOpenProvider);
+    final tabsWithOpenPage = ref.watch(_tabsWithOpenPageProvider);
     final user = AuthService.instance.currentUser;
     final domain = airoDomainForLocation(currentLocation);
 
@@ -105,7 +106,8 @@ class AppShell extends ConsumerWidget {
     final scaffold = Scaffold(
       appBar:
           headerMode == AppShellHeaderMode.shell &&
-              !(currentLocation == AppNavigationTab.coins.path && coinsPageOpen)
+              !(currentLocation == currentTab.path &&
+                  tabsWithOpenPage.contains(currentTab))
           ? AppShellChrome(
               title: Text(currentPageName),
               user: user,
@@ -186,7 +188,10 @@ class AppShell extends ConsumerWidget {
     // Back on a tab's first screen returns to the start tab, as Android apps
     // do, and only leaves the app from there.
     return PopScope<void>(
-      canPop: currentTab == AppNavigationTab.coins,
+      // A page open over the dashboard also keeps Back here. Closing a dialog
+      // makes the root Navigator report its own routes only, and Android would
+      // then close the app from that page.
+      canPop: currentTab == AppNavigationTab.coins && !coinsPageOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (currentTab == AppNavigationTab.live && currentLocation == '/vod') {
@@ -199,9 +204,13 @@ class AppShell extends ConsumerWidget {
       // would undo the PopScope above: Android then closes the app itself.
       child: NotificationListener<NavigationNotification>(
         onNotification: (notification) {
-          if (currentTab == AppNavigationTab.coins) {
-            ref.read(_coinsPageOpenProvider.notifier).state =
-                notification.canHandlePop;
+          final openPages = ref.read(_tabsWithOpenPageProvider);
+          if (openPages.contains(currentTab) != notification.canHandlePop) {
+            ref
+                .read(_tabsWithOpenPageProvider.notifier)
+                .state = notification.canHandlePop
+                ? {...openPages, currentTab}
+                : openPages.difference({currentTab});
           }
           if (notification.canHandlePop ||
               currentTab == AppNavigationTab.coins) {

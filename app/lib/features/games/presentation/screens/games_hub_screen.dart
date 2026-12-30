@@ -153,14 +153,19 @@ class GamesHubScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildGameTile(BuildContext context, WidgetRef ref, GameInfo game) {
+  Widget _buildGameTile(
+    BuildContext context,
+    WidgetRef ref,
+    GameInfo game, {
+    VoidCallback? onTap,
+  }) {
     // Use RepaintBoundary to prevent unnecessary repaints
     final colorScheme = Theme.of(context).colorScheme;
     return RepaintBoundary(
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => _playGame(context, ref, game),
+          onTap: onTap ?? () => _playGame(context, ref, game),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: const BoxDecoration(),
@@ -344,12 +349,9 @@ class GamesHubScreen extends ConsumerWidget {
   }
 
   void _playChess(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      builder: (context) => const ChessGameScreenNew(),
-      isScrollControlled: true,
-      useSafeArea: true,
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (context) => const ChessGameScreenNew()));
   }
 
   void _playBlackjack(BuildContext context, WidgetRef ref) {
@@ -375,12 +377,15 @@ class GamesHubScreen extends ConsumerWidget {
   }
 
   void _showSectionSheet(
-    BuildContext context,
+    BuildContext hubContext,
     WidgetRef ref,
     _GameSection section,
   ) {
     showModalBottomSheet<void>(
-      context: context,
+      context: hubContext,
+      // Over the whole app: inside the tab it would count as an open page and
+      // take the Arena header away behind it.
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (sheetContext) {
@@ -449,11 +454,16 @@ class GamesHubScreen extends ConsumerWidget {
                           childAspectRatio: columns <= 2 ? 0.92 : 1.12,
                         ),
                         itemCount: section.games.length,
-                        itemBuilder: (context, index) {
+                        itemBuilder: (tileContext, index) {
+                          final game = section.games[index];
                           return _buildGameTile(
-                            context,
+                            tileContext,
                             ref,
-                            section.games[index],
+                            game,
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              _playGame(hubContext, ref, game);
+                            },
                           );
                         },
                       );

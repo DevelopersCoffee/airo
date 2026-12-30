@@ -264,6 +264,7 @@ class GroupDetailScreen extends ConsumerWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text('${group.name} archived'),
+        persist: false,
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () => repository.update(group),

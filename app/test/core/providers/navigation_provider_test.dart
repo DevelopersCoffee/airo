@@ -158,23 +158,7 @@ void main() {
         appShellHeaderModeForLocation('/assistant'),
         AppShellHeaderMode.shell,
       );
-      expect(
-        appShellHeaderModeForLocation('/assistant/chat'),
-        AppShellHeaderMode.shell,
-      );
-      expect(
-        appShellHeaderModeForLocation('/assistant/models'),
-        AppShellHeaderMode.shell,
-      );
       expect(appShellHeaderModeForLocation('/mind'), AppShellHeaderMode.shell);
-      expect(
-        appShellHeaderModeForLocation('/mind/chat'),
-        AppShellHeaderMode.shell,
-      );
-      expect(
-        appShellHeaderModeForLocation('/mind/models'),
-        AppShellHeaderMode.shell,
-      );
       expect(appShellHeaderModeForLocation('/games'), AppShellHeaderMode.shell);
       expect(appShellHeaderModeForLocation('/home'), AppShellHeaderMode.shell);
       expect(appShellHeaderModeForLocation('/guide'), AppShellHeaderMode.shell);
@@ -219,6 +203,15 @@ void main() {
       );
       expect(
         appShellHeaderModeForLocation('/mind/notifications'),
+        AppShellHeaderMode.route,
+      );
+      // Chat and Models have their own bars, so the "Mind" header stays away.
+      expect(
+        appShellHeaderModeForLocation('/mind/chat'),
+        AppShellHeaderMode.route,
+      );
+      expect(
+        appShellHeaderModeForLocation('/mind/models'),
         AppShellHeaderMode.route,
       );
       // SettingsHubScreen owns its own Scaffold + AppBar (see

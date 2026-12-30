@@ -60,7 +60,7 @@ class FinanceInsightService {
       final status = atRiskBudgets.first;
       return [
         FinanceInsight(
-          title: '${status.budget.displayName} budget needs attention',
+          title: '${status.budget.titleWithBudget} needs attention',
           message:
               '${status.percentUsed.round()}% used with ${status.transactionCount} expenses this period.',
           actionLabel: 'Open budgets',

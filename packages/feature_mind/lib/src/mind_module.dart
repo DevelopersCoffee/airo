@@ -113,8 +113,12 @@ class MindModule extends AppModule {
       ? null
       : _deepResearchEngine ??= deepResearchEngineFactory!();
 
-  ChatScreen buildChatScreen({String? initialDraft}) {
+  ChatScreen buildChatScreen({
+    String? initialDraft,
+    bool showBackButton = false,
+  }) {
     return ChatScreen(
+      showBackButton: showBackButton,
       initialDraft: initialDraft,
       deepResearchEngine: deepResearchEngine,
     );
@@ -236,6 +240,9 @@ class MindModule extends AppModule {
           name: AssistantRouteNames.chatName,
           builder: (context, state) => buildChatScreen(
             initialDraft: state.uri.queryParameters['prefill'],
+            // In the super app, chat opens from Mind. Standalone Mind has it
+            // as the hub itself.
+            showBackButton: shell == ShellId.mobile,
           ),
         ),
         GoRoute(

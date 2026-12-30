@@ -276,7 +276,11 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.useOnDeviceReasoning,
     this.reasoningDeviceTier,
     this.deviceSignalsProbe,
+    this.showBackButton = false,
   });
+
+  /// Whether the chat's own bar starts with a way back to the screen under it.
+  final bool showBackButton;
 
   final AssistantRuntimeService? assistantRuntimeService;
   final LocalRuntimePreloaderService? localRuntimePreloader;
@@ -1202,6 +1206,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           body: Center(child: CircularProgressIndicator()),
         ),
         error: (error, _) => AiroResponsiveScaffold(
+          appBar: AppBar(title: const Text('AI Chat')),
           errorMessage: error.toString(),
           onRetry: () => ref.invalidate(assistantModelLibraryProvider),
           body: const SizedBox.shrink(),
@@ -1241,7 +1246,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       );
     }
 
-    // No AppBar here - global AppBar is in AppShell
+    // No AppBar: the model bar below is the chat's one header.
     final colorScheme = Theme.of(context).colorScheme;
     final readiness = ref.watch(assistantRuntimeReadinessProvider);
     final canSend = readiness.canSend && !_isGenerating && !_awaitingReply;
@@ -1252,138 +1257,146 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       // was clipping the linked-memory strip by a couple of pixels.
       padding: EdgeInsets.zero,
       useResponsiveCenter: false,
-      body: ref
-          .read(assistantHostAdapterProvider)
-          .wrapWithDictionarySelection(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= _desktopBreakpoint;
-                final transcript = Column(
-                  children: [
-                    _buildSelectedModelBar(
-                      selectedAssistantModelId,
-                      showChatsButton: !wide,
-                    ),
-                    if (_session.temporary) _buildTemporaryChatBar(),
-                    if (session.isPinned) _buildPinnedAssistantBar(session),
-                    if (!wide) ChatEntityGraphPanel(graph: _entityGraph),
-                    Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _buildMessageList(),
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: _buildJumpToLatest(),
-                          ),
-                        ],
+      body: SafeArea(
+        left: false,
+        right: false,
+        bottom: false,
+        child: ref
+            .read(assistantHostAdapterProvider)
+            .wrapWithDictionarySelection(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= _desktopBreakpoint;
+                  final transcript = Column(
+                    children: [
+                      _buildSelectedModelBar(
+                        selectedAssistantModelId,
+                        showChatsButton: !wide,
                       ),
-                    ),
-                    if (_researchSession != null)
-                      DeepResearchProgressPanel(
-                        session: _researchSession!,
-                        onPause: _researchSession!.isPaused
-                            ? null
-                            : _researchControl?.pause,
-                        onResume: _researchSession!.isPaused
-                            ? (_researchControl?.resume ??
-                                  _resumePersistedResearch)
-                            : null,
-                        onCancel: _researchControl?.cancel,
-                      ),
-                    Container(
-                      padding: AiroSpacing.paddingMd,
-                      decoration: BoxDecoration(
-                        color: colorScheme.surface.withValues(alpha: 0.34),
-                        border: Border(
-                          top: BorderSide(color: colorScheme.outlineVariant),
+                      if (_session.temporary) _buildTemporaryChatBar(),
+                      if (session.isPinned) _buildPinnedAssistantBar(session),
+                      if (!wide) ChatEntityGraphPanel(graph: _entityGraph),
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _buildMessageList(),
+                            Align(
+                              alignment: Alignment.bottomCenter,
+                              child: _buildJumpToLatest(),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_deepResearchEnabled) ...[
-                            Semantics(
-                              container: true,
-                              label: 'Research privacy profile',
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Research privacy',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.labelMedium,
-                                  ),
-                                  const SizedBox(height: AiroSpacing.xs),
-                                  Wrap(
-                                    spacing: AiroSpacing.sm,
-                                    runSpacing: AiroSpacing.xs,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      for (final profile
-                                          in PrivacyProfile.values)
-                                        MergeSemantics(
-                                          child: Semantics(
-                                            hint: _privacySemanticsDescription(
-                                              profile,
-                                            ),
-                                            child: ChoiceChip(
-                                              key: Key(
-                                                'agent_chat_research_privacy_'
-                                                '${profile.name}',
+                      if (_researchSession != null)
+                        DeepResearchProgressPanel(
+                          session: _researchSession!,
+                          onPause: _researchSession!.isPaused
+                              ? null
+                              : _researchControl?.pause,
+                          onResume: _researchSession!.isPaused
+                              ? (_researchControl?.resume ??
+                                    _resumePersistedResearch)
+                              : null,
+                          onCancel: _researchControl?.cancel,
+                        ),
+                      Container(
+                        padding: AiroSpacing.paddingMd,
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface.withValues(alpha: 0.34),
+                          border: Border(
+                            top: BorderSide(color: colorScheme.outlineVariant),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_deepResearchEnabled) ...[
+                              Semantics(
+                                container: true,
+                                label: 'Research privacy profile',
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Research privacy',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.labelMedium,
+                                    ),
+                                    const SizedBox(height: AiroSpacing.xs),
+                                    Wrap(
+                                      spacing: AiroSpacing.sm,
+                                      runSpacing: AiroSpacing.xs,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        for (final profile
+                                            in PrivacyProfile.values)
+                                          MergeSemantics(
+                                            child: Semantics(
+                                              hint:
+                                                  _privacySemanticsDescription(
+                                                    profile,
+                                                  ),
+                                              child: ChoiceChip(
+                                                key: Key(
+                                                  'agent_chat_research_privacy_'
+                                                  '${profile.name}',
+                                                ),
+                                                label: Text(
+                                                  _privacyLabel(profile),
+                                                ),
+                                                selected:
+                                                    _researchPrivacy == profile,
+                                                onSelected:
+                                                    _canChangeResearchPrivacy
+                                                    ? (_) {
+                                                        setState(() {
+                                                          _researchPrivacy =
+                                                              profile;
+                                                        });
+                                                      }
+                                                    : null,
                                               ),
-                                              label: Text(
-                                                _privacyLabel(profile),
-                                              ),
-                                              selected:
-                                                  _researchPrivacy == profile,
-                                              onSelected:
-                                                  _canChangeResearchPrivacy
-                                                  ? (_) {
-                                                      setState(() {
-                                                        _researchPrivacy =
-                                                            profile;
-                                                      });
-                                                    }
-                                                  : null,
                                             ),
                                           ),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: AiroSpacing.xs),
-                                  Text(
-                                    _selectedResearchPrivacyDescription,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: AiroSpacing.xs),
+                                    Text(
+                                      _selectedResearchPrivacyDescription,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: AiroSpacing.sm),
+                              const SizedBox(height: AiroSpacing.sm),
+                            ],
+                            _buildComposerControls(canSend),
                           ],
-                          _buildComposerControls(canSend),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                );
-                if (!wide) return transcript;
-                return Row(
-                  children: [
-                    SizedBox(width: 260, child: _buildChatsPane()),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: transcript),
-                  ],
-                );
-              },
+                    ],
+                  );
+                  if (!wide) return transcript;
+                  return Row(
+                    children: [
+                      SizedBox(width: 260, child: _buildChatsPane()),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: transcript),
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
+      ),
     );
   }
 
@@ -1658,6 +1671,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   }
                   final identityRow = Row(
                     children: [
+                      if (widget.showBackButton) const BackButton(),
                       if (showChatsButton) _buildChatsButton(),
                       MindPresencePip(isLocal: isLocal),
                       const SizedBox(width: AiroSpacing.sm),
@@ -1707,7 +1721,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
         );
       },
-      orElse: () => const SizedBox.shrink(),
+      orElse: () => widget.showBackButton
+          ? const Align(alignment: Alignment.centerLeft, child: BackButton())
+          : const SizedBox.shrink(),
     );
   }
 
@@ -1724,6 +1740,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final hasMessages = _messages.isNotEmpty;
     return Row(
       children: [
+        if (widget.showBackButton) const BackButton(),
         _buildChatsButton(),
         Expanded(
           child: Tooltip(
