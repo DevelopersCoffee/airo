@@ -380,6 +380,9 @@ String chatAgeLabel(DateTime updatedAt, DateTime now) {
   return 'Older';
 }
 
+/// Otherwise the search box takes the keyboard back when the menu closes.
+void _closeKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
 /// Asks for a name. Returns null when cancelled or left blank.
 Future<String?> _askForName(
   BuildContext context, {
@@ -603,6 +606,7 @@ class _FolderBlock extends StatelessWidget {
   }
 
   Widget _buildMenu(BuildContext context) => PopupMenuButton<VoidCallback>(
+    onOpened: _closeKeyboard,
     key: Key('mind.chats.folder.${folder.id}.menu'),
     tooltip: 'Folder actions',
     icon: const Icon(Icons.more_vert, size: 20),
@@ -857,6 +861,7 @@ class _ChatTile extends StatelessWidget {
   }
 
   Widget _buildMenu(BuildContext context) => PopupMenuButton<VoidCallback>(
+    onOpened: _closeKeyboard,
     key: Key('mind.chats.row.menu.${chat.id}'),
     tooltip: 'Chat actions',
     icon: const Icon(Icons.more_vert, size: 20),
