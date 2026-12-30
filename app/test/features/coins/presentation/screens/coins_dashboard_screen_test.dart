@@ -62,6 +62,50 @@ void main() {
     expect(find.byIcon(Icons.settings_outlined), findsNothing);
   });
 
+  testWidgets('the floating Add Expense button never covers a shortcut', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _dashboardOverrides(coinsTestPrefs, [
+          dashboardDataProvider.overrideWith(
+            (ref) async => const DashboardData(),
+          ),
+        ]),
+        child: const MaterialApp(home: CoinsDashboardScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.byType(FloatingActionButton);
+    final budgets = find.ancestor(
+      of: find.text('Budgets'),
+      matching: find.byType(InkWell),
+    );
+    final place = tester.getRect(button);
+    expect(button.hitTestable(), findsOneWidget);
+
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    var steppedAside = false;
+    for (var offset = 0.0; offset <= position.maxScrollExtent; offset += 20) {
+      position.jumpTo(offset);
+      await tester.pumpAndSettle();
+      if (!tester.getRect(budgets).overlaps(place)) continue;
+      steppedAside = true;
+      expect(button.hitTestable(), findsNothing, reason: 'at $offset');
+    }
+    expect(steppedAside, isTrue, reason: 'the shortcut passes the button');
+
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget, reason: 'it comes back');
+  });
+
   testWidgets('shows real safe-to-spend data in the user currency', (
     tester,
   ) async {

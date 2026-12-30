@@ -123,6 +123,126 @@ void main() {
     expect(find.text('Choose who paid').hitTestable(), findsOneWidget);
   });
 
+  group('Back', () {
+    Future<void> openForm(WidgetTester tester, {Transaction? expense}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            coinsCurrencyProviderTestOverride(coinsTestPrefs),
+            transactionRepositoryProvider.overrideWithValue(
+              _CapturingTransactionRepository(),
+            ),
+            expenseAccountOptionsProvider.overrideWith(
+              (ref) async => [
+                Account(
+                  id: 'cash',
+                  name: 'Cash',
+                  type: AccountType.cash,
+                  balanceCents: 10000,
+                  currencyCode: 'INR',
+                  createdAt: DateTime(2026, 5, 13),
+                ),
+              ],
+            ),
+          ],
+          child: const MaterialApp(home: Scaffold(body: Text('Dashboard'))),
+        ),
+      );
+      Navigator.of(tester.element(find.text('Dashboard'))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AddExpenseScreen(expense: expense),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('leaves an untouched form without asking', (tester) async {
+      await openForm(tester);
+      await back(tester);
+      expect(find.text('Dashboard'), findsOneWidget);
+    });
+
+    testWidgets('asks before losing what was typed', (tester) async {
+      await openForm(tester);
+      await tester.enterText(find.byType(TextFormField).at(1), 'Lunch');
+      await tester.pump();
+
+      await back(tester);
+      expect(find.text('Discard this expense?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextFormField, 'Lunch'), findsOneWidget);
+
+      // The arrow in the title bar asks too.
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dashboard'), findsOneWidget);
+    });
+
+    testWidgets('asks after a choice, but not once it is undone by typing', (
+      tester,
+    ) async {
+      await openForm(tester);
+      await tester.enterText(find.byType(TextFormField).at(0), '12');
+      await tester.pump();
+      await tester.enterText(find.byType(TextFormField).at(0), '');
+      await tester.pump();
+      await back(tester);
+      expect(find.text('Dashboard'), findsOneWidget);
+
+      await openForm(tester);
+      await tester.ensureVisible(find.text('Food'));
+      await tester.tap(find.text('Food'));
+      await tester.pump();
+      await back(tester);
+      expect(find.text('Discard this expense?'), findsOneWidget);
+    });
+
+    testWidgets('editing an expense asks only after a change', (tester) async {
+      final expense = Transaction(
+        id: 't1',
+        description: 'Lunch',
+        amountCents: -1250,
+        type: TransactionType.expense,
+        categoryId: 'food',
+        accountId: 'cash',
+        transactionDate: DateTime(2026, 5, 13),
+        createdAt: DateTime(2026, 5, 13),
+      );
+      await openForm(tester, expense: expense);
+      await back(tester);
+      expect(find.text('Dashboard'), findsOneWidget);
+
+      await openForm(tester, expense: expense);
+      await tester.enterText(find.byType(TextFormField).at(1), 'Dinner');
+      await tester.pump();
+      await back(tester);
+      expect(find.text('Discard your changes?'), findsOneWidget);
+    });
+
+    testWidgets('saving closes the form without asking', (tester) async {
+      await openForm(tester);
+      await tester.enterText(find.byType(TextFormField).at(0), '12.50');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Lunch');
+      await tester.ensureVisible(find.text('Food'));
+      await tester.tap(find.text('Food'));
+      await tester.ensureVisible(find.text('Cash'));
+      await tester.tap(find.text('Cash'));
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('What you entered has not been saved.'), findsNothing);
+      expect(find.text('Dashboard'), findsOneWidget);
+    });
+  });
+
   testWidgets('prefills an expense from a quick-add draft', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
