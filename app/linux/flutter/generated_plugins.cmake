@@ -3,18 +3,15 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  audioplayers_linux
-  file_selector_linux
+  airo_haptics
   flutter_secure_storage_linux
   media_kit_libs_linux
-  record_linux
   sqlite3_flutter_libs
   url_launcher_linux
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
   core_native
-  feature_mind
   jni
   media_kit_native_event_loop
 )
