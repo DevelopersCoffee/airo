@@ -207,5 +207,8 @@ class _FakeSession implements IptvMultiviewSession {
   Future<void> setVolume(double value) async {}
 
   @override
+  Future<void> toggleMute() async {}
+
+  @override
   Future<void> close() => _states.close();
 }

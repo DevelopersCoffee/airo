@@ -31,6 +31,8 @@ abstract interface class IptvMultiviewSession implements AiroMultiviewSession {
   Future<void> clearTrackSelection(AiroPlaybackTrackKind kind);
 
   Future<void> setQuality(VideoQuality quality);
+
+  Future<void> toggleMute();
 }
 
 enum MultiviewToggleResult { added, removed, capacityReached, failed }
@@ -475,6 +477,9 @@ class _VideoPlayerMultiviewSession implements IptvMultiviewSession {
 
   @override
   Future<void> setQuality(VideoQuality quality) => _service.setQuality(quality);
+
+  @override
+  Future<void> toggleMute() => _service.toggleMute();
 
   @override
   Future<void> setVolume(double volume) async {

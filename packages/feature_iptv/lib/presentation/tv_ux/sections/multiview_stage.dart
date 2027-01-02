@@ -70,6 +70,7 @@ class MultiviewStage extends StatelessWidget {
         featuredChannelId: featuredChannelId,
         onDismiss: onDismiss,
         allowVolumeSlider: !kind.isTwoPane,
+        muteAlignment: _muteAlignment(kind, index),
       );
     }
 
@@ -182,6 +183,17 @@ class MultiviewStage extends StatelessWidget {
   }
 }
 
+/// Keep the mute control off the two-pane split hit sliver (center seam).
+Alignment _muteAlignment(MultiviewLayoutKind kind, int index) {
+  if (kind == MultiviewLayoutKind.splitHorizontal && index == 1) {
+    return Alignment.bottomRight;
+  }
+  if (kind == MultiviewLayoutKind.splitVertical && index == 0) {
+    return Alignment.topLeft;
+  }
+  return Alignment.bottomLeft;
+}
+
 class _EmptySlot extends StatelessWidget {
   const _EmptySlot({required this.index, this.onTap});
 
@@ -226,6 +238,7 @@ class _PromotableSurface extends StatefulWidget {
     required this.onSwap,
     required this.featuredChannelId,
     required this.allowVolumeSlider,
+    this.muteAlignment = Alignment.bottomLeft,
     this.onDismiss,
   });
 
@@ -235,6 +248,7 @@ class _PromotableSurface extends StatefulWidget {
   final void Function(String firstId, String secondId)? onSwap;
   final String? featuredChannelId;
   final bool allowVolumeSlider;
+  final Alignment muteAlignment;
 
   /// Removes this tile from MultiView. Null hides the dismiss control.
   final ValueChanged<String>? onDismiss;
@@ -282,7 +296,11 @@ class _PromotableSurfaceState extends State<_PromotableSurface> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _SessionSurface(session: session, featured: widget.featured),
+            _SessionSurface(
+              session: session,
+              featured: widget.featured,
+              muteAlignment: widget.muteAlignment,
+            ),
             if (_isFocused && widget.onDismiss != null)
               Positioned(
                 top: 4,
@@ -359,6 +377,13 @@ Future<void> _showTileControls(
           key: ValueKey('multiview-controls-${session.id}'),
           title: Text('${session.channel.name} controls'),
           children: [
+            SimpleDialogOption(
+              key: ValueKey('multiview-mute-${session.id}'),
+              onPressed: () => session.toggleMute(),
+              child: Text(
+                state.isMuted ? 'Unmute this view' : 'Mute this view',
+              ),
+            ),
             if (allowVolumeSlider) ...[
               const Padding(
                 padding: EdgeInsets.fromLTRB(24, 4, 24, 4),
@@ -456,17 +481,24 @@ Future<void> _showTileControls(
 }
 
 class _SessionSurface extends StatelessWidget {
-  const _SessionSurface({required this.session, required this.featured});
+  const _SessionSurface({
+    required this.session,
+    required this.featured,
+    this.muteAlignment = Alignment.bottomLeft,
+  });
 
   final IptvMultiviewSession session;
   final bool featured;
+  final Alignment muteAlignment;
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder(
       stream: session.states,
       initialData: session.currentState,
-      builder: (context, _) {
+      builder: (context, snapshot) {
+        final state = snapshot.data ?? session.currentState;
+        final muted = state.isMuted || state.volume <= 0;
         final player = session.buildView();
         return DecoratedBox(
           decoration: BoxDecoration(
@@ -487,29 +519,34 @@ class _SessionSurface extends StatelessWidget {
                   ),
               Positioned(
                 left: 8,
-                bottom: 6,
                 right: 8,
+                bottom: muteAlignment.y < 0 ? null : 6,
+                top: muteAlignment.y < 0 ? 6 : null,
                 child: Row(
                   children: [
-                    Icon(
-                      featured ? Icons.volume_up : Icons.volume_off,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        session.channel.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Colors.white,
-                          shadows: const [
-                            Shadow(color: Colors.black, blurRadius: 4),
-                          ],
-                        ),
+                    if (muteAlignment.x > 0) ...[
+                      Expanded(child: _tileLabel(context, session)),
+                      const SizedBox(width: 5),
+                    ],
+                    IconButton(
+                      key: ValueKey('multiview-mute-icon-${session.id}'),
+                      tooltip: muted ? 'Unmute this view' : 'Mute this view',
+                      onPressed: session.toggleMute,
+                      iconSize: 16,
+                      padding: const EdgeInsets.all(8),
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      icon: Icon(
+                        muted ? Icons.volume_off : Icons.volume_up,
+                        color: Colors.white,
                       ),
                     ),
+                    if (muteAlignment.x <= 0) ...[
+                      const SizedBox(width: 5),
+                      Expanded(child: _tileLabel(context, session)),
+                    ],
                   ],
                 ),
               ),
@@ -519,4 +556,16 @@ class _SessionSurface extends StatelessWidget {
       },
     );
   }
+}
+
+Widget _tileLabel(BuildContext context, IptvMultiviewSession session) {
+  return Text(
+    session.channel.name,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: Colors.white,
+      shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
+    ),
+  );
 }
