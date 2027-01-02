@@ -16,6 +16,22 @@ native SDK).
 | Fire TV Stick 4K Max (2nd gen), Fire TV Cube, earlier Fire OS sticks | Target (Android-based Fire OS) |
 | Fire TV Stick 4K (3rd gen) and Fire TV 4K Select on **Vega OS** | **Unsupported** — Vega OS cannot install Android APKs or AABs. Do not sideload or publish Vega builds; there is no CI job or release artifact for Vega. |
 
+## Local release
+
+GitHub Actions minutes are not required. From a checkout of `main`, with
+`app/android/key.properties` pointed at the release keystore:
+
+```bash
+scripts/build-aika-stream-release.sh
+```
+
+That swaps in `pubspec_tv.yaml` once, then builds the Play line
+(`APP_VARIANT=tv`, arm64 APK plus AAB) and the Fire OS line
+(`APP_VARIANT=fireTv`, universal APK plus AAB). Artifacts land in
+`app/build/aika-stream-release/<version>/` with a `SHA256SUMS` file.
+`--play-only` and `--fire-only` build one line. `--allow-validation-keystore`
+is a smoke build and must not be uploaded.
+
 ## Local build
 
 From the repo root:
