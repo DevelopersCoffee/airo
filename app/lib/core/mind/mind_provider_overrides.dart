@@ -25,5 +25,6 @@ List<Override> buildMindProviderOverrides({
     ),
     ...registry.allProviderOverrides,
     ...intelligenceLiveCatalogOverrides(),
+    ...pro_bootstrap.createProviderOverrides(),
   ];
 }

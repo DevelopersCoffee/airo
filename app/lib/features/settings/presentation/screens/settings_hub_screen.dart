@@ -7,6 +7,7 @@ import 'audio_settings_screen.dart';
 import 'theme_settings_screen.dart';
 import '../tv/tv_privacy_section.dart';
 import '../widgets/app_info_tile.dart';
+import '../widgets/play_license_plan_tile.dart';
 import '../widgets/sibling_app_card.dart';
 
 /// Resolves a section descriptor from the shared
@@ -270,6 +271,7 @@ class SettingsHubScreen extends ConsumerWidget {
 
             const SizedBox(height: 24),
 
+            const PlayLicensePlanTile(),
             const AppInfoTile(),
           ],
         ),

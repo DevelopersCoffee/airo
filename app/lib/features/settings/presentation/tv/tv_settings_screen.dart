@@ -7,6 +7,7 @@ import 'package:core_ui/core_ui.dart';
 import 'tv_privacy_section.dart';
 import 'tv_theme_section.dart';
 import '../widgets/app_info_tile.dart';
+import '../widgets/play_license_plan_tile.dart';
 import '../widgets/sibling_app_card.dart';
 
 /// TV Settings screen (CV-022): a left-hand section list, right-hand detail
@@ -200,7 +201,8 @@ class _TvSettingsScreenState extends ConsumerState<TvSettingsScreen> {
         key: const ValueKey('tv_settings_section_airo_apps'),
         children: [
           for (final app in _publishedSiblings) SiblingAppCard(app: app),
-          const SizedBox(height: 24),
+          const PlayLicensePlanTile(),
+          const SizedBox(height: 8),
           const AppInfoTile(),
         ],
       );

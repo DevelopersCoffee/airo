@@ -8,6 +8,7 @@ import '../../features/iptv/cast_multiview_sender_provider_override.dart';
 import '../../features/iptv/iptv_cast_provider_override.dart';
 import '../../features/settings/application/ai_model_management.dart';
 import '../providers/navigation_provider.dart';
+import 'package:airo_pro_bootstrap/airo_pro_bootstrap.dart' as pro_bootstrap;
 
 /// Shell-owned provider overrides, plus whatever the composed modules bring.
 ///
@@ -45,5 +46,8 @@ List<Override> buildMainProviderOverrides({
       ),
     ...moduleRegistry.allProviderOverrides,
     ...intelligenceLiveCatalogOverrides(),
+    // Overlay last: licensed Pro can replace reminder/failover/remap
+    // providers. Public createProviderOverrides() is empty.
+    ...pro_bootstrap.createProviderOverrides(),
   ];
 }
