@@ -1144,10 +1144,22 @@ jobs:
         # Keep Trivy authoritative while treating publication as optional.
         continue-on-error: true
 
+  # Android-native lint gate (#1533). Restores coverage after AGP 9.3.x's
+  # JavaDocParser.parseDataItem crash; AGP 9.5.3 / lint 32.5.3 completes.
+  # Mirrors build-android's full-variant setup (Java/Flutter/Rust/codegen/
+  # signing/-Ptarget/-Pdart-defines) but runs :app:lintRelease instead of
+  # assembling an APK.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -1156,10 +1168,137 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Get dependencies
+      - name: Cache pub dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-lint-full-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-lint-full-
+            pub-${{ runner.os }}-
+
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Install Rust toolchain (for cargokit / feature_mind)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Create Firebase Config
         run: |
           cd app
-          flutter pub get
+          echo "::warning::Using CI placeholder Firebase config for lint validation."
+          cat > android/app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "airo-ci-placeholder",
+              "storage_bucket": "airo-ci-placeholder.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "io.airo.app"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "ci-placeholder"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Configure firebase_options.dart
+        env:
+          FIREBASE_OPTIONS_DART_B64: ${{ secrets.FIREBASE_OPTIONS_DART_B64 }}
+        run: |
+          cd app
+          if [[ -n "$FIREBASE_OPTIONS_DART_B64" ]]; then
+            echo "$FIREBASE_OPTIONS_DART_B64" | base64 -d > lib/firebase_options.dart
+            echo "Using FIREBASE_OPTIONS_DART_B64."
+          else
+            cp lib/firebase_options.dart.template lib/firebase_options.dart
+            echo "::warning::FIREBASE_OPTIONS_DART_B64 is not set; using placeholder firebase_options.dart."
+          fi
+
+      - name: Create CI validation signing config
+        run: |
+          cd app/android
+          keytool -genkeypair \
+            -v \
+            -keystore ci-validation.keystore \
+            -storepass ci-validation-password \
+            -keypass ci-validation-password \
+            -alias ci-validation \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Airo CI Validation,O=DevelopersCoffee,C=US"
+          {
+            echo "storeFile=ci-validation.keystore"
+            echo "storePassword=ci-validation-password"
+            echo "keyAlias=ci-validation"
+            echo "keyPassword=ci-validation-password"
+          } > key.properties
+          chmod 600 ci-validation.keystore key.properties
+
+      - name: Get dependencies
+        run: |
+          cd packages/core_domain && flutter pub get
+          cd ../core_ui && flutter pub get
+          cd ../core_data && flutter pub get
+          cd ../core_ai && flutter pub get
+          cd ../core_auth && flutter pub get
+          cd ../../app && flutter pub get
+
+      - name: Patch Android plugin Gradle files
+        run: scripts/patch-android-plugin-gradle.sh
+
+      - name: Run code generation
+        run: scripts/run-ci-codegen.sh
+
+      - name: Generate Android build files
+        env:
+          GITHUB_TOKEN: ${{ secrets.AIRO_LITERTLM_TOKEN }}
+        run: |
+          cd app
+          flutter build apk --config-only --release \
+            --target=lib/main.dart \
+            --target-platform=android-arm64 \
+            --dart-define=APP_VARIANT=full \
+            --dart-define=APP_PLATFORM=mobileFull
+
+      - name: Run Android lint (full / release)
+        env:
+          GITHUB_TOKEN: ${{ secrets.AIRO_LITERTLM_TOKEN }}
+          CI: true
+        run: |
+          cd app/android
+          encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
+          DART_DEFINES="$(encode 'APP_VARIANT=full'),$(encode 'APP_PLATFORM=mobileFull')"
+          ./gradlew :app:lintRelease \
+            -Ptarget=lib/main.dart \
+            -Ptarget-platform=android-arm64 \
+            -Pdart-defines="$DART_DEFINES"
 
   # ============================================
   # SonarCloud CI-based Analysis

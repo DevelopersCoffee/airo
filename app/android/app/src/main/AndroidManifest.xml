@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- CAMERA implies camera hardware; keep optional so Chrome OS / devices
+         without a camera are not filtered out of Play (lint
+         PermissionImpliesUnsupportedChromeOsHardware). -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 
     <!-- Contacts permission for bill splitting -->
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
@@ -136,6 +141,10 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+            <!-- Android Auto voice search (MissingIntentFilterForMediaSearch). -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
             </intent-filter>
         </service>
 

@@ -99,12 +99,13 @@ class AiroLocalMediaPlugin(private val activity: Activity) {
             result.success(null)
             return true
         }
-        val flags = data.flags and
-            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        // takePersistableUriPermission only accepts FLAG_GRANT_{READ,WRITE}_URI_PERMISSION.
+        // Pass the constant directly (not a computed Int) so lint WrongConstant stays clean;
+        // we only persist read access even when the picker also granted write.
         try {
             activity.contentResolver.takePersistableUriPermission(
                 uri,
-                flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
             result.success(uri.toString())
         } catch (_: SecurityException) {
