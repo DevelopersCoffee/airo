@@ -49,8 +49,9 @@ void main() {
     final source = stub.readAsStringSync();
     String constant(String name) {
       final match = RegExp(
-        "const String $name = '([^']*)';",
-      ).firstMatch(source);
+        "const String $name = String.fromEnvironment\\([\\s\\S]*?defaultValue: '([^']*)'",
+      ).firstMatch(source) ??
+          RegExp("const String $name = '([^']*)';").firstMatch(source);
       expect(
         match,
         isNotNull,

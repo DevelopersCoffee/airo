@@ -14,8 +14,18 @@ library;
 
 /// Kept equal to the `version:` field of `app/pubspec_tv.yaml`, which is
 /// `<_stubVersion>+<_stubBuildNumber>`.
-const String _stubVersion = '0.0.2';
-const String _stubBuildNumber = '21';
+///
+/// `build-tv.sh --build-name/--build-number` also pass
+/// `AIRO_TV_VERSION` / `AIRO_TV_BUILD_NUMBER` so Settings cannot drift
+/// from the Gradle stamps when those flags override the pubspec.
+const String _stubVersion = String.fromEnvironment(
+  'AIRO_TV_VERSION',
+  defaultValue: '0.0.4',
+);
+const String _stubBuildNumber = String.fromEnvironment(
+  'AIRO_TV_BUILD_NUMBER',
+  defaultValue: '28',
+);
 
 class PackageInfo {
   PackageInfo({

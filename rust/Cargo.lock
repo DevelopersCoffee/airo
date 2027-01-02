@@ -59,9 +59,20 @@ dependencies = [
  "memmap2",
  "quick-xml",
  "rusqlite",
+ "rustc-hash",
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "airo_llama"
+version = "0.1.0"
+dependencies = [
+ "airo_mind_core",
+ "encoding_rs",
+ "libc",
+ "llama-cpp-2",
 ]
 
 [[package]]
@@ -145,6 +156,7 @@ dependencies = [
 name = "airo_mind_llama"
 version = "0.1.0"
 dependencies = [
+ "airo_llama",
  "airo_mind_core",
  "airo_mind_diarize",
  "airo_mind_meeting",

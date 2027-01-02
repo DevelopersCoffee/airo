@@ -9,6 +9,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "99.0.0"
+  airo_epg:
+    dependency: transitive
+    description:
+      name: airo_epg
+      sha256: "4185c78298ad1d6ad6dc00b422e0821b1e2e7dc510e938c0d65077c980ee2bbf"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.0"
+  airo_job_scheduler:
+    dependency: transitive
+    description:
+      name: airo_job_scheduler
+      sha256: a80f5cb74a5fa9e5fec813674af2c396dccdf879304522f17eea3df18b6450c6
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.0"
   analyzer:
     dependency: transitive
     description:
@@ -127,13 +143,6 @@ packages:
       relative: true
     source: path
     version: "0.0.1"
-  core_entitlements:
-    dependency: transitive
-    description:
-      path: "../core_entitlements"
-      relative: true
-    source: path
-    version: "0.0.1"
   core_native:
     dependency: transitive
     description:
@@ -148,6 +157,13 @@ packages:
       relative: true
     source: path
     version: "0.0.1"
+  core_workers:
+    dependency: "direct main"
+    description:
+      path: "../core_workers"
+      relative: true
+    source: path
+    version: "1.0.0"
   coverage:
     dependency: transitive
     description:
@@ -236,6 +252,30 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
+  firebase_core:
+    dependency: transitive
+    description:
+      name: firebase_core
+      sha256: "253da727a1eb7ed91a72cb4eb4a1b6db6993e04c228c2dcfa9e573901c252e35"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.15.2"
+  firebase_core_platform_interface:
+    dependency: transitive
+    description:
+      name: firebase_core_platform_interface
+      sha256: cc7da0faa34a02bbaa94d221810c7d0a6296c7c9ddd3a7cd2845c8352a00a5cc
+      url: "https://pub.dev"
+    source: hosted
+    version: "8.2.0"
+  firebase_core_web:
+    dependency: transitive
+    description:
+      name: firebase_core_web
+      sha256: "8ed84f5001dbd7a0390e2818d46bc858ceebb970edededdfc8d6552c76fc2f6e"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.12.0"
   fixnum:
     dependency: transitive
     description:
@@ -261,10 +301,10 @@ packages:
     dependency: transitive
     description:
       name: flutter_riverpod
-      sha256: "9255e1e3ad6e38906a1b4f8287678f95f378744c5b46b1985588543f3f19046e"
+      sha256: "56e81e662e6e54e59b231da57e90ac0d06ac67d8e3f2273c129a37ae6282b40c"
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.2"
+    version: "3.4.2"
   flutter_rust_bridge:
     dependency: transitive
     description:
@@ -277,18 +317,18 @@ packages:
     dependency: transitive
     description:
       name: flutter_secure_storage
-      sha256: "7686b1d6a29985dcbb808c59518226e603e3bfa7c0ddfd1a0d00e4cda77c868e"
+      sha256: d4e1fb6b2cb524868929e78dc0282fa000554b22060fb53789dc481c9fc95bb8
       url: "https://pub.dev"
     source: hosted
-    version: "10.3.1"
+    version: "11.2.0"
   flutter_secure_storage_darwin:
     dependency: transitive
     description:
       name: flutter_secure_storage_darwin
-      sha256: "82329fa5cdf343773b1b6897dea959105a29f092454259edff92f9f6637e8149"
+      sha256: a031ceac9b070e62ef183cd7f7d1a8798ebde402d5049f0fe6eb3a51bd797a21
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.2"
+    version: "0.4.3"
   flutter_secure_storage_linux:
     dependency: transitive
     description:
@@ -301,10 +341,10 @@ packages:
     dependency: transitive
     description:
       name: flutter_secure_storage_platform_interface
-      sha256: "788060052712555182aba55ecb5f8b6e5cb9cfe8f776c83249a61fe3ce877db4"
+      sha256: "64951127f001f546891c86f414972bf49ef2c4c8a4c92c65f5790cc0c9100045"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.3"
+    version: "2.1.1"
   flutter_secure_storage_web:
     dependency: transitive
     description:
@@ -443,6 +483,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
+  listen:
+    dependency: transitive
+    description:
+      name: listen
+      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.1"
   logging:
     dependency: transitive
     description:
@@ -608,7 +656,7 @@ packages:
       path: "../platform_epg"
       relative: true
     source: path
-    version: "0.0.1"
+    version: "1.0.0"
   platform_history:
     dependency: "direct main"
     description:
@@ -636,7 +684,7 @@ packages:
       path: "../platform_worker_jobs"
       relative: true
     source: path
-    version: "0.0.1"
+    version: "1.0.0"
   plugin_platform_interface:
     dependency: transitive
     description:
@@ -673,10 +721,18 @@ packages:
     dependency: transitive
     description:
       name: riverpod
-      sha256: "17100416c51db7810c71a7bb2c34d1f881faa0074fd452afb0c4db6f8f126c76"
+      sha256: "84351b3472a447f7b89f961f95c73287009d58c59d8cc1267425d995f78e50f1"
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.2"
+    version: "3.4.2"
+  run_off_main:
+    dependency: transitive
+    description:
+      name: run_off_main
+      sha256: cea233f5fc673940dfdaa50d09be00d7bd21e75b09dd19d64c152a92efd86b31
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.0"
   shared_preferences:
     dependency: transitive
     description:

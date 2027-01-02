@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:core_native/core_native.dart';
 import 'package:equatable/equatable.dart';
+
+import 'delta_models.dart';
 
 const String kAiroSyncEntitySchemaVersion = '1.0.0';
 
@@ -525,6 +529,15 @@ class AiroSyncEngine {
   final AiroSyncEntityPersistence? persistence;
   final Map<String, AiroSyncEntity> _entities = {};
   final Set<String> _appliedEnvelopeIds = {};
+  final StreamController<List<AiroDeltaOp<AiroSyncEntity>>> _deltaController =
+      StreamController<List<AiroDeltaOp<AiroSyncEntity>>>.broadcast();
+
+  /// Stream of incremental changes emitted as entities reconcile.
+  ///
+  /// Subscribers receive minimal [AiroDeltaAdd], [AiroDeltaUpdate], or
+  /// [AiroDeltaDelete] operations directly, avoiding full list re-queries.
+  Stream<List<AiroDeltaOp<AiroSyncEntity>>> get deltaStream =>
+      _deltaController.stream;
 
   AiroSyncEntity? entity(String uuid) => _entities[uuid];
 
@@ -538,6 +551,8 @@ class AiroSyncEngine {
     }
     var applied = 0;
     var duplicates = 0;
+    final deltas = <AiroDeltaOp<AiroSyncEntity>>[];
+
     for (final envelope in await transport.pull()) {
       if (!_appliedEnvelopeIds.add(envelope.envelopeId)) {
         duplicates++;
@@ -551,12 +566,43 @@ class AiroSyncEngine {
           : (await resolver.merge(current, envelope.entity)).entity;
       _entities[envelope.entity.uuid] = merged;
       await persistence?.write(merged);
+
+      // Compute incremental delta
+      if (merged.isDeleted) {
+        deltas.add(AiroDeltaDelete<AiroSyncEntity>(id: merged.uuid));
+      } else if (current == null) {
+        deltas.add(AiroDeltaAdd<AiroSyncEntity>(id: merged.uuid, data: merged));
+      } else {
+        final changed = <String>{};
+        for (final entry in merged.fields.entries) {
+          if (current.fields[entry.key]?.value != entry.value.value) {
+            changed.add(entry.key);
+          }
+        }
+        deltas.add(
+          AiroDeltaUpdate<AiroSyncEntity>(
+            id: merged.uuid,
+            data: merged,
+            changedFields: changed,
+          ),
+        );
+      }
+
       applied++;
     }
+
+    if (deltas.isNotEmpty) {
+      _deltaController.add(List.unmodifiable(deltas));
+    }
+
     return AiroSyncRunResult(
       appliedCount: applied,
       duplicateCount: duplicates,
       rejectedInsecure: false,
     );
+  }
+
+  void dispose() {
+    _deltaController.close();
   }
 }

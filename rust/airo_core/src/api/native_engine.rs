@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 const MAX_SUBTITLE_BYTES: usize = 2 * 1024 * 1024;
 
@@ -106,7 +107,7 @@ pub fn compare_vector_clocks(
 ) -> VectorClockRelation {
     let left = normalized_clock(left);
     let right = normalized_clock(right);
-    let nodes: HashSet<&str> = left
+    let nodes: FxHashSet<&str> = left
         .keys()
         .chain(right.keys())
         .map(String::as_str)
@@ -127,8 +128,8 @@ pub fn compare_vector_clocks(
     }
 }
 
-fn normalized_clock(entries: Vec<VectorClockCounter>) -> BTreeMap<String, u64> {
-    let mut result = BTreeMap::new();
+fn normalized_clock(entries: Vec<VectorClockCounter>) -> FxHashMap<String, u64> {
+    let mut result = FxHashMap::default();
     for entry in entries {
         result
             .entry(entry.node_id)

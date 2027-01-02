@@ -15,6 +15,8 @@ BUILD_APK=true
 SPLIT_PER_ABI=false
 SIGNING_CREATED=false
 VERSION_ARGS=()
+TV_VERSION_NAME=""
+TV_BUILD_NUMBER=""
 
 resolve_keytool() {
     if command -v keytool >/dev/null 2>&1; then
@@ -53,11 +55,21 @@ while [[ $# -gt 0 ]]; do
         --apk-only) BUILD_AAB=false; shift ;;
         --aab-only) BUILD_APK=false; shift ;;
         --split-per-abi) SPLIT_PER_ABI=true; shift ;;
-        --build-name) VERSION_ARGS+=(--build-name="$2"); shift 2 ;;
-        --build-number) VERSION_ARGS+=(--build-number="$2"); shift 2 ;;
+        --build-name) TV_VERSION_NAME="$2"; VERSION_ARGS+=(--build-name="$2"); shift 2 ;;
+        --build-number) TV_BUILD_NUMBER="$2"; VERSION_ARGS+=(--build-number="$2"); shift 2 ;;
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
+
+if [[ -z "$TV_VERSION_NAME" || -z "$TV_BUILD_NUMBER" ]]; then
+    _tv_ver="$(sed -nE 's/^version:[[:space:]]*([^[:space:]+]+)\+([^[:space:]]+).*/\1 \2/p' "$APP_DIR/pubspec_tv.yaml" | head -1)"
+    TV_VERSION_NAME="${TV_VERSION_NAME:-${_tv_ver%% *}}"
+    TV_BUILD_NUMBER="${TV_BUILD_NUMBER:-${_tv_ver##* }}"
+fi
+VERSION_DEFINES=(
+    --dart-define="AIRO_TV_VERSION=${TV_VERSION_NAME}"
+    --dart-define="AIRO_TV_BUILD_NUMBER=${TV_BUILD_NUMBER}"
+)
 
 APK_PLATFORM_ARGS=(--target-platform=android-arm64)
 if [[ "$SPLIT_PER_ABI" == true ]]; then
@@ -122,6 +134,7 @@ if [[ "$FULL_BUILD" == true ]]; then
             --target=lib/main_tv.dart \
             --dart-define=APP_VARIANT=tv \
             --dart-define=APP_PLATFORM=androidTv \
+            "${VERSION_DEFINES[@]}" \
             "${APK_PLATFORM_ARGS[@]}" \
             --tree-shake-icons \
             "${VERSION_ARGS[@]}"
@@ -131,6 +144,7 @@ if [[ "$FULL_BUILD" == true ]]; then
             --target=lib/main_tv.dart \
             --dart-define=APP_VARIANT=tv \
             --dart-define=APP_PLATFORM=androidTv \
+            "${VERSION_DEFINES[@]}" \
             --tree-shake-icons \
             "${VERSION_ARGS[@]}"
     fi
@@ -176,6 +190,7 @@ if [[ "$BUILD_APK" == true ]]; then
         --target=lib/main_tv.dart \
         --dart-define=APP_VARIANT=tv \
         --dart-define=APP_PLATFORM=androidTv \
+        "${VERSION_DEFINES[@]}" \
         "${APK_PLATFORM_ARGS[@]}" \
         --tree-shake-icons \
         --split-debug-info=build/debug-info-tv \
@@ -190,6 +205,7 @@ if [[ "$BUILD_AAB" == true ]]; then
         --target=lib/main_tv.dart \
         --dart-define=APP_VARIANT=tv \
         --dart-define=APP_PLATFORM=androidTv \
+        "${VERSION_DEFINES[@]}" \
         --tree-shake-icons \
         --split-debug-info=build/debug-info-tv \
         --obfuscate \

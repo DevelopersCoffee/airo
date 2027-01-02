@@ -20,7 +20,8 @@ Entitlements createEntitlements() => const LaunchPromoEntitlements();
 /// Contributes product-specific Riverpod overrides to application entrypoints.
 ///
 /// The open-source build has no product overrides. A same-named overlay
-/// package may return overrides for public extension providers without making
+/// package may return overrides for public extension providers
+/// (`licenseSettingsSectionBuilderProvider`, TV Sources) without making
 /// the application import private implementation code.
 List<Override> createProviderOverrides() => const [];
 

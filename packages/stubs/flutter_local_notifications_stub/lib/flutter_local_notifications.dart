@@ -126,9 +126,9 @@ class DarwinNotificationDetails {
 class NotificationDetails {
   const NotificationDetails({this.android, this.iOS, this.macOS});
 
-  final AndroidInitializationSettings? android;
-  final DarwinInitializationSettings? iOS;
-  final DarwinInitializationSettings? macOS;
+  final AndroidNotificationDetails? android;
+  final DarwinNotificationDetails? iOS;
+  final DarwinNotificationDetails? macOS;
 }
 
 enum AndroidScheduleMode { exactAllowWhileIdle, inexactAllowWhileIdle }
