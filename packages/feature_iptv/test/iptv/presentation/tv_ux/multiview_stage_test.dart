@@ -98,8 +98,9 @@ void main() {
       find.byKey(const ValueKey('multiview-thumbnail-strip')),
       findsNothing,
     );
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
-    expect(find.byIcon(Icons.volume_off), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('multiview-mute-icon-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-mute-icon-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-mute-icon-3')), findsOneWidget);
   });
 
   testWidgets('4 channels use a stable quad layout', (tester) async {
@@ -118,8 +119,10 @@ void main() {
       find.byKey(const ValueKey('multiview-thumbnail-strip')),
       findsNothing,
     );
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
-    expect(find.byIcon(Icons.volume_off), findsNWidgets(count - 1));
+    expect(find.byKey(const ValueKey('multiview-mute-icon-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-mute-icon-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-mute-icon-3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-mute-icon-4')), findsOneWidget);
   });
 
   testWidgets('splitVertical stacks two channels instead of side-by-side', (
@@ -253,6 +256,26 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('multiview-volume-one')), findsNothing);
+    expect(find.byKey(const ValueKey('multiview-mute-one')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('multiview-mute-one')));
+    await tester.pump();
+    expect(sessions.first.isMuted, isTrue);
+  });
+
+  testWidgets('two-pane mute icon toggles that tile without promoting', (
+    tester,
+  ) async {
+    final sessions = [session('one'), session('two')];
+    addTearDown(() => Future.wait(sessions.map((item) => item.close())));
+    final promoted = <String>[];
+    await pump(tester, sessions, onPromote: promoted.add);
+
+    await tester.tap(find.byKey(const ValueKey('multiview-mute-icon-two')));
+    await tester.pump();
+
+    expect(sessions.last.isMuted, isTrue);
+    expect(promoted, isEmpty);
   });
 
   testWidgets(
@@ -830,6 +853,7 @@ class _FakeSession implements IptvMultiviewSession {
   String? selectedSubtitleTrackId;
   VideoQuality? selectedQuality;
   double volume = 1;
+  bool isMuted = false;
 
   @override
   String get id => channel.id;
@@ -839,6 +863,7 @@ class _FakeSession implements IptvMultiviewSession {
     currentChannel: channel,
     playbackState: PlaybackState.playing,
     volume: volume,
+    isMuted: isMuted,
     tracks: const [
       AiroPlaybackTrackOption(
         id: 'audio-en',
@@ -886,6 +911,13 @@ class _FakeSession implements IptvMultiviewSession {
   @override
   Future<void> setVolume(double value) async {
     volume = value;
+    _states.add(currentState);
+  }
+
+  @override
+  Future<void> toggleMute() async {
+    isMuted = !isMuted;
+    _states.add(currentState);
   }
 
   @override

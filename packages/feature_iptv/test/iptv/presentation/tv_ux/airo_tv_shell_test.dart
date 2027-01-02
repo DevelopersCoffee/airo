@@ -351,10 +351,7 @@ void main() {
         videoStage.size.width / videoStage.size.height,
         closeTo(16 / 9, 0.02),
       );
-      expect(
-        videoStage.size.width,
-        greaterThan(shellBox.size.width * 0.72),
-      );
+      expect(videoStage.size.width, greaterThan(shellBox.size.width * 0.72));
 
       await tester.tap(
         find.byKey(const ValueKey('airo-tv-phone-landscape-channels-toggle')),
@@ -1217,6 +1214,9 @@ class _FakeMultiviewSession implements IptvMultiviewSession {
 
   @override
   Future<void> setVolume(double value) async {}
+
+  @override
+  Future<void> toggleMute() async {}
 
   @override
   Future<void> close() async {

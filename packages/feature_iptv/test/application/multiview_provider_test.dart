@@ -488,6 +488,37 @@ void main() {
     expect(sessions['one']!.volume, closeTo(0, 0.01));
     expect(sessions['two']!.volume, closeTo(0, 0.01));
   });
+
+  test(
+    'two-pane mix keeps a muted tile silent and restores it on unmute',
+    () async {
+      final sessions = <String, _FakeMultiviewSession>{};
+      final controller = MultiviewController(
+        decoderBudget: 4,
+        primaryService: _FakePrimaryService(),
+        sessionFactory: (item) async =>
+            sessions.putIfAbsent(item.id, () => _FakeMultiviewSession(item)),
+      );
+      addTearDown(controller.close);
+
+      await controller.toggle(channel('one'));
+      await controller.toggle(channel('two'));
+      controller.setSplitRatio(MultiviewSplitRatio.fifty);
+      await Future<void>.delayed(Duration.zero);
+
+      final half = math.sqrt(0.5);
+      await sessions['two']!.toggleMute();
+      controller.setSplitRatio(MultiviewSplitRatio.fifty);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(sessions['one']!.engineVolume, closeTo(half, 0.01));
+      expect(sessions['two']!.engineVolume, 0);
+      expect(sessions['two']!.volume, closeTo(half, 0.01));
+
+      await sessions['two']!.toggleMute();
+      expect(sessions['two']!.engineVolume, closeTo(half, 0.01));
+    },
+  );
 }
 
 class _FakeMultiviewSession implements IptvMultiviewSession {
@@ -497,16 +528,21 @@ class _FakeMultiviewSession implements IptvMultiviewSession {
   final IPTVChannel channel;
   bool audible = false;
   double volume = 0;
+  bool isMuted = false;
   bool closed = false;
   final _states = StreamController<StreamingState>.broadcast();
 
   @override
   String get id => channel.id;
 
+  double get engineVolume => isMuted ? 0 : volume;
+
   @override
   StreamingState get currentState => StreamingState(
     currentChannel: channel,
     playbackState: PlaybackState.playing,
+    volume: volume,
+    isMuted: isMuted,
   );
 
   @override
@@ -530,7 +566,13 @@ class _FakeMultiviewSession implements IptvMultiviewSession {
   @override
   Future<void> setVolume(double value) async {
     volume = value;
-    audible = value > 0;
+    audible = !isMuted && value > 0;
+  }
+
+  @override
+  Future<void> toggleMute() async {
+    isMuted = !isMuted;
+    audible = !isMuted && volume > 0;
   }
 
   @override
