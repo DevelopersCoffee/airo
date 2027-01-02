@@ -1,48 +1,38 @@
-name: airo_app
-description: "Airo - AI-powered super app with Gemini Nano integration"
-# The following line prevents the package from being accidentally published to
-# pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+# TV-specific pubspec - excludes heavy dependencies (stockfish, flame, mlkit)
+# This file reduces APK size from ~145MB to ~28MB for Android TV builds
+#
+# Usage: Copy this to pubspec.yaml before TV builds, or use the build script
+# Heavy dependencies excluded:
+# - stockfish: 1.8.1 (~108MB native libs)
+# - flame: 1.35.0 + flame_audio: 2.11.13 (~5MB)
+# - google_mlkit_text_recognition: 0.16.0 (~10MB)
+# - chess: 0.8.1 (requires stockfish)
 
-# The following defines the version and build number for your application.
-# A version number is three numbers separated by dots, like 1.2.43
-# followed by an optional build number separated by a +.
-# Both the version and the builder number may be overridden in flutter
-# build by specifying --build-name and --build-number, respectively.
-# In Android, build-name is used as versionName while build-number used as versionCode.
-# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
-# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
-# Read more about iOS versioning at
-# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-# In Windows, build-name is used as the major, minor, and patch parts
-# of the product and file versions while build-number is used as the build suffix.
-version: 0.1.0+13
+name: airo_app
+description: "Aika Stream - bring-your-own-playlist player for Android TV"
+publish_to: 'none'
+version: 0.0.4+28
 
 environment:
   sdk: ">=3.12.2 <4.0.0"
   flutter: ">=3.44.4"
 
-# platform_playlist already brings sqlite3_flutter_libs, which packages the
-# pinned native library. Use it instead of downloading another binary during
-# the sqlite3 build hook.
+# Keep TV release builds offline-safe by loading the native library already
+# supplied by sqlite3_flutter_libs.
 hooks:
   user_defines:
     sqlite3:
       source: system
       name: sqlite3
 
-# Dependencies specify other packages that your package needs in order to work.
-# To automatically upgrade your package dependencies to the latest versions
-# consider running `flutter pub upgrade --major-versions`. Alternatively,
-# dependencies can be manually updated by changing the version numbers below to
-# the latest version available on pub.dev. To see which dependencies have newer
-# versions available, run `flutter pub outdated`.
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   # Routing & Navigation
-  go_router: ^17.3.0
+  go_router: 17.1.0
 
   # State Management
   riverpod: 3.4.2
@@ -50,51 +40,53 @@ dependencies:
 
   # Storage & Persistence
   shared_preferences: ^2.5.5
-  # NOTE: Drift upgrade requires analyzer ^13, but current Flutter SDK pins analyzer 12.1.0. Until SDK or custom_lint supports newer analyzer, we cannot upgrade drift further.
-  drift: ^2.32.1
+  drift: ^2.18.0
+  sqlite3_flutter_libs: ^0.5.41
   path: 1.9.1
   path_provider: ^2.1.6
 
   # Connectivity
-  connectivity_plus: ^7.3.1
+  connectivity_plus: ^7.1.1
 
   # Networking
   dio: ^5.10.0
 
   # Firebase & Authentication
-  firebase_core: ^4.12.0
-  firebase_auth: ^6.5.5
+  firebase_core: 4.4.0
+  firebase_auth: 6.1.4
   google_sign_in: 7.2.0
 
   # Audio & Media
-  audio_service: ^0.18.19  # Latest version with SDK 36 compatibility
-  just_audio: ^0.10.6
+  # Keep audio_service real because Android MainActivity extends its activity.
+  audio_service: 0.18.18
+  video_player: ^2.13.0
   flutter_chrome_cast: ^1.4.6
+  wakelock_plus: 1.6.1
+  pdfx: 2.9.2
+  flutter_local_notifications: 20.1.0
+  timezone: 0.10.1
 
   # Utilities
-  intl: ^0.20.3
-  uuid: ^4.5.3
-
-  # Phone flavor never ships AdMob. This stub lets `main_tv.dart` analyze.
-  # `pubspec_tv.yaml` resolves the real google_mobile_ads package.
-  google_mobile_ads:
-    path: ../packages/stubs/google_mobile_ads_stub
+  intl: 0.20.2
+  uuid: 4.5.2
 
   # Local packages - Core
   core_domain:
     path: ../packages/core_domain
   core_data:
     path: ../packages/core_data
+  # Phase 1 streaming telemetry consent (F7.5) -- app/lib wires
+  # AiroLocalDiagnosticsAnalyticsService + AiroAnalyticsConsentState
+  # directly, so both need to be direct deps here, not just transitive
+  # via feature_iptv -> platform_media -> core_analytics.
+  core_analytics:
+    path: ../packages/core_analytics
+  platform_media:
+    path: ../packages/platform_media
   core_ui:
     path: ../packages/core_ui
   core_ai:
     path: ../packages/core_ai
-  # Phone analyze compiles lib/main_anya.dart. The Anya flavor is what
-  # actually loads a GGUF; llama is already on this graph via Mind.
-  core_completion:
-    path: ../packages/core_completion
-  core_workers:
-    path: ../packages/core_workers
   core_auth:
     path: ../packages/core_auth
   airo_pro_bootstrap:
@@ -105,189 +97,139 @@ dependencies:
     path: ../packages/core_entitlements
   core_product_shell:
     path: ../packages/core_product_shell
-  platform_downloads:
-    path: ../packages/platform_downloads
+
+  # Local packages - Features (only IPTV-related)
+  airo:
+    path: ../packages/airo
+  feature_iptv:
+    path: ../packages/feature_iptv
+  platform_streaming_engine:
+    path: ../packages/platform_streaming_engine
   platform_ads:
     path: ../packages/platform_ads
 
-  # Local packages - Features
-  airo:
-    path: ../packages/airo
-  feature_coin:
-    path: ../packages/feature_coin
-  feature_anya:
-    path: ../packages/feature_anya
-  feature_anya_core:
-    path: ../packages/feature_anya_core
-  feature_billsplit_core:
-    path: ../packages/feature_billsplit_core
-  feature_coins_core:
-    path: ../packages/feature_coins_core
-  # feature_mind: the assistant hub (chat, models, prompt lab, wellbeing).
-  # Phase 2 of the SSOT merge folded feature_assistant into this package
-  # (docs/superpowers/plans/2026-08-07-airo-mind-ssot-plan.md), so the phone
-  # flavour now cross-compiles the whisper.cpp/llama.cpp engines too — the
-  # scribe route itself is not mounted on this shell yet (Phase 4).
-  feature_mind:
-    path: ../packages/feature_mind
-
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
+  # UI
   cupertino_icons: ^1.0.9
   equatable: ^2.1.0
-  flame: ^1.37.0
-  flame_audio: ^2.12.1
-  share_plus: ^13.3.0
-  cryptography: ^2.7.0
-  url_launcher: 6.3.2
-  file_picker: ^12.0.0-beta.7
-  flutter_local_notifications: ^22.0.1
-  timezone: ^0.11.1
-  audioplayers: ^6.7.1
   cached_network_image: 3.4.1
-  flutter_tts: 4.2.5
-  # Android/iOS GGUF execution adapter. The app-facing wrapper keeps this
-  # platform plugin behind the core_ai runtime boundary.
-  llama_flutter_android: ^0.2.6
-  chess: 0.8.1
+
+  # TV-specific
+  package_info_plus: 10.2.0
+
+  # In-app AdMob Native Advanced (phone/tablet only at runtime).
+  # 7.0.0 is the first release that configures on Gradle 9 (6.0.0 dies on
+  # `configurations.all`). Keep below 8.x unless we need a newer GMA SDK.
+  google_mobile_ads: 7.0.0
+
+  # Dependencies with stub overrides (required for compilation but using lightweight stubs)
+  # These are overridden by dependency_overrides section below
   stockfish: 1.8.1
-  flutter_contacts: ^2.1.0
-  permission_handler: ^12.0.3
-  image_picker: ^1.2.3
+  chess: 0.8.1
+  flame: 1.35.0
   google_mlkit_text_recognition: 0.16.0
-  video_player: ^2.13.0
-  wakelock_plus: ^1.5.2
-  package_info_plus: ^10.2.0
-  screenshot: 3.0.0
+  google_mlkit_image_labeling: 0.15.0
+  just_audio: 0.10.5
+  audioplayers: 6.5.1
+  flutter_tts: 4.2.5
+  image_picker: 1.2.1
+  file_picker: 10.3.10
+  share_plus: 10.1.4
+  url_launcher: 6.3.2
   flutter_image_compress: 2.4.0
-  pdfx: ^2.9.2
-  feature_iptv:
-    path: ../packages/feature_iptv
-  platform_playlist:
-    path: ../packages/platform_playlist
-  dpad_qualification: ^1.1.0
-  platform_channels:
-    path: ../packages/platform_channels
-  platform_player:
-    path: ../packages/platform_player
-  platform_media:
-    path: ../packages/platform_media
-  core_analytics:
-    path: ../packages/core_analytics
-  platform_history:
-    path: ../packages/platform_history
-  platform_streams:
-    path: ../packages/platform_streams
-  platform_streaming_engine:
-    path: ../packages/platform_streaming_engine
-  google_mlkit_image_labeling: ^0.15.0
+  flutter_contacts: 1.1.9+2
+  permission_handler: 12.0.0+1
+
+  # EXCLUDED for TV builds (heavy dependencies):
+  # - flame: 1.35.0 (game engine - not needed)
+  # - flame_audio: 2.11.13 (game audio - not needed)
+  # - chess: 0.8.1 (chess logic - not needed)
+  # - stockfish: 1.8.1 (chess AI - 108MB native libs!)
+  # - google_mlkit_text_recognition: 0.16.0 (OCR - not needed)
+  # - audio_service native Android activity is still required by MainActivity
+  # - just_audio: (music player - not needed)
+  # - audioplayers: (game audio - not needed)
+  # - flutter_tts: (TTS - not needed)
+  # - flutter_contacts: (contacts - not needed)
+  # - permission_handler: (permissions - TV has limited permissions)
+  # - image_picker: (camera - not on TV)
+  # - file_picker: (file picker - limited on TV)
+  # - share_plus: (sharing - not on TV)
+  # - screenshot: (screenshots - not needed)
+  # - flutter_image_compress: (image compression - not needed)
+  # - flutter_local_notifications: (notifications - TV uses different approach)
+  # - feature_coin: (finance vault features - not on TV)
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  integration_test:
-    sdk: flutter
-
-  # Code generation
-  build_runner: ^2.15.2
-  drift_dev: 2.32.1
-  # 4.0.8 is the first generator that solves with riverpod 3.4.2 + riverpod_lint
-  # 3.1.8. It cannot compile against the analyzer 12 pin, so CI codegen skips
-  # the app graph and only generates feature_mind (see scripts/run-ci-codegen.sh).
-  riverpod_generator: 4.0.8
-  mocktail: ^1.0.5
-  alchemist: ^0.14.0  # Golden testing (replaces discontinued golden_toolkit)
-  shared_preferences_platform_interface: ^2.4.1
   flutter_lints: 6.0.0
-  custom_lint: ^0.8.1
-  flutter_launcher_icons: ^0.14.3
-  # 3.1.8 is the first riverpod_lint that accepts riverpod 3.4.2
-  riverpod_lint: 3.1.8
   flutter_native_splash: ^2.4.8
 
+# Dependency overrides - point heavy packages to lightweight stubs
+# This allows code that imports these packages to compile while
+# avoiding the heavy native libraries
 dependency_overrides:
+  video_player_android:
+    path: ../packages/platform_player/third_party/video_player_android
   video_player_avfoundation:
     path: ../packages/platform_player/third_party/video_player_avfoundation
-  meta: ^1.19.0
-  analyzer_plugin: ^0.14.0
-  analyzer: ^12.0.0
-  dart_style: 3.1.8
-  mockito: 5.6.1
-  source_gen: ^4.2.0
-  build: ^4.0.0
-  # IPTV/TV builds do not ship games, and stockfish 1.8.1's Android plugin is
-  # incompatible with the current AGP toolchain. Use the existing no-native stub
-  # so lean streaming variants can build without bundling the chess engine.
-  stockfish:
-    path: ../packages/stubs/stockfish_stub
-  # flutter_chrome_cast 1.4.6 requires rxdart ^0.28.0, while the current
-  # custom_lint stack requires ^0.27.7. See docs/adr/0007-cast-rxdart-override.md.
   rxdart: ^0.28.0
-  # Platform-owned fork with the iOS contentID fix required for receiver playback.
   flutter_chrome_cast:
     path: ../packages/platform_player/third_party/flutter_chrome_cast
-  # Pub package 1.5.3 declares an Android plugin class but does not ship the
-  # Android source. Keep the upstream Dart/iOS API and provide the missing
-  # Android FLAG_SECURE bridge locally so app builds retain screen protection.
-  screen_protector:
-    path: ../packages/platform_player/third_party/screen_protector
-  # Phone never ships AdMob. airo_ads depends on hosted google_mobile_ads;
-  # keep the flavor stub as the resolved implementation.
-  google_mobile_ads:
-    path: ../packages/stubs/google_mobile_ads_stub
 
-# For information on the generic Dart part of this file, see the
-# following page: https://dart.dev/tools/pub/pubspec
+  # Heavy native library stubs (major size savings)
+  stockfish:
+    path: ../packages/stubs/stockfish_stub
+  chess:
+    path: ../packages/stubs/chess_stub
+  flame:
+    path: ../packages/stubs/flame_stub
+  google_mlkit_text_recognition:
+    path: ../packages/stubs/mlkit_stub
+  google_mlkit_image_labeling:
+    path: ../packages/stubs/mlkit_image_labeling_stub
 
-# The following section is specific to Flutter packages.
+  # Audio package stubs (not needed for TV)
+  just_audio:
+    path: ../packages/stubs/just_audio_stub
+  audioplayers:
+    path: ../packages/stubs/audioplayers_stub
+
+  # Utility package stubs (limited functionality on TV)
+  flutter_tts:
+    path: ../packages/stubs/flutter_tts_stub
+  image_picker:
+    path: ../packages/stubs/image_picker_stub
+  file_picker:
+    path: ../packages/stubs/file_picker_stub
+  share_plus:
+    path: ../packages/stubs/share_plus_stub
+  flutter_image_compress:
+    path: ../packages/stubs/flutter_image_compress_stub
+  flutter_contacts:
+    path: ../packages/stubs/flutter_contacts_stub
+  permission_handler:
+    path: ../packages/stubs/permission_handler_stub
+  flutter_local_notifications:
+    path: ../packages/stubs/flutter_local_notifications_stub
+  # platform_media stays in the shared IPTV graph, but Airo TV intentionally
+  # ships video_player only. Replace media_kit's Android native bundle with a
+  # no-plugin package so Flutter does not register a plugin whose excluded
+  # libmpv/helper binaries cannot load.
+  media_kit_libs_android_video:
+    path: ../packages/stubs/media_kit_libs_android_video_stub
+  timezone:
+    path: ../packages/stubs/timezone_stub
+  pdfx:
+    path: ../packages/stubs/pdfx_stub
+  package_info_plus:
+    path: ../packages/stubs/package_info_plus_stub
+  # KGP-free Android implementation used by the TV flavor. This must remain
+  # functional: live playback relies on it to suppress Fire OS screen sleep.
+  wakelock_plus:
+    path: ../packages/stubs/wakelock_plus_stub
+
 flutter:
-  config:
-    # Flutter 3.44 enables SwiftPM by default. This app still depends on
-    # several macOS plugins that have not migrated, so keep CocoaPods as the
-    # project-level dependency manager to avoid noisy qualification warnings.
-    enable-swift-package-manager: false
-
-  # The following line ensures that the Material Icons font is
-  # included with your application, so that you can use the icons in
-  # the material Icons class.
   uses-material-design: true
-
-  # To add assets to your application, add an assets section, like this:
   assets:
-    - assets/packs/
     - assets/airo_icon.png
-
-  # An image asset can refer to one or more resolution-specific "variants", see
-  # https://flutter.dev/to/resolution-aware-images
-
-  # For details regarding adding assets from package dependencies, see
-  # https://flutter.dev/to/asset-from-package
-
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  fonts:
-    - family: AiroCollapse
-      fonts:
-        - asset: assets/hermes/fonts/Collapse-Regular.woff2
-        - asset: assets/hermes/fonts/Collapse-Bold.woff2
-          weight: 700
-    - family: AiroRulesExpanded
-      fonts:
-        - asset: assets/hermes/fonts/RulesExpanded-Regular.woff2
-        - asset: assets/hermes/fonts/RulesExpanded-Bold.woff2
-          weight: 700
-    - family: AiroMondwest
-      fonts:
-        - asset: assets/hermes/fonts/Mondwest-Regular.woff2
-  #
-# For details regarding fonts from package dependencies,
-# see https://flutter.dev/to/font-from-package
-
-patrol:
-  android:
-    package_name: io.airo.app
-  ios:
-    bundle_id: com.developerscoffee.airo

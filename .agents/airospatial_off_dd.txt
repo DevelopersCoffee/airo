@@ -1,0 +1,7 @@
+--------- beginning of main
+10-01 16:30:44.573 23412 23412 D AiroSpatial: using AiroSpatialPcmTap renderers factory for ExoPlayer
+10-01 16:30:46.283 23412 25731 D AiroSpatial: pcm_after_decode passthrough bufferBytes=4096 totalFrames=1920
+10-01 16:30:48.836 23412 25731 D AiroSpatial: pcm_after_decode passthrough bufferBytes=4096 totalFrames=2040
+10-01 16:30:51.396 23412 25731 D AiroSpatial: pcm_after_decode passthrough bufferBytes=4096 totalFrames=2160
+10-01 16:30:53.956 23412 25731 D AiroSpatial: pcm_after_decode passthrough bufferBytes=4096 totalFrames=2280
+10-01 16:30:56.518 23412 25731 D AiroSpatial: pcm_after_decode passthrough bufferBytes=4096 totalFrames=2400

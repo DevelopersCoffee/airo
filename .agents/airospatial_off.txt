@@ -1,0 +1,2 @@
+--------- beginning of main
+10-01 16:27:47.944 23412 23412 D AiroSpatial: using AiroSpatialPcmTap renderers factory for ExoPlayer
